@@ -15,3 +15,17 @@ work.
   dedicated test (`test_scaler_does_not_leak_test_statistics`) proving it.
 - [ROC-AUC vs. accuracy for imbalanced-ish classification](https://scikit-learn.org/stable/modules/model_evaluation.html#roc-metrics) —
   why the pipeline picks the "best" model by ROC-AUC rather than raw accuracy.
+
+## 2026-12-04 (PM) — Milestone 3 (model serving)
+
+- [Flask quickstart](https://flask.palletsprojects.com/en/stable/quickstart/) —
+  framework used to build `service/app.py` (substituted for FastAPI, which could not be
+  installed in this network-restricted environment; see the project README for why).
+- [Flask testing / `test_client()`](https://flask.palletsprojects.com/en/stable/testing/) —
+  how `tests/test_service.py` drives the API in-process with no real socket.
+- [Pydantic v2 validators (`field_validator`, `Field(alias=...)`)](https://docs.pydantic.dev/latest/concepts/validators/) —
+  used for strict request validation (required fields, non-negative/finite checks,
+  rejecting unknown fields) in `service/schemas.py`.
+- ["Training-serving skew"](https://developers.google.com/machine-learning/guides/rules-of-ml#rule_37_measure_trainserving_skew) —
+  the real-world failure mode `service/app.py` avoids by reusing
+  `src/features.py:add_engineered_features` instead of reimplementing it.

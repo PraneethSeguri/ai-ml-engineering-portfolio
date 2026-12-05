@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 2 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 3 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -13,6 +13,111 @@ user's request. Scope, depth, and the testing/documentation bar for every milest
 unchanged — only the calendar pace doubled. Milestones 1–2 (environment setup + the
 classical ML pipeline project, including its model-persistence test) were already real
 and verified before this change and are carried forward unchanged; they are not redone.
+
+**Session-labeling note:** this repo's scheduled task fires at ≈7:13 AM and ≈7:13 PM
+Central. Milestones 1–2 and the schedule-acceleration edit above were all done in one
+continuous manual/setup session between ~18:20–18:37 Central on 2026-12-04 (not from a
+7:13 AM firing of the new two-a-day schedule — that schedule was being set up *during*
+that very session). The entry directly below is the first run under the new schedule,
+firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separate AM
+entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
+above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
+AM/PM firings normally.
+
+## 2026-12-04 (PM) — Milestone 3: Model serving (Flask API over Project 01's model)
+
+**Milestone:** #3 on `ROADMAP.md` — "Model serving: wrap Milestone 2's model behind a
+local FastAPI service with input validation, a `/predict` endpoint, and API-level tests."
+
+**Framework substitution (documented honestly, not silently):** the roadmap specifies
+FastAPI. This environment's Bash network access is off by account configuration, so
+`pip install fastapi httpx` was attempted and genuinely refused —
+`ERROR: Could not find a version that satisfies the requirement fastapi (from versions:
+none)` / DNS resolution to `pypi.org` failed. FastAPI and httpx were not already
+installed. **Flask** (3.1.3) and **Pydantic** (2.13.5) *were* already installed, so the
+service was built on those instead — same kind of lightweight WSGI framework, same
+validation guarantees (done explicitly via Pydantic models rather than FastAPI's
+automatic type-hint validation), and Flask's built-in `test_client()` fills the same role
+as FastAPI's `TestClient`. This is called out at the top of `service/app.py` and in the
+project README so nobody mistakes it for FastAPI later.
+
+**What was built** (`projects/01-classical-ml-pipeline/service/`):
+- `schemas.py` — a Pydantic `PredictionRequest` model covering all 30 raw Breast Cancer
+  Wisconsin features, each required, each validated to be finite and non-negative
+  (physically meaningful for this dataset), `extra="forbid"` to reject unknown fields,
+  and dual-aliasing so clients can send either the dataset's real column names
+  (`"mean radius"`) or Python-friendly snake_case (`mean_radius`).
+- `app.py` — a Flask app with `GET /health` (reports model name / load status) and
+  `POST /predict` (validates input, re-applies the exact same `add_engineered_features`
+  function Milestone 2's training code uses — so serving-time features can't drift from
+  training-time features — scales with the saved scaler, and returns class + both
+  probabilities). The model to serve is read from `reports/results.json`'s `best_model`
+  field at startup rather than hardcoded, so a future retrain that changes the winning
+  model is picked up automatically.
+- `tests/test_service.py` — 10 new tests: health check, a valid prediction's response
+  shape, **a test that cross-checks the API's prediction against calling the trained
+  model directly on the same real dataset rows** (catches training/serving skew bugs),
+  missing-field/negative-value/wrong-type/extra-field rejection (422), non-JSON body
+  (400), an empty-payload test asserting all 30 missing fields are reported, and a
+  snake_case-aliasing test.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/01-classical-ml-pipeline/`, 27 tests total — the original 17 plus 10 new):
+```
+tests/test_data.py ..... (5 passed)
+tests/test_features.py .... (4 passed)
+tests/test_model_persistence.py . (1 passed)
+tests/test_pipeline.py .. (2 passed)
+tests/test_service.py::test_health_returns_ok_and_model_name PASSED
+tests/test_service.py::test_predict_valid_sample_returns_well_formed_response PASSED
+tests/test_service.py::test_predict_matches_the_underlying_trained_model_directly PASSED
+tests/test_service.py::test_predict_missing_field_returns_422 PASSED
+tests/test_service.py::test_predict_negative_value_rejected PASSED
+tests/test_service.py::test_predict_wrong_type_rejected PASSED
+tests/test_service.py::test_predict_unknown_extra_field_rejected PASSED
+tests/test_service.py::test_predict_non_json_body_returns_400 PASSED
+tests/test_service.py::test_predict_empty_object_lists_all_missing_fields PASSED
+tests/test_service.py::test_predict_accepts_snake_case_field_names_too PASSED
+tests/test_train_evaluate.py ..... (5 passed)
+
+27 passed in 4.60s
+```
+
+**Additional real verification beyond the test suite:** manually started the Flask app
+as an actual `werkzeug` HTTP server on a loopback socket (not just via `test_client()`)
+and hit it with `urllib.request` for both `/health` and `/predict` — confirmed real
+`200` responses over real HTTP, e.g.
+`{"model_name":"logistic_regression","predicted_class":0,"predicted_label":"malignant","probability_benign":0.0354...,"probability_malignant":0.9646...}`
+for a real malignant-class row from the dataset — proving it runs as an actual service,
+not only inside the test harness.
+
+**Skills covered:** model serving / wrapping an ML model behind an HTTP API, request
+validation with Pydantic (required fields, type checking, range checks, rejecting
+unexpected input), avoiding training/serving skew by sharing feature-engineering code
+between training and serving, designing a health-check endpoint that distinguishes
+"up but not ready" from "fully down," in-process API testing with a test client,
+documenting a forced tooling substitution transparently instead of hiding it.
+
+**Blockers requiring the human owner's action:**
+- Confirmed again: this account's Bash network access is off, so `pip install` is
+  refused for any package not already present (this session needed FastAPI/httpx and
+  substituted Flask/Pydantic instead, both already installed). If the user wants future
+  milestones to use FastAPI specifically (or any other not-yet-installed package), they
+  can update the account's network settings to allow package installs; a new chat will
+  pick that up. No functionality is blocked by this — Flask is a fully adequate
+  substitute — but it's worth knowing the constraint will recur for any future
+  not-yet-installed package (e.g. `sentence-transformers` for Milestone 8, FAISS/Chroma
+  for Milestone 9, `transformers`/`llama.cpp` for Milestone 18) unless installs are
+  allowed, or those packages turn out to already be present.
+
+**Tomorrow (next session, AM 2026-12-05):** Milestone 4 — containerize the Milestone 3
+service with Docker (build/run documented, smoke test that runs the container and hits
+the endpoint). Will check for a working `docker`/`podman` binary in that session's
+environment first and document honestly if containerization itself has to be emulated
+or described rather than run, the same way this session documented the Flask
+substitution.
+
+---
 
 ## 2026-12-04 (run 3) — Manual scheduled-task verification (new environment)
 

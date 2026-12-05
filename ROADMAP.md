@@ -28,8 +28,11 @@ Constraints for every milestone:
 2. [x] Classical ML end-to-end project: data → features → model → evaluation → tests.
    See `projects/01-classical-ml-pipeline/` (breast cancer classification,
    17/17 tests passing, logistic regression + random forest compared). *(Done — Day 1)*
-3. [ ] Model serving: wrap Milestone 2's model behind a local FastAPI service with input
-   validation, a `/predict` endpoint, and API-level tests (`TestClient`, no real network).
+3. [x] Model serving: wrap Milestone 2's model behind a local HTTP service with input
+   validation, a `/predict` endpoint, and API-level tests. Built with **Flask** instead of
+   FastAPI (FastAPI unavailable — no network access to install it in this environment;
+   documented in the project README). See `projects/01-classical-ml-pipeline/service/`,
+   10/10 new service tests passing (27/27 total for the project). *(Done — Day 1 PM)*
 4. [ ] Containerize Milestone 3 with Docker; document build/run; add a smoke test that
    runs the container and hits the endpoint.
 5. [ ] Experiment tracking & reproducibility: structured run metadata (params, metrics,
