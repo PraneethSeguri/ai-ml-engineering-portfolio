@@ -13,9 +13,11 @@ Constraints for every project on this roadmap:
   equivalent) output recorded in PROGRESS.md — not a description of expected behavior.
 
 ## Phase 1 (Days 1–15): Foundations
-- Project environment setup, repo conventions, testing discipline.
-- Classical ML end-to-end project (data -> features -> model -> evaluation -> tests).
-- Intro to transformers / embeddings using free, local, or free-tier models.
+- [x] Project environment setup, repo conventions, testing discipline. (Day 1)
+- [x] Classical ML end-to-end project (data -> features -> model -> evaluation -> tests).
+      See `projects/01-classical-ml-pipeline/` — breast cancer classification,
+      16/16 tests passing, logistic regression + random forest compared. (Day 1)
+- [ ] Intro to transformers / embeddings using free, local, or free-tier models.
 
 ## Phase 2 (Days 16–30): Applied NLP & RAG
 - Build a retrieval-augmented generation pipeline using free vector stores

@@ -1,0 +1,47 @@
+{
+  "dataset": "breast_cancer_wisconsin (sklearn built-in)",
+  "n_samples": 569,
+  "n_features": 32,
+  "train_size": 398,
+  "val_size": 57,
+  "test_size": 114,
+  "results": [
+    {
+      "model_name": "logistic_regression",
+      "accuracy": 0.9824561403508771,
+      "precision": 0.9861111111111112,
+      "recall": 0.9861111111111112,
+      "f1": 0.9861111111111112,
+      "roc_auc": 0.9976851851851851,
+      "confusion_matrix": [
+        [
+          41,
+          1
+        ],
+        [
+          1,
+          71
+        ]
+      ]
+    },
+    {
+      "model_name": "random_forest",
+      "accuracy": 0.9736842105263158,
+      "precision": 0.9859154929577465,
+      "recall": 0.9722222222222222,
+      "f1": 0.9790209790209791,
+      "roc_auc": 0.9930555555555556,
+      "confusion_matrix": [
+        [
+          41,
+          1
+        ],
+        [
+          2,
+          70
+        ]
+      ]
+    }
+  ],
+  "best_model": "logistic_regression"
+}

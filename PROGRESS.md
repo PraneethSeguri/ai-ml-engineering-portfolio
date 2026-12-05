@@ -1,5 +1,106 @@
 # Progress Log
 
+## 2026-12-04 (run 2) — Project 01: Classical ML end-to-end pipeline
+
+**What was built:**
+- `projects/01-classical-ml-pipeline/` — first real Phase 1 project. Binary
+  classification (malignant vs. benign) on the Breast Cancer Wisconsin
+  (Diagnostic) dataset, which ships built into `scikit-learn` — free, local,
+  no download, no API key.
+- Full pipeline, split into honest, independently-tested stages:
+  - `src/data.py` — loads the dataset, stratified 70/10/20 train/val/test
+    split, input validation.
+  - `src/features.py` — two engineered ratio features + `StandardScaler`
+    fit **only on the training set** (explicitly tested to not leak test
+    statistics — see `test_scaler_does_not_leak_test_statistics`).
+  - `src/train.py` — trains a Logistic Regression baseline and a Random
+    Forest, so there's an honest linear-vs-ensemble comparison.
+  - `src/evaluate.py` — accuracy, precision, recall, F1, ROC-AUC, confusion
+    matrix on the held-out test set.
+  - `src/pipeline.py` — end-to-end glue; writes `reports/results.json` and
+    saves the best model (by test ROC-AUC) to `models/<name>.joblib`.
+- 16 pytest tests covering: dataset shape/labels, split proportions, no
+  index overlap/leakage across splits, stratification, scaler leakage
+  prevention, engineered feature correctness, both models fitting and
+  predicting, metric sanity bounds, and full end-to-end pipeline
+  determinism given a fixed seed.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/01-classical-ml-pipeline/`):
+
+```
+collected 16 items
+
+tests/test_data.py::test_load_raw_dataframe_shape_and_columns PASSED     [  6%]
+tests/test_data.py::test_get_target_names PASSED                         [ 12%]
+tests/test_data.py::test_split_dataset_proportions_and_no_overlap PASSED [ 18%]
+tests/test_data.py::test_split_dataset_is_stratified PASSED              [ 25%]
+tests/test_data.py::test_split_dataset_rejects_invalid_sizes PASSED      [ 31%]
+tests/test_features.py::test_scaler_fit_on_train_only_produces_zero_mean_unit_var_on_train PASSED [ 37%]
+tests/test_features.py::test_scaler_does_not_leak_test_statistics PASSED [ 43%]
+tests/test_features.py::test_transform_handles_empty_dataframe PASSED    [ 50%]
+tests/test_features.py::test_add_engineered_features_creates_ratio_columns PASSED [ 56%]
+tests/test_pipeline.py::test_run_pipeline_end_to_end_and_writes_artifacts PASSED [ 62%]
+tests/test_pipeline.py::test_run_pipeline_is_deterministic_given_fixed_seed PASSED [ 68%]
+tests/test_train_evaluate.py::test_train_logistic_regression_fits_and_predicts PASSED [ 75%]
+tests/test_train_evaluate.py::test_train_random_forest_fits_and_predicts PASSED [ 81%]
+tests/test_train_evaluate.py::test_train_all_returns_both_models PASSED  [ 87%]
+tests/test_train_evaluate.py::test_evaluate_model_returns_sane_metrics_above_chance PASSED [ 93%]
+tests/test_train_evaluate.py::test_evaluate_result_to_dict_roundtrips_types PASSED [100%]
+
+16 passed in 3.01s
+```
+
+**Real metrics** from `python3 -m src.pipeline` (also saved to
+`reports/results.json`, seed=42, 114 held-out test samples):
+
+| Model | Accuracy | Precision | Recall | F1 | ROC-AUC |
+|---|---|---|---|---|---|
+| Logistic Regression | 0.9825 | 0.9861 | 0.9861 | 0.9861 | 0.9977 |
+| Random Forest | 0.9737 | 0.9859 | 0.9722 | 0.9790 | 0.9931 |
+
+Best model (by test ROC-AUC): **logistic_regression**. Confusion matrix for
+logistic regression on the test set: `[[41, 1], [1, 71]]` (2 total
+misclassifications out of 114). No failures encountered this run — all
+tests passed on the first full run; nothing needed fixing.
+
+**Skills covered:** train/val/test splitting with stratification, avoiding
+data leakage in feature scaling, baseline-vs-ensemble model comparison,
+standard classification metrics (accuracy/precision/recall/F1/ROC-AUC),
+writing pytest tests that check for subtle correctness issues (leakage,
+determinism, index alignment) rather than just "does it run."
+
+**Hands-on assignment for you (beginner-friendly, ~20-30 min):**
+1. Clone or pull the repo, `cd projects/01-classical-ml-pipeline`, and run
+   `python3 -m pytest tests/ -v` yourself — confirm you see the same
+   `16 passed`.
+2. Open `reports/results.json` and find the `confusion_matrix` for each
+   model. For the logistic regression model, which is smaller: false
+   positives or false negatives? (Hint: row = actual class, column =
+   predicted class, order is `[malignant, benign]`.) Write one sentence on
+   why, for a cancer screening tool, you'd care more about one of those
+   error types than the other.
+2b. Open `src/features.py` and read `test_scaler_does_not_leak_test_statistics`
+   in `tests/test_features.py`. In your own words (one or two sentences),
+   explain why fitting a scaler on the *combined* train+test data would be
+   "cheating."
+3. Try changing `n_estimators` in `train_random_forest` (in `src/train.py`)
+   from 200 to, say, 10 or 1000, rerun `python3 -m src.pipeline`, and see
+   how `roc_auc` for random_forest changes in the printed output. Does more
+   trees always help on this dataset?
+
+Report back in chat what you found for #1 and #3 — that's what gets logged
+in `LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today.
+
+**Tomorrow:** Phase 1 continues — intro to transformers/embeddings using a
+free local model (likely `sentence-transformers` if available, or a small
+local Hugging Face model with no API key), building toward the Phase 2 RAG
+project.
+
+---
+
 ## 2026-12-04 — Repository re-established, automation rebuilt
 
 **What happened:**

@@ -1,4 +1,17 @@
 # References
 
 Links, papers, docs, and notes worth keeping, added as they come up during the daily
-work. Empty for now — repo just restarted.
+work.
+
+## 2026-12-04 — Project 01 (classical ML pipeline)
+
+- [Breast Cancer Wisconsin (Diagnostic) dataset — scikit-learn docs](https://scikit-learn.org/stable/datasets/toy_dataset.html#breast-cancer-wisconsin-diagnostic-dataset) —
+  the dataset used; ships built into scikit-learn (`sklearn.datasets.load_breast_cancer`),
+  so it's genuinely free/local with no download or API key.
+- [scikit-learn `train_test_split` — stratify parameter](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.train_test_split.html) —
+  used to keep class balance consistent across train/val/test splits.
+- [scikit-learn `StandardScaler`](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.StandardScaler.html) —
+  why you must `fit` only on training data (data leakage otherwise); this project has a
+  dedicated test (`test_scaler_does_not_leak_test_statistics`) proving it.
+- [ROC-AUC vs. accuracy for imbalanced-ish classification](https://scikit-learn.org/stable/modules/model_evaluation.html#roc-metrics) —
+  why the pipeline picks the "best" model by ROC-AUC rather than raw accuracy.
