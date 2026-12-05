@@ -1,5 +1,9 @@
 # Progress Log
 
+**Program days completed: 1 / 60** (only increments when a day produces real, verified,
+working output — a failed or empty scheduled run does NOT count as a day and must be
+recovered on the next successful run instead.)
+
 ## 2026-12-04 (run 3) — Manual scheduled-task verification (new environment)
 
 One-time manual test firing of the new scheduled task, run from a completely
