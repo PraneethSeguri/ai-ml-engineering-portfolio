@@ -1,38 +1,155 @@
-# 60-Day AI/ML Engineering Roadmap
+# AI/ML Engineering Roadmap — 60 Milestones, Accelerated to ~30 Days
 
-Status: restarting from Day 1 on 2026-12-04 — no prior roadmap was recoverable (repo was
-empty, and no durable project files survived from earlier sessions). This roadmap is a
-living document: the daily task should refine it as it learns what's realistic, but should
-not silently abandon milestones — any change gets a note in PROGRESS.md explaining why.
+**Schedule change (2026-12-04):** Originally one real session/day for 60 days. Now
+**two real sessions per day** (≈7:13 AM and ≈7:13 PM Central), each completing one full
+milestone to the *same* depth/quality bar as before — so the full 60-milestone scope is
+unchanged, only the calendar time is compressed to roughly 30 days. If a milestone is too
+deep for one session, it's fine to split it across AM+PM (or into the next day) rather
+than ship a shallower version — see PROGRESS.md for the honest, session-by-session record
+of what's actually done.
 
-Constraints for every project on this roadmap:
-- Free tools and services only (open-source models/libraries, free-tier APIs, local
-  compute). No paid cloud resources, no paid API keys, unless the human owner explicitly
-  unblocks one in chat first.
-- Every milestone must end in something runnable and tested, with real `pytest` (or
-  equivalent) output recorded in PROGRESS.md — not a description of expected behavior.
+Constraints for every milestone:
+- Free tools and services only (open-source libraries, free-tier APIs/cloud, local
+  compute, or local emulators like LocalStack for AWS). No paid cloud resources, no paid
+  API keys, no billing setup, ever — unless the human owner explicitly unblocks one in
+  chat first.
+- Every milestone ends in something runnable and tested, with real `pytest` (or
+  equivalent) output recorded in PROGRESS.md — never a description of expected behavior.
+- Every completed milestone's project README gets: a beginner-friendly explanation, a
+  Mermaid architecture diagram, an implementation guide, and an interview-prep section
+  (see PROGRESS.md / the scheduled task's standing instructions for the exact bar).
+- Skill areas to weight heavily throughout, not just in isolated projects: **AWS, GCP,
+  RAG, LLMs, LangChain, LangGraph, AI agents, vector databases, APIs, and MLOps.**
 
-## Phase 1 (Days 1–15): Foundations
-- [x] Project environment setup, repo conventions, testing discipline. (Day 1)
-- [x] Classical ML end-to-end project (data -> features -> model -> evaluation -> tests).
-      See `projects/01-classical-ml-pipeline/` — breast cancer classification,
-      16/16 tests passing, logistic regression + random forest compared. (Day 1)
-- [ ] Intro to transformers / embeddings using free, local, or free-tier models.
+---
 
-## Phase 2 (Days 16–30): Applied NLP & RAG
-- Build a retrieval-augmented generation pipeline using free vector stores
-  (e.g. Chroma, FAISS) and a free-tier or local LLM.
-- Evaluation harness for RAG quality (retrieval precision/recall, answer grounding).
+## Phase 1 — Foundations (Milestones 1–15, ~Days 1–8)
+1. [x] Project environment, repo conventions, testing discipline. *(Done — Day 1 AM)*
+2. [x] Classical ML end-to-end project: data → features → model → evaluation → tests.
+   See `projects/01-classical-ml-pipeline/` (breast cancer classification,
+   17/17 tests passing, logistic regression + random forest compared). *(Done — Day 1)*
+3. [ ] Model serving: wrap Milestone 2's model behind a local FastAPI service with input
+   validation, a `/predict` endpoint, and API-level tests (`TestClient`, no real network).
+4. [ ] Containerize Milestone 3 with Docker; document build/run; add a smoke test that
+   runs the container and hits the endpoint.
+5. [ ] Experiment tracking & reproducibility: structured run metadata (params, metrics,
+   git commit hash) for every training run — a lightweight MLOps habit, free (e.g. a
+   simple local JSON/SQLite run log, or MLflow in local file-store mode).
+6. [ ] Hyperparameter search (grid or random search + cross-validation) on Milestone 2's
+   model; document the real before/after metric change.
+7. [ ] Data/feature validation layer (schema checks, range checks) with tests for both
+   valid and intentionally invalid inputs.
+8. [ ] Intro to embeddings: generate sentence embeddings locally with
+   `sentence-transformers` (free, local, no API key) and test embedding properties
+   (similar sentences → high cosine similarity; dissimilar → low).
+9. [ ] Simple semantic search project over a small free text dataset using the
+   Milestone 8 embeddings + a vector index (FAISS or Chroma, local).
+10. [ ] AWS fundamentals project #1: an S3-style storage workflow against **LocalStack**
+    (free, local AWS emulation) — upload/list/retrieve artifacts from Milestone 3's model,
+    with tests against the emulator (document clearly that it's emulated, not a real
+    billed AWS account).
+11. [ ] GCP fundamentals project #1: an equivalent small workflow using GCP's free tier
+    or a local emulator, chosen based on what's genuinely free with no billing enabled.
+12. [ ] API design & testing deep dive: add auth-free rate limiting/validation
+    middleware to the Milestone 3 API, with negative-path tests.
+13. [ ] CI-style local check: a script (`scripts/check.sh` or similar) that runs lint +
+    tests + a basic security/secret-scan, runnable locally even without GitHub Actions
+    connected yet.
+14. [ ] Logging & observability basics: structured logging for the Milestone 3 service,
+    tested for correct log output on success/failure paths.
+15. [ ] Phase 1 capstone: tie Milestones 3–14 together into one coherent
+    "productionized classical ML service" project with a top-level README tying the
+    pieces together.
 
-## Phase 3 (Days 31–45): Agents & Tooling
-- Tool-using agent project (task planning, function calling, error recovery).
-- Add real automated tests and CI-style checks (even if CI itself isn't connected yet).
+## Phase 2 — Applied NLP, RAG & Vector Databases (Milestones 16–30, ~Days 8–15)
+16. [ ] Document ingestion & chunking pipeline (free local text data) with tests for
+    chunk boundaries and metadata preservation.
+17. [ ] Vector database project: index Milestone 16's chunks in Chroma or FAISS;
+    test retrieval relevance on known query/answer pairs.
+18. [ ] Local/free-tier LLM integration (e.g. a small local model via `transformers`/
+    `llama.cpp`, or a free-tier hosted API requiring no billing) for answer generation.
+19. [ ] Full RAG pipeline: retrieval (M17) + generation (M18), end-to-end tested.
+20. [ ] RAG evaluation harness: retrieval precision/recall and basic answer-grounding
+    checks (e.g. citation/source overlap) with a small labeled eval set.
+21. [ ] LangChain project: rebuild or extend the Milestone 19 RAG pipeline using
+    LangChain's abstractions; compare trade-offs vs. the hand-rolled version in the
+    project README.
+22. [ ] Prompt engineering & testing: a small test suite that checks LLM output
+    structure/constraints (e.g. valid JSON, required fields) across prompt variants.
+23. [ ] Multi-document RAG with source attribution surfaced in the API response.
+24. [ ] Caching layer for repeated queries/embeddings (free, local — e.g. SQLite or
+    disk cache) with tests proving cache hits avoid redundant LLM calls.
+25. [ ] RAG API service: wrap Milestone 19/21 in a FastAPI service with tests.
+26. [ ] AWS project #2: free-tier-eligible or LocalStack-based storage/queue for the
+    RAG pipeline's document ingestion (e.g. an SQS-style queue emulation).
+27. [ ] GCP project #2: equivalent managed-ish component on GCP's free tier/emulator for
+    the RAG pipeline (e.g. a free-tier Cloud Run-style deploy or local emulator).
+28. [ ] Vector DB deep dive: compare two vector stores (e.g. FAISS vs. Chroma) on the
+    same dataset — indexing speed, recall, memory — documented with real numbers.
+29. [ ] Guardrails/safety checks for RAG answers (e.g. refuse to answer outside the
+    indexed corpus; tested with in-domain and out-of-domain queries).
+30. [ ] Phase 2 capstone: a polished, documented RAG application combining
+    Milestones 16–29 into one deployable (locally) project.
 
-## Phase 4 (Days 46–60): Capstone & Portfolio Polish
-- One larger capstone project combining the above (e.g. an agentic RAG assistant over a
-  real, free dataset).
-- Documentation pass: READMEs, architecture notes, and a final portfolio summary.
+## Phase 3 — AI Agents, LangGraph & Tooling (Milestones 31–45, ~Days 15–23)
+31. [ ] Tool-using agent basics: a single-tool agent (e.g. calculator or the Milestone 25
+    RAG API as a tool) with tested function-calling/parsing.
+32. [ ] Multi-tool agent: 2–3 tools, tested tool selection logic.
+33. [ ] LangGraph project: model the Milestone 32 agent as an explicit graph
+    (state machine) with tested transitions, including an error/retry path.
+34. [ ] Agent error recovery: inject failures (bad tool output, timeout) and verify the
+    agent retries/falls back correctly, with tests proving it.
+35. [ ] Agent + RAG integration: an agent that uses the Phase 2 RAG pipeline as one of
+    its tools, tested end-to-end.
+36. [ ] Planning agent: a task-decomposition agent that breaks a multi-step request into
+    sub-tasks, tested on a few real multi-step prompts.
+37. [ ] Memory/state for agents: short-term conversational state across turns, tested for
+    correct context carry-over and correct reset.
+38. [ ] Agent observability: structured tracing of each agent step (tool calls, inputs,
+    outputs) for debuggability, tested for completeness.
+39. [ ] MLOps: model/version registry for the agents' underlying models/prompts
+    (lightweight, local), with tests for correct version resolution.
+40. [ ] API layer for the Phase 3 agent (FastAPI), tested like Milestone 25.
+41. [ ] AWS project #3: event-driven piece (e.g. Lambda-style function via LocalStack)
+    triggered by the agent pipeline, tested against the emulator.
+42. [ ] GCP project #3: equivalent event-driven/serverless piece on GCP free tier or
+    emulator for the agent pipeline.
+43. [ ] Security basics for agents: input sanitization against prompt injection in tool
+    inputs, tested with adversarial-style inputs.
+44. [ ] Load/stress-style test (local, free) of the agent API to document realistic
+    latency/throughput characteristics — real numbers, not estimates.
+45. [ ] Phase 3 capstone: a documented, tested multi-tool LangGraph agent service
+    combining Milestones 31–44.
 
-Each phase/day will be broken into concrete next-tasks inside PROGRESS.md as work
-actually happens — this file tracks the shape of the program, PROGRESS.md tracks the
-truth of what got done.
+## Phase 4 — Capstone, MLOps Polish & Portfolio (Milestones 46–60, ~Days 23–30)
+46. [ ] Capstone design doc: architecture for one larger agentic-RAG system combining
+    Phases 1–3 (classical ML service + RAG + agent), written before coding starts.
+47. [ ] Capstone build part 1: core service skeleton + integration tests scaffolding.
+48. [ ] Capstone build part 2: wire in the RAG pipeline (Phase 2) as a capstone component.
+49. [ ] Capstone build part 3: wire in the agent/LangGraph layer (Phase 3) as a component.
+50. [ ] Capstone build part 4: wire in the classical ML service (Phase 1) as a component.
+51. [ ] Capstone end-to-end test suite across all three integrated components.
+52. [ ] Capstone MLOps pass: versioning, structured logging, and run metadata across the
+    whole capstone (reusing/extending Milestones 5 and 39's patterns).
+53. [ ] Capstone deployment packaging: Docker Compose (or equivalent) to run the whole
+    capstone locally with one command; documented and tested.
+54. [ ] Capstone AWS/GCP integration pass: tie in whichever free-tier/emulated cloud
+    pieces from Phases 1–3 make sense for the capstone's actual architecture.
+55. [ ] Capstone performance & cost-awareness pass: document (without spending money)
+    what a real paid deployment would cost/require, so the user can discuss trade-offs
+    in interviews — explicitly labeled as analysis, not an actual paid deployment.
+56. [ ] Capstone security review pass: checklist of what was/wasn't hardened, documented
+    honestly (this is a learning portfolio, not a claim of production-readiness).
+57. [ ] Full portfolio documentation pass: top-level `README.md` rewritten as a portfolio
+    front page linking every project with a one-line pitch each.
+58. [ ] Interview-prep consolidation: pull every project's "Interview prep" sections into
+    one `INTERVIEW_PREP.md` the user can actually study from end to end.
+59. [ ] Final test sweep: re-run every project's test suite from a clean clone to confirm
+    nothing has silently broken; fix anything that has.
+60. [ ] Program retrospective: honest `RETROSPECTIVE.md` — what was built, what's
+    genuinely strong, what's intentionally scoped out (e.g. "emulated, not real AWS
+    billing"), and recommended next steps beyond the 60 milestones.
+
+---
+This file tracks the shape/scope of the program; `PROGRESS.md` tracks the ground truth of
+what's actually been completed, tested, and verified, session by session.

@@ -1,8 +1,18 @@
 # Progress Log
 
-**Program days completed: 1 / 60** (only increments when a day produces real, verified,
-working output — a failed or empty scheduled run does NOT count as a day and must be
-recovered on the next successful run instead.)
+**Milestones completed: 2 / 60** (originally scoped as 60 days/60 milestones; accelerated
+on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
+completion in ~30 calendar days at the *same* original depth and quality bar, not a
+reduced one. A failed or empty session does NOT advance this counter and must be
+recovered on the next session instead. See `ROADMAP.md` for the numbered 60-milestone
+list this counter tracks against.)
+
+**Schedule note (2026-12-04, evening):** Program accelerated from 1 session/day (60-day
+timeline) to 2 sessions/day at 7:13 AM and 7:13 PM Central (30-day timeline), per the
+user's request. Scope, depth, and the testing/documentation bar for every milestone are
+unchanged — only the calendar pace doubled. Milestones 1–2 (environment setup + the
+classical ML pipeline project, including its model-persistence test) were already real
+and verified before this change and are carried forward unchanged; they are not redone.
 
 ## 2026-12-04 (run 3) — Manual scheduled-task verification (new environment)
 
