@@ -1,5 +1,45 @@
 # Progress Log
 
+## 2026-12-04 (run 3) — Manual scheduled-task verification (new environment)
+
+One-time manual test firing of the new scheduled task, run from a completely
+fresh `git clone` into a separate scratch directory (independent of the
+session that scaffolded the repo and of the session that built Project 01),
+to confirm persistence works end-to-end across environments before retiring
+the old task.
+
+**Real unit of work done:** added `tests/test_model_persistence.py` to
+Project 01 — nothing in the suite previously verified that a model
+*reloaded from its saved `.joblib` file in a fresh process* actually
+predicts the same as the in-memory model it was saved from. This closes
+that real gap (in-memory testing alone doesn't catch serialization issues,
+e.g. a scaler and model trained on mismatched feature sets, or a stale
+pickle).
+
+**Real test output** (17 tests now, up from 16; run from this fresh clone):
+```
+tests/test_model_persistence.py::test_saved_model_reloads_and_matches_in_memory_predictions PASSED [ 58%]
+...
+17 passed in 3.62s
+```
+
+Also noticed while running the full suite: running `pytest` regenerates
+`reports/results.json` as a side effect (the pipeline tests call
+`run_pipeline()` directly, which overwrites it), so the file in the repo
+reflects whichever seed a test last ran with, not necessarily the canonical
+`random_state=42` default. Confirmed the default-seed run still reproduces
+the exact original Day-1 numbers (0.9825 accuracy / 0.9977 ROC-AUC for
+logistic regression) — so no actual non-determinism bug, just a
+reports-file side effect worth a cleaner fix (e.g. a separate fixture
+directory for test runs) on a future day.
+
+**Verification result:** confirmed — fresh clone in a new, independent
+environment picked up all prior commits correctly, real new work was
+produced and tested, and the push below succeeded. Safe to retire the old
+scheduled task.
+
+---
+
 ## 2026-12-04 (run 2) — Project 01: Classical ML end-to-end pipeline
 
 **What was built:**
