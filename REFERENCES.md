@@ -29,3 +29,19 @@ work.
 - ["Training-serving skew"](https://developers.google.com/machine-learning/guides/rules-of-ml#rule_37_measure_trainserving_skew) —
   the real-world failure mode `service/app.py` avoids by reusing
   `src/features.py:add_engineered_features` instead of reimplementing it.
+
+## 2026-12-05 (AM) — Milestone 4 (Docker containerization)
+
+- [Dockerfile reference — `ARG`, `HEALTHCHECK`, `WORKDIR`](https://docs.docker.com/reference/dockerfile/) —
+  used for the `ARG BASE_IMAGE=python:3.13-slim` pattern and the container-level
+  `HEALTHCHECK` that polls `GET /health`.
+- [Docker — running the daemon manually / `dockerd` flags](https://docs.docker.com/engine/daemon/) —
+  `--iptables=false` and the daemon startup sequence, needed because this sandbox's
+  init-script path (`service docker start`) fails on an unprivileged `ulimit` call.
+- [`docker import`](https://docs.docker.com/reference/cli/docker/image/import/) —
+  how `portfolio-base:sandbox` was built from a plain tarball instead of a registry
+  pull, used only as a sandbox-local substitute base (the project's real `Dockerfile`
+  defaults to the public `python:3.13-slim` image).
+- [Python `-m` module execution vs. running a script directly](https://docs.python.org/3/using/cmdline.html#cmdoption-m) —
+  why `CMD ["python3", "-m", "service.wsgi"]` resolves the `service` package import
+  inside the container, while `CMD ["python3", "service/wsgi.py"]` does not.

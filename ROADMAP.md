@@ -33,8 +33,12 @@ Constraints for every milestone:
    FastAPI (FastAPI unavailable — no network access to install it in this environment;
    documented in the project README). See `projects/01-classical-ml-pipeline/service/`,
    10/10 new service tests passing (27/27 total for the project). *(Done — Day 1 PM)*
-4. [ ] Containerize Milestone 3 with Docker; document build/run; add a smoke test that
-   runs the container and hits the endpoint.
+4. [x] Containerize Milestone 3 with Docker; document build/run; add a smoke test that
+   runs the container and hits the endpoint. Docker daemon had to be started manually
+   and a substitute base image built locally via `docker import` (no container registry
+   reachable from this account); the `Dockerfile` itself defaults to the real public
+   `python:3.13-slim` base. See `projects/01-classical-ml-pipeline/Dockerfile` and
+   `scripts/docker_smoke_test.sh`. *(Done — Day 2 AM)*
 5. [ ] Experiment tracking & reproducibility: structured run metadata (params, metrics,
    git commit hash) for every training run — a lightweight MLOps habit, free (e.g. a
    simple local JSON/SQLite run log, or MLflow in local file-store mode).

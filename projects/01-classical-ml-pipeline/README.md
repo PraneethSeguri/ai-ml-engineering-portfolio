@@ -236,3 +236,224 @@ can call `/predict`), structured logging with request IDs (Milestone 14 on
 the roadmap), rate limiting/input size limits (Milestone 12), and
 containerizing it (Milestone 4) so the Python/library versions are pinned
 and reproducible rather than relying on whatever's installed locally.
+
+---
+
+## Milestone 4 — Containerizing the service with Docker (`Dockerfile`)
+
+### What it does (plain language)
+
+Milestone 3's service runs fine on this machine, but "runs on my machine"
+isn't good enough for a real deployment — the next engineer (or server) who
+tries to run it needs the exact same Python version and exact same library
+versions, or results can silently differ. Docker solves that by packaging
+the app, its dependencies, and a runtime into one image that behaves
+identically anywhere Docker runs. This milestone wraps Milestone 3's Flask
+API in a `Dockerfile`, builds a real image, runs it as a real container with
+a mapped port, and proves it over real HTTP — not just a description of
+what should happen.
+
+**Toolchain finding, documented honestly (same spirit as Milestone 3's
+Flask/FastAPI substitution):** the Docker *CLI and daemon themselves* are
+installed in this sandbox, but the daemon isn't running by default
+(`service docker start` fails — it needs an `ulimit` this account's shell
+isn't permitted to set) and this account's network allowlist does not
+include any container registry, confirmed with a real
+`docker pull python:3.13-slim`, which failed:
+```
+Error response from daemon: failed to resolve reference
+"docker.io/library/python:3.13-slim": failed to do request: Head
+"https://registry-1.docker.io/v2/library/python/manifests/3.13-slim":
+Forbidden (agent proxy: no rule or network setting allows this host)
+```
+So two things had to be worked around to get a *real* containerized,
+tested smoke test running inside this sandbox:
+1. **The daemon**: started manually with `dockerd --iptables=false` (this
+   environment can't manage iptables rules either) plus
+   `sysctl -w net.ipv4.ip_forward=1`, which gives real bridge networking and
+   real port mapping — confirmed working, not assumed.
+2. **The base image**: since no registry is reachable, a substitute base
+   image (`portfolio-base:sandbox`) was built with `docker import` from a
+   tarball of this sandbox's own already-installed, already-tested Python
+   3.13 runtime and site-packages (the exact same flask/pydantic/
+   scikit-learn/pandas/numpy/joblib versions Milestones 2–3 were built and
+   verified against), plus the handful of shared C libraries and a shell
+   binary Python needs to run. No code or files from any external source
+   went into it — it's a tarball of files that were already sitting on this
+   machine's own disk, re-packaged as a Docker base layer.
+
+**The `Dockerfile` itself is completely ordinary** and takes the real base
+image (`python:3.13-slim`) as its *default* — the registry restriction only
+applies to *this specific sandboxed account*, so on the user's own machine,
+a CI runner, or any normal cloud build, `docker build -t
+classical-ml-pipeline .` just works exactly like any other Python service
+Dockerfile, no substitution needed. The sandbox-only substitute base is
+opt-in via a build arg (`--build-arg BASE_IMAGE=portfolio-base:sandbox`),
+purely so this milestone could still be *proven* to work end-to-end from
+inside this account rather than just described.
+
+### Architecture
+
+```mermaid
+flowchart TB
+    subgraph Host["Host (or CI runner)"]
+        D["docker build\n(Dockerfile)"]
+        R["docker run -p 18000:8000"]
+        T["scripts/docker_smoke_test.sh\n(curl + health-check polling)"]
+    end
+
+    subgraph Build["Image build"]
+        B1["BASE_IMAGE\n(python:3.13-slim normally;\nportfolio-base:sandbox\nin this account only)"]
+        B2["pip install -r requirements.txt\n(no-op in the sandbox base,\na real install elsewhere)"]
+        B3["COPY src/ service/ models/ reports/"]
+    end
+
+    subgraph Container["Running container"]
+        W["service/wsgi.py\n(0.0.0.0:8000, PORT env)"]
+        APP["service.app:create_app()\n(same Flask app Milestone 3\nbuilt and tested)"]
+        HC["Docker HEALTHCHECK\nGET /health every 15s"]
+    end
+
+    D --> Build --> R --> Container
+    W --> APP
+    HC -. "polls" .-> APP
+    T -- "GET /health\nPOST /predict\n(real HTTP, real port mapping)" --> Container
+    Container -- "prediction JSON" --> T
+```
+
+### Implementation guide
+
+Build and run on a normal machine (real internet access, real
+`python:3.13-slim` pull):
+
+```bash
+cd projects/01-classical-ml-pipeline
+docker build -t classical-ml-pipeline .
+docker run -d --name cml -p 8000:8000 classical-ml-pipeline
+curl http://127.0.0.1:8000/health
+```
+
+Run the automated smoke test (builds, runs, polls for `healthy`, hits
+`/health` and `/predict` over real HTTP, tears the container down):
+
+```bash
+./scripts/docker_smoke_test.sh                          # normal machine
+./scripts/docker_smoke_test.sh portfolio-base:sandbox    # this sandbox only
+```
+
+**Real output from this sandbox** (`./scripts/docker_smoke_test.sh
+portfolio-base:sandbox 18001`), run 2026-12-05 AM:
+```
+==> Building image (BASE_IMAGE=portfolio-base:sandbox)...
+...
+==> Starting container...
+==> Waiting for the container to report healthy (up to 30s)...
+Container is healthy.
+==> Hitting GET /health over real HTTP...
+{"model_name":"logistic_regression","status":"ok"}
+==> Hitting POST /predict over real HTTP with a real dataset row...
+{"model_name":"logistic_regression","predicted_class":0,"predicted_label":"malignant","probability_benign":7.514680497750954e-10,"probability_malignant":0.999999999248532}
+==> PASS: containerized service built, ran, and served real predictions over HTTP.
+```
+`docker inspect` confirmed the container's own `HEALTHCHECK` (polling
+`GET /health` from *inside* the container, independent of the host-side
+curl calls above) also reported `healthy`. The full 27-test pytest suite
+was re-run on the host afterward to confirm containerizing didn't regress
+anything: `27 passed in 4.78s`.
+
+**Key design decisions and trade-offs:**
+- **`ARG BASE_IMAGE` with a real public default.** This keeps the
+  `Dockerfile` itself honest and portable — nobody reusing this repo
+  elsewhere needs to know or care about this account's sandbox
+  restriction; they get a completely standard Python Dockerfile.
+- **`service/wsgi.py` as a separate container entrypoint**, rather than
+  changing `service/app.py`'s own `if __name__ == "__main__"` block.
+  Binding to `0.0.0.0` is required for Docker's port mapping to reach the
+  process, but binding local-dev runs to `0.0.0.0` too would be a
+  needless security loosening on a developer's laptop. Both entrypoints
+  call the exact same `create_app()` factory Milestone 3's tests exercise,
+  so there's no divergence between tested code and shipped code.
+- **`python3 -m service.wsgi`, not `python3 service/wsgi.py`.** Running a
+  script directly only puts its own directory on `sys.path`, so the
+  `service` package import fails inside the container (hit this for real —
+  see the failed build log this session produced before the fix). Running
+  it as a module puts the working directory (`/app`) on `sys.path`
+  instead, resolving the package import correctly.
+- **A real Docker `HEALTHCHECK`, in addition to the app's own `/health`
+  endpoint.** They check different things: `/health` tells a client the
+  Flask app loaded its model correctly; `HEALTHCHECK` tells Docker/an
+  orchestrator (and `docker ps`) whether the whole container is alive and
+  serving, which is what a real deployment (Compose, Kubernetes, ECS)
+  actually watches.
+- **Flask's bundled development server is still what runs inside the
+  container.** That's an intentional, documented limitation, not an
+  oversight — the same "don't use this in production" warning Flask itself
+  prints is still true in a container. Swapping in a production WSGI
+  server (gunicorn/waitress) is good follow-up work, called out explicitly
+  rather than silently glossed over, but wasn't required to prove
+  containerization itself works end-to-end for this milestone.
+- **Still no authentication/rate limiting at this layer** (tracked
+  separately as Milestone 12 on the roadmap) — containerizing a service
+  doesn't by itself harden it.
+
+### Interview prep
+
+**Q: Walk me through what actually happens when `docker build` runs on
+this Dockerfile.**
+A: Docker pulls the base image (a slim Python runtime), copies in
+`requirements.txt` and runs `pip install` as its own cached layer — so
+rebuilding after a code change doesn't re-download dependencies — then
+copies in the application code, model artifacts, and reports directory,
+sets the port and a health check, and defines the container's entrypoint
+as running the Flask app as a module so its package imports resolve
+correctly.
+
+**Q: You mentioned a registry access problem — how did you actually verify
+containerization still works, rather than just writing the Dockerfile and
+assuming it would?**
+A: I treated "Docker Hub isn't reachable from this account" as a real
+constraint to work around, not a reason to skip verification. I started
+the Docker daemon manually, built a substitute base image entirely from
+files already present on the sandbox's own disk using `docker import`
+(no external source), built the real image on top of it, ran it as an
+actual container with a real port mapping, and hit `/health` and
+`/predict` with real `curl` HTTP requests against that mapped port — the
+same way I'd test it on a normal machine. I kept the Dockerfile itself
+using the standard public base image by default, so none of this
+sandbox-specific workaround leaks into how the project is meant to be
+built normally.
+
+**Q: Why run the health check with a Python urllib one-liner in
+`HEALTHCHECK` instead of `curl`?**
+A: `curl` isn't guaranteed to be present in a minimal Python base image,
+and adding it would just be one more package to install for a one-line
+job. The image already has a working Python interpreter and standard
+library, so a short `urllib.request` call does the same `GET /health`
+check with no extra dependency.
+
+**Q: What's the difference between the app's `/health` endpoint and
+Docker's `HEALTHCHECK` — isn't that redundant?**
+A: No — they answer different questions for different audiences.
+`/health` is an application-level signal a client or load balancer can
+call to ask "did the model load correctly, is the app itself healthy?"
+`HEALTHCHECK` is container-level: it's what `docker ps`, Docker Compose,
+or an orchestrator uses to decide whether to restart or stop routing
+traffic to a container, and it happens to call `/health` internally here,
+but it's a separate mechanism operating at a different layer.
+
+**Q: If you had real internet access, what would you change about this
+setup, if anything?**
+A: Almost nothing in the Dockerfile itself — it already defaults to the
+real `python:3.13-slim` base and only reaches for the sandbox substitute
+via an explicit build arg. I'd drop Flask's development server for a
+production WSGI server like gunicorn as the container's actual process
+manager, and I'd push the built image to a registry as part of CI so
+deployment doesn't rebuild from source every time.
+
+**Q: What would break if someone ran this Dockerfile without your
+sandbox-specific base-image workaround?**
+A: Nothing — that's the point of keeping it a build arg rather than
+baking the substitute in. Anyone without this account's specific registry
+restriction runs `docker build -t classical-ml-pipeline .` and gets the
+real public Python image; the sandbox base only gets used if you
+explicitly opt into it with `--build-arg BASE_IMAGE=portfolio-base:sandbox`.

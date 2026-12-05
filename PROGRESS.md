@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 3 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 4 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,118 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-05 (AM) — Milestone 4: Containerizing the service with Docker
+
+**Milestone:** #4 on `ROADMAP.md` — "Containerize Milestone 3 with Docker; document
+build/run; add a smoke test that runs the container and hits the endpoint."
+
+**Toolchain finding, documented honestly:** Docker's CLI and daemon binaries are
+installed in this sandbox, but weren't usable out of the box:
+- `service docker start` fails (`ulimit: error setting limit (Operation not
+  permitted)` — this account's shell can't raise the limit the init script wants).
+  Worked around by starting the daemon directly: `dockerd --iptables=false` (iptables
+  management is also not permitted here) plus `sysctl -w net.ipv4.ip_forward=1` so
+  bridge networking and real port mapping actually work. Confirmed working via
+  `docker network ls` showing a real `bridge` network and, later, a real mapped port
+  reachable over HTTP.
+- No container registry is reachable from this account's network allowlist — a real
+  `docker pull python:3.13-slim` returned `403 Forbidden (agent proxy: no rule or
+  network setting allows this host)`. Same category of restriction as Milestone 3's
+  blocked `pip install fastapi`, just extended to container registries.
+
+**Substitution, built to still prove this milestone end-to-end rather than just
+describe it:** built a substitute base image, `portfolio-base:sandbox`, via `docker
+import` of a tarball containing *only files already present on this sandbox's own
+disk* — its existing Python 3.13 interpreter, the exact already-tested site-packages
+(flask, pydantic, scikit-learn, pandas, numpy, joblib — same versions Milestones 2–3
+were verified against), the shared C libraries those need, and a shell binary. No
+external source. The project's real `Dockerfile` keeps `python:3.13-slim` (the real
+public image) as its default base via a build arg (`ARG BASE_IMAGE`) — the sandbox
+substitute is strictly opt-in (`--build-arg BASE_IMAGE=portfolio-base:sandbox`), so
+the Dockerfile itself is completely ordinary and needs no explanation on a normal
+machine, in CI, or on any other cloud.
+
+**What was built** (`projects/01-classical-ml-pipeline/`):
+- `Dockerfile` — multi-stage-free, standard Python service Dockerfile: installs
+  `requirements.txt`, copies `src/`, `service/`, `models/`, `reports/`, runs as
+  `python3 -m service.wsgi` (a module, not a bare script, so the `service` package
+  import resolves — this was hit as a real build failure first and then fixed, not
+  assumed correct), exposes port 8000, and defines a real Docker `HEALTHCHECK` that
+  polls `GET /health` from inside the container.
+- `service/wsgi.py` — a container-only entrypoint that reuses Milestone 3's exact
+  `create_app()` factory and binds `0.0.0.0` (required for Docker's port mapping to
+  reach it), kept separate from `service/app.py`'s own `127.0.0.1`-bound local-dev
+  entrypoint so local development behavior is unchanged.
+- `.dockerignore` — keeps `tests/`, `.git/`, and caches out of the build context.
+- `scripts/docker_smoke_test.sh` — builds the image, runs it as a real container with
+  a mapped port, polls `docker inspect`'s health status until `healthy` (or fails
+  loudly with container logs), then hits `GET /health` and `POST /predict` with real
+  `curl` HTTP requests (not Flask's in-process test client, which Milestone 3 already
+  covers) against the mapped port, asserting on the real JSON response.
+
+**Real command output** (`./scripts/docker_smoke_test.sh portfolio-base:sandbox
+18001`, run in this sandbox, 2026-12-05 AM):
+```
+==> Building image (BASE_IMAGE=portfolio-base:sandbox)...
+... (build layers, cached after first run) ...
+==> Starting container...
+==> Waiting for the container to report healthy (up to 30s)...
+Container is healthy.
+==> Hitting GET /health over real HTTP...
+{"model_name":"logistic_regression","status":"ok"}
+==> Hitting POST /predict over real HTTP with a real dataset row...
+{"model_name":"logistic_regression","predicted_class":0,"predicted_label":"malignant","probability_benign":7.514680497750954e-10,"probability_malignant":0.999999999248532}
+==> PASS: containerized service built, ran, and served real predictions over HTTP.
+```
+`docker inspect --format='{{.State.Health.Status}}'` independently confirmed
+`healthy` for the container's own internal `HEALTHCHECK`. Full host-side pytest
+suite re-run afterward to confirm no regression from any of this:
+```
+27 passed in 4.78s
+```
+
+**Problems hit and actually fixed this session (not glossed over):**
+1. First `docker import` attempt produced a base image missing `/bin/sh` (the
+   staged rootfs had `/usr/bin/sh` but no `/bin -> usr/bin` merged-usr symlink),
+   which made `RUN pip install ...` fail in the Dockerfile with `exec: "/bin/sh":
+   stat /bin/sh: no such file or directory`. Fixed by committing a layer that adds
+   the missing symlink, re-tagged as the base used going forward — documented here
+   rather than silently redone.
+2. First container run crashed with `ModuleNotFoundError: No module named
+   'service'` because `CMD ["python3", "service/wsgi.py"]` only puts the script's
+   own directory on `sys.path`. Fixed by switching to `CMD ["python3", "-m",
+   "service.wsgi"]`, which puts the working directory (`/app`, containing the
+   `service` package) on `sys.path` instead. Rebuilt and reran; fixed on the next
+   attempt.
+
+**Skills covered:** writing a production-shaped Dockerfile (base image, dependency
+layer caching, `HEALTHCHECK`, non-dev entrypoint), the difference between an
+application health endpoint and a container-level health check, diagnosing and
+fixing real container build/runtime failures (`exec: /bin/sh: ... no such file`,
+`ModuleNotFoundError` from script-vs-module execution), working around a sandboxed
+environment's Docker daemon and registry restrictions without compromising the
+portability of the actual deliverable (`ARG BASE_IMAGE` pattern), writing an
+automated smoke test that exercises a container over real HTTP and real port
+mapping rather than only the in-process test client.
+
+**Blockers requiring the human owner's action:**
+- Same root cause as Milestone 3's: this account's outbound network allowlist
+  doesn't include container registries (`docker.io`, confirmed via a real 403). No
+  functionality is blocked — the sandbox-local substitute base image fully proved
+  out the containerization end-to-end, and the Dockerfile itself needs zero changes
+  to build normally anywhere else. If the user wants future sessions to actually
+  pull real images (e.g. a production WSGI base, or a different Python version) and
+  push to a registry, they'd need to allow registry hosts in this account's network
+  settings; a new chat would pick that up.
+
+**Tomorrow (next session, PM 2026-12-05):** Milestone 5 — experiment tracking &
+reproducibility: structured run metadata (params, metrics, git commit hash) for
+every training run on Project 01, likely a lightweight local JSON/SQLite run log
+(checking first whether MLflow is already installed in local file-store mode, same
+"check what's actually available before assuming" discipline as Milestones 3–4).
+
+---
 
 ## 2026-12-04 (PM) — Milestone 3: Model serving (Flask API over Project 01's model)
 
