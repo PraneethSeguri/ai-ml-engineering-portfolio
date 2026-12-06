@@ -16,11 +16,17 @@ from . import data as data_mod
 from . import features as features_mod
 from . import train as train_mod
 from . import evaluate as evaluate_mod
+from . import experiment_tracking as tracking_mod
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
-def run_pipeline(random_state: int = 42) -> dict:
+def run_pipeline(
+    random_state: int = 42,
+    rf_n_estimators: int = 200,
+    track: bool = True,
+    tracker: tracking_mod.ExperimentTracker | None = None,
+) -> dict:
     df = data_mod.load_raw_dataframe()
     df = features_mod.add_engineered_features(df)
 
@@ -31,7 +37,12 @@ def run_pipeline(random_state: int = 42) -> dict:
     X_val = features_mod.transform(scaler, splits["X_val"])
     X_test = features_mod.transform(scaler, splits["X_test"])
 
-    models = train_mod.train_all(X_train, splits["y_train"])
+    models = train_mod.train_all(
+        X_train,
+        splits["y_train"],
+        rf_n_estimators=rf_n_estimators,
+        random_state=random_state,
+    )
 
     results = []
     for trained in models:
@@ -66,6 +77,14 @@ def run_pipeline(random_state: int = 42) -> dict:
         {"model": best_trained.model, "scaler": scaler},
         models_dir / f"{best['model_name']}.joblib",
     )
+
+    if track:
+        active_tracker = tracker or tracking_mod.ExperimentTracker()
+        active_tracker.log_run(
+            report,
+            random_state=random_state,
+            params={"rf_n_estimators": rf_n_estimators},
+        )
 
     return report
 

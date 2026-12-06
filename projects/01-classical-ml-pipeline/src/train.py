@@ -44,8 +44,15 @@ def train_random_forest(
     return TrainedModel(name="random_forest", model=model)
 
 
-def train_all(X_train: pd.DataFrame, y_train: pd.Series) -> list[TrainedModel]:
+def train_all(
+    X_train: pd.DataFrame,
+    y_train: pd.Series,
+    rf_n_estimators: int = 200,
+    random_state: int = 42,
+) -> list[TrainedModel]:
     return [
-        train_logistic_regression(X_train, y_train),
-        train_random_forest(X_train, y_train),
+        train_logistic_regression(X_train, y_train, random_state=random_state),
+        train_random_forest(
+            X_train, y_train, n_estimators=rf_n_estimators, random_state=random_state
+        ),
     ]

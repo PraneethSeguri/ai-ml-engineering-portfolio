@@ -457,3 +457,199 @@ baking the substitute in. Anyone without this account's specific registry
 restriction runs `docker build -t classical-ml-pipeline .` and gets the
 real public Python image; the sandbox base only gets used if you
 explicitly opt into it with `--build-arg BASE_IMAGE=portfolio-base:sandbox`.
+
+---
+
+## Milestone 5 — Experiment tracking & reproducibility (`src/experiment_tracking.py`)
+
+### What it does (plain language)
+
+Up to now, every time `python3 -m src.pipeline` ran, it silently overwrote
+`reports/results.json` with whatever the latest run produced — so there was
+no way to answer "what was my ROC-AUC *last* time I tried 10 trees instead
+of 200?" without having written it down somewhere by hand. This milestone
+adds a small, permanent **experiment tracker**: every real training run
+("every call to `run_pipeline()`") is now also logged as its own row in a
+local database, recording exactly which hyperparameters were used, what the
+resulting metrics were, and which exact version of the code (git commit
+hash) produced them. Nothing from before is lost or overwritten — runs
+accumulate, so you can go back and compare any two of them later.
+
+**Toolchain finding, documented honestly (same discipline as Milestones
+3–4):** the roadmap suggested MLflow in local file-store mode as one
+option. MLflow is **not installed** in this sandbox, and this account's
+Bash network access is off, so `pip install mlflow` is refused outright —
+confirmed, not assumed:
+```
+WARNING: Package(s) not found: mlflow
+```
+Rather than write an MLflow integration that can't actually be exercised
+here, this milestone builds the same core idea — a run = its
+parameters + its metrics + a bit of metadata, logged durably and
+queryable afterward — using only the Python standard library (`sqlite3` +
+`json`). The public surface (`log_run` / `get_runs` / `get_best_run`) is
+intentionally narrow and MLflow-shaped, so a future session with network
+access could swap in real MLflow (`mlflow.log_params` / `log_metrics` /
+`search_runs`) behind the same call sites without having to redesign how
+`pipeline.py` calls into it.
+
+### Architecture
+
+```mermaid
+flowchart TB
+    subgraph Run["Every call to run_pipeline()"]
+        P1["data -> features -> train -> evaluate\n(Milestones 2-3, unchanged)"]
+        P2["report dict\n(dataset, sizes, per-model metrics,\nbest_model)"]
+    end
+
+    subgraph Tracker["ExperimentTracker (src/experiment_tracking.py)"]
+        G["get_git_commit_hash()\n(git rev-parse HEAD,\nnever throws -- 'unknown' fallback)"]
+        V["validate report shape\n(raises ExperimentTrackingError\non malformed/missing fields)"]
+        DB[("reports/experiments.db\nSQLite table: runs\n(one row per run, accumulates)")]
+        JL["reports/experiments.jsonl\n(human-readable append log,\none JSON line per run)"]
+    end
+
+    CLI["scripts/show_experiments.py\n(prints run history / best run)"]
+
+    P1 --> P2 --> V --> G --> DB
+    DB --> JL
+    DB -- "get_runs() / get_best_run()" --> CLI
+```
+
+### Implementation guide
+
+Every real pipeline run is tracked automatically — nothing extra to
+remember:
+```bash
+cd projects/01-classical-ml-pipeline
+python3 -m src.pipeline                 # trains, evaluates, AND logs a run
+```
+To compare hyperparameters across runs, call `run_pipeline` directly with a
+different value and look at the accumulated history:
+```bash
+python3 -c "
+from src import pipeline
+pipeline.run_pipeline(random_state=42, rf_n_estimators=10)
+pipeline.run_pipeline(random_state=42, rf_n_estimators=500)
+"
+python3 scripts/show_experiments.py          # full run history
+python3 scripts/show_experiments.py --best-only   # just the best run so far
+```
+**Real output from this sandbox, 2026-12-05 PM** (three real runs: the
+default `rf_n_estimators=200` plus the two shown above):
+```
+Total tracked runs: 3
+
+timestamp                  git_commit   seed best_model             roc_auc params
+----------------------------------------------------------------------------------
+2026-12-06T01:15:54.021756+00:00 69ebe46a04     42 logistic_regression     0.9977 {'rf_n_estimators': 500}
+2026-12-06T01:15:53.109071+00:00 69ebe46a04     42 logistic_regression     0.9977 {'rf_n_estimators': 10}
+2026-12-06T01:15:48.140532+00:00 69ebe46a04     42 logistic_regression     0.9977 {'rf_n_estimators': 200}
+```
+(Logistic regression wins on this dataset regardless of the random
+forest's tree count, which is itself a useful, honestly-recorded finding —
+not every hyperparameter sweep has to change the winner to be worth
+tracking.)
+
+Run the new test suite (10 new tests, 37 total for the project):
+```
+python3 -m pytest tests/ -v
+...
+37 passed in 7.07s
+```
+
+**Key design decisions and trade-offs:**
+- **SQLite over a hand-rolled JSON file as the primary store.** A single
+  growing JSON file would mean rewriting the whole file on every run and
+  doing linear scans in Python to answer "what's my best run," which gets
+  slower and more error-prone the more runs accumulate. SQLite gives real
+  `ORDER BY`/`LIMIT` queries (`get_best_run`) for free and is still just a
+  single portable file with zero extra services to run.
+- **A JSONL mirror alongside the DB**, not instead of it. The DB is for
+  querying; the JSONL file is for a human (or `git diff`) to skim recent
+  runs without opening a database client. Append-only JSONL is also
+  git-diff-friendly in a way a binary SQLite file isn't, which matters for
+  a repo meant to show its own history honestly.
+- **Validation that rejects a malformed run *before* writing anything.**
+  `log_run` checks the report has every required field and that
+  `best_model` actually appears in `results` first, and raises
+  `ExperimentTrackingError` rather than silently logging a half-populated
+  or inconsistent row. Tested explicitly (`test_log_run_rejects_report_missing_required_fields`,
+  `test_log_run_rejects_best_model_not_present_in_results`), including
+  asserting the row count stays at zero after a rejected attempt.
+- **`get_git_commit_hash()` never raises.** A tracking concern should never
+  be able to crash a real training run just because, say, it's invoked
+  outside a git repo or `git` isn't on `PATH` in some other environment —
+  it falls back to the string `"unknown"` instead, and that fallback path
+  is itself tested.
+- **`track`/`tracker` kept as optional parameters on `run_pipeline`**,
+  defaulting to tracking-on with the real project DB, but overridable with
+  a throwaway tracker for tests (`test_run_pipeline_logs_a_real_training_run_to_the_tracker`
+  uses a `tmp_path` database so the test suite's own runs don't need to be
+  treated specially) or disabled entirely (`track=False`) for a caller
+  that doesn't want a row written at all.
+- **Known, documented side effect (same category as the pre-existing
+  `reports/results.json` one noted in Milestone 2):** `tests/test_pipeline.py`
+  calls the real `run_pipeline()` directly (to test the actual pipeline, not
+  a mock), with tracking on by default, so running the test suite adds a
+  few real rows to `reports/experiments.db`/`experiments.jsonl` alongside
+  whatever manual runs you've done — it doesn't pollute anything incorrectly
+  (they're genuine, valid, reproducible runs of the real code), but it does
+  mean the committed run history reflects test executions too, not only
+  deliberate experiments. `tests/test_experiment_tracking.py`'s own
+  integration tests avoid this by passing in a `tmp_path`-backed tracker
+  instead of the default one, which is the pattern to follow for any new
+  test that shouldn't write to the real project database.
+- **Reused the existing `TrainedModel`/`train_all` shape** rather than
+  introducing a parallel "experiment config" abstraction — `train_all` now
+  accepts `rf_n_estimators` and `random_state` explicitly (previously
+  `random_state` wasn't even threaded through to the random forest call,
+  which was a real, if harmless, pre-existing gap this milestone closed
+  while wiring it up for tracking).
+
+### Interview prep
+
+**Q: Why build your own experiment tracker instead of using MLflow, which
+the roadmap explicitly suggested?**
+A: I checked first rather than assuming — MLflow isn't installed in this
+sandbox, and this account's network access is off, so `pip install mlflow`
+is genuinely refused. Rather than write an MLflow integration I couldn't
+actually run and verify, I built the same core concept — params + metrics
++ metadata, logged durably and queryable — with just the standard library,
+and deliberately kept the public API (`log_run`/`get_runs`/`get_best_run`)
+shaped the way MLflow's is, so swapping in real MLflow later is a
+drop-in replacement, not a redesign.
+
+**Q: Why SQLite instead of just appending to a JSON file?**
+A: A single JSON file means rewriting the whole file every time you log a
+run and scanning it in application code every time you want to ask "what
+was my best run." SQLite gives me real indexed queries — `ORDER BY
+best_roc_auc DESC LIMIT 1` for the best run — that scale fine as runs
+accumulate, while still being a single file with no server to stand up.
+
+**Q: What exactly gets captured for each run, and why those fields
+specifically?**
+A: The git commit hash, the random seed, every hyperparameter passed in,
+and the per-model metrics for that run, plus which model was picked as
+best. The commit hash is the one people forget and then can't answer "wait,
+which version of the code produced this number" months later — without it,
+a metric in isolation is nearly unverifiable.
+
+**Q: How did you make sure a bad or partial run can't corrupt the tracking
+history?**
+A: `log_run` validates the report's shape — required fields present, and
+`best_model` actually found among the logged results — before it writes
+anything, and raises a dedicated `ExperimentTrackingError` instead of
+inserting a partial row. I tested both the rejection itself and that the
+run count stays at zero afterward, so a caller can't end up with a
+half-written row silently polluting later queries.
+
+**Q: Your test suite calls the real `run_pipeline` function, not a mock —
+why, and isn't that slower?**
+A: For this one integration test, yes, it's worth the extra couple of
+seconds. Everything else in the suite tests the tracker's logic against
+hand-built fixture reports, which is fast and precise, but I also want
+proof that the real pipeline's actual report shape is compatible with the
+tracker's validation and logging path end-to-end — a hand-built fixture
+could silently drift out of sync with what `run_pipeline` really returns,
+and only one real integration test catches that class of bug.

@@ -39,9 +39,15 @@ Constraints for every milestone:
    reachable from this account); the `Dockerfile` itself defaults to the real public
    `python:3.13-slim` base. See `projects/01-classical-ml-pipeline/Dockerfile` and
    `scripts/docker_smoke_test.sh`. *(Done — Day 2 AM)*
-5. [ ] Experiment tracking & reproducibility: structured run metadata (params, metrics,
-   git commit hash) for every training run — a lightweight MLOps habit, free (e.g. a
-   simple local JSON/SQLite run log, or MLflow in local file-store mode).
+5. [x] Experiment tracking & reproducibility: structured run metadata (params, metrics,
+   git commit hash) for every training run. MLflow checked first and found not
+   installed with no network access to install it (same substitution discipline as
+   Milestones 3–4); built a local SQLite + JSONL run log instead
+   (`src/experiment_tracking.py`), wired into `run_pipeline` so every real run is
+   tracked automatically, with an MLflow-shaped API for an easy future swap-in.
+   See `projects/01-classical-ml-pipeline/src/experiment_tracking.py` and
+   `scripts/show_experiments.py`, 10/10 new tests passing (37/37 total for the
+   project). *(Done — Day 2 PM)*
 6. [ ] Hyperparameter search (grid or random search + cross-validation) on Milestone 2's
    model; document the real before/after metric change.
 7. [ ] Data/feature validation layer (schema checks, range checks) with tests for both

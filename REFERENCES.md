@@ -45,3 +45,21 @@ work.
 - [Python `-m` module execution vs. running a script directly](https://docs.python.org/3/using/cmdline.html#cmdoption-m) —
   why `CMD ["python3", "-m", "service.wsgi"]` resolves the `service` package import
   inside the container, while `CMD ["python3", "service/wsgi.py"]` does not.
+
+## 2026-12-05 (PM) — Milestone 5 (experiment tracking & reproducibility)
+
+- [MLflow Tracking — concepts](https://mlflow.org/docs/latest/tracking.html) —
+  the "run = params + metrics + metadata, logged and queryable" model this
+  milestone's hand-rolled tracker deliberately mirrors (`log_run`/`get_runs`/
+  `get_best_run`), even though MLflow itself isn't installed in this sandbox
+  and couldn't be `pip install`ed (no network access) — documented honestly in
+  the project README so a future session with network access can swap it in.
+- [Python `sqlite3` — built-in DB-API module](https://docs.python.org/3/library/sqlite3.html) —
+  used for `reports/experiments.db`, the durable, queryable run store, with no
+  extra dependency needed.
+- [JSON Lines (JSONL)](https://jsonlines.org/) —
+  format used for `reports/experiments.jsonl`, the human-readable, git-diffable
+  mirror of the same run history.
+- [`git rev-parse HEAD`](https://git-scm.com/docs/git-rev-parse) —
+  how `get_git_commit_hash()` captures the exact commit a run's metrics should
+  be attributed to, with a non-throwing `"unknown"` fallback outside a git repo.

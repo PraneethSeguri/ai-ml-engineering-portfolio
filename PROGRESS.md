@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 4 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 5 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,125 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-05 (PM) — Milestone 5: Experiment tracking & reproducibility
+
+**Milestone:** #5 on `ROADMAP.md` — "Experiment tracking & reproducibility: structured
+run metadata (params, metrics, git commit hash) for every training run — a lightweight
+MLOps habit, free (e.g. a simple local JSON/SQLite run log, or MLflow in local
+file-store mode)."
+
+**Toolchain finding, documented honestly (same discipline as Milestones 3–4):** checked
+first whether MLflow was already installed, per the roadmap's own suggestion to check
+before assuming. It is not:
+```
+$ python3 -c "import mlflow"
+ModuleNotFoundError: No module named 'mlflow'
+$ pip show mlflow
+WARNING: Package(s) not found: mlflow
+```
+This account's Bash network access is off, so `pip install mlflow` would be refused the
+same way `pip install fastapi` was refused for Milestone 3. Rather than describe an
+MLflow integration that can't be run and verified here, built a small, real, local run
+log using only the Python standard library (`sqlite3` + `json`), with an API
+(`log_run`/`get_runs`/`get_best_run`) deliberately shaped like MLflow's so a future
+session with network access could swap in real MLflow behind the same call sites.
+
+**What was built** (`projects/01-classical-ml-pipeline/`):
+- `src/experiment_tracking.py` — `ExperimentTracker` class backed by SQLite
+  (`reports/experiments.db`, a `runs` table) plus a JSONL mirror
+  (`reports/experiments.jsonl`) for human-readable, git-diffable skimming. Every run
+  records: a UUID run id, UTC timestamp, git commit hash (`git rev-parse HEAD`, with a
+  non-throwing `"unknown"` fallback), random seed, dataset/size metadata, hyperparameters
+  (`params`), full per-model metrics, and the best model + its ROC-AUC. `log_run`
+  validates the report's shape first and raises `ExperimentTrackingError` on a malformed
+  or inconsistent report (e.g. `best_model` not actually present in `results`) rather than
+  writing a partial row.
+- `src/pipeline.py` — `run_pipeline` now accepts `rf_n_estimators` (previously hardcoded
+  inside `train_all`), `track` (default `True`), and an optional injected `tracker`; every
+  real call now logs itself to the tracker automatically. Also closed a small pre-existing
+  gap noticed while wiring this up: `random_state` wasn't actually threaded through to the
+  random forest trainer before — it is now.
+- `src/train.py` — `train_all` now takes `rf_n_estimators` and `random_state` explicitly
+  instead of hardcoding them, so experiments can actually vary the hyperparameter being
+  tracked.
+- `scripts/show_experiments.py` — small CLI that prints the tracked run history (or just
+  the best run with `--best-only`) by querying the real `ExperimentTracker`.
+- `tests/test_experiment_tracking.py` — 10 new tests: a run can be logged and read back
+  with all fields intact; multiple runs accumulate rather than overwrite each other;
+  `get_best_run` correctly ranks by ROC-AUC; an empty tracker returns `None` for "best
+  run" rather than erroring; a malformed report (missing required field, or a
+  `best_model` not present in `results`) is rejected and leaves the run count at zero;
+  the JSONL mirror is actually written; `get_git_commit_hash` returns either a real
+  40-char hex SHA or the documented fallback; and a true end-to-end integration test that
+  calls the real `run_pipeline` (not a mock) with a throwaway tracker and confirms two
+  runs with different hyperparameters both land as distinct, retrievable rows.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/01-classical-ml-pipeline/`, 37 tests total — the original 27 plus 10 new):
+```
+tests/test_data.py ..... (5 passed)
+tests/test_experiment_tracking.py::test_log_run_creates_a_queryable_row PASSED
+tests/test_experiment_tracking.py::test_multiple_runs_accumulate_rather_than_overwrite PASSED
+tests/test_experiment_tracking.py::test_get_best_run_ranks_by_roc_auc PASSED
+tests/test_experiment_tracking.py::test_get_best_run_on_empty_tracker_returns_none PASSED
+tests/test_experiment_tracking.py::test_log_run_rejects_report_missing_required_fields PASSED
+tests/test_experiment_tracking.py::test_log_run_rejects_best_model_not_present_in_results PASSED
+tests/test_experiment_tracking.py::test_log_run_writes_a_jsonl_mirror_for_human_readability PASSED
+tests/test_experiment_tracking.py::test_get_git_commit_hash_returns_a_real_hash_in_this_repo PASSED
+tests/test_experiment_tracking.py::test_run_pipeline_logs_a_real_training_run_to_the_tracker PASSED
+tests/test_experiment_tracking.py::test_run_pipeline_track_false_does_not_touch_the_tracker PASSED
+tests/test_features.py .... (4 passed)
+tests/test_model_persistence.py . (1 passed)
+tests/test_pipeline.py .. (2 passed)
+tests/test_service.py .......... (10 passed)
+tests/test_train_evaluate.py ..... (5 passed)
+
+37 passed in 7.07s
+```
+
+**Real demonstration of accumulation (not just unit-tested, actually run):** reset the
+project DB, then ran the real pipeline three times with varying
+`rf_n_estimators` (200 default, then 10, then 500) at `random_state=42`, and queried the
+tracker with `scripts/show_experiments.py`:
+```
+Total tracked runs: 3
+
+timestamp                  git_commit   seed best_model             roc_auc params
+----------------------------------------------------------------------------------
+2026-12-06T01:15:54.021756+00:00 69ebe46a04     42 logistic_regression     0.9977 {'rf_n_estimators': 500}
+2026-12-06T01:15:53.109071+00:00 69ebe46a04     42 logistic_regression     0.9977 {'rf_n_estimators': 10}
+2026-12-06T01:15:48.140532+00:00 69ebe46a04     42 logistic_regression     0.9977 {'rf_n_estimators': 200}
+```
+All three carry the real git commit hash of the code that produced them, confirming
+reproducibility traceability actually works, not just that the schema has a column for
+it. (Logistic regression wins regardless of tree count on this dataset — an honest
+finding worth recording, not a bug.)
+
+**Skills covered:** experiment/run tracking as an MLOps habit (params + metrics +
+code-version metadata, logged durably instead of overwritten), designing a small
+tool-agnostic tracking API that could later be backed by a real tool (MLflow) without
+changing call sites, SQLite as a lightweight embedded datastore, validating data shape
+before persisting it rather than trusting the caller, git commit hashes as the link
+between a metric and the exact code that produced it, and closing a small real
+pre-existing bug (`random_state` not threaded to the random forest trainer) surfaced
+incidentally while wiring up a different feature.
+
+**Blockers requiring the human owner's action:**
+- Same root cause as Milestones 3–4: this account's network allowlist doesn't include
+  PyPI for packages not already installed, so MLflow itself could not be installed and
+  used directly. No functionality is blocked — the hand-rolled tracker fully delivers
+  the milestone's actual requirement (structured run metadata, git commit hash, queryable
+  history) — but if the user wants a future session to use real MLflow specifically, they
+  would need to allow package installs in this account's network settings; a new chat
+  would pick that up.
+
+**Tomorrow (next session, AM 2026-12-06):** Milestone 6 — hyperparameter search (grid or
+random search + cross-validation) on Project 01's model, with the real before/after
+metric change documented and, fittingly, logged through this session's new experiment
+tracker so the search's own results become part of the same queryable run history.
+
+---
 
 ## 2026-12-05 (AM) — Milestone 4: Containerizing the service with Docker
 
