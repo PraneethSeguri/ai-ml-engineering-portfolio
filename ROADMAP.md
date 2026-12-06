@@ -48,8 +48,13 @@ Constraints for every milestone:
    See `projects/01-classical-ml-pipeline/src/experiment_tracking.py` and
    `scripts/show_experiments.py`, 10/10 new tests passing (37/37 total for the
    project). *(Done — Day 2 PM)*
-6. [ ] Hyperparameter search (grid or random search + cross-validation) on Milestone 2's
-   model; document the real before/after metric change.
+6. [x] Hyperparameter search (grid or random search + cross-validation) on Milestone 2's
+   model; document the real before/after metric change. Built `src/hyperparameter_search.py`
+   (`GridSearchCV` + `StratifiedKFold`, scaler wrapped inside an `sklearn.Pipeline` so CV
+   folds never leak scaling stats) for both Logistic Regression and Random Forest, with
+   a real before/after comparison script and 7/7 new tests passing (44/44 total for the
+   project). See `projects/01-classical-ml-pipeline/src/hyperparameter_search.py` and
+   `scripts/run_hyperparameter_search.py`. *(Done — Day 3 AM)*
 7. [ ] Data/feature validation layer (schema checks, range checks) with tests for both
    valid and intentionally invalid inputs.
 8. [ ] Intro to embeddings: generate sentence embeddings locally with

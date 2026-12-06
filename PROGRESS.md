@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 5 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 6 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,116 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-06 (AM) — Milestone 6: Hyperparameter search & cross-validation
+
+**Milestone:** #6 on `ROADMAP.md` — "Hyperparameter search (grid or random search +
+cross-validation) on Milestone 2's model; document the real before/after metric change."
+
+**What was built** (`projects/01-classical-ml-pipeline/`):
+- `src/hyperparameter_search.py` — `GridSearchCV` + `StratifiedKFold` cross-validation
+  search for both project models (Logistic Regression: `C` over 5 values spanning
+  0.01-100; Random Forest: `n_estimators` x `max_depth` x `min_samples_split`, 18
+  combinations). **Leakage discipline:** unlike `pipeline.py` (which fits
+  `StandardScaler` once on the whole training split), the scaler here is wrapped inside
+  the same `sklearn.pipeline.Pipeline` as the classifier, so `GridSearchCV` refits it
+  fresh inside every CV fold rather than letting a fold's held-out rows leak into a
+  scaler fit on the whole training set beforehand. Returns a `SearchResult` per model:
+  best hyperparameters, the mean cross-validated ROC-AUC, and real held-out test-set
+  metrics from the refit best model.
+- `scripts/run_hyperparameter_search.py` — CLI that reproduces the current
+  hardcoded-hyperparameter baseline (same scaling approach as `pipeline.py`), runs the
+  grid search, prints a real before/after/delta table per metric per model, writes the
+  full comparison to `reports/hyperparameter_search.json`, and logs the tuned run into
+  the Milestone 5 `ExperimentTracker` (reusing its existing report-shape validation with
+  zero changes to the tracker itself).
+- `tests/test_hyperparameter_search.py` — 7 new tests: each model's search picks a
+  parameter actually from its grid; the number of candidates tried matches the grid
+  size; the search is deterministic given a fixed seed; a different seed still returns
+  a structurally valid result; `test_metrics` has the same shape as
+  `evaluate.evaluate_model`'s output; both models' full production grids run end-to-end;
+  and a leakage-discipline regression test that feeds **raw, unscaled** features directly
+  into the search (first confirming they really are unscaled — `mean area`'s std is
+  large) and verifies it still trains an accurate model, which is only possible if the
+  `Pipeline`'s own `StandardScaler` step is doing the scaling internally.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/01-classical-ml-pipeline/`, 44 tests total — the original 37 plus 7 new):
+```
+tests/test_hyperparameter_search.py::test_search_logistic_regression_picks_a_param_from_the_grid PASSED
+tests/test_hyperparameter_search.py::test_search_random_forest_picks_a_param_from_the_grid PASSED
+tests/test_hyperparameter_search.py::test_search_is_deterministic_given_a_fixed_seed PASSED
+tests/test_hyperparameter_search.py::test_search_different_seeds_can_shuffle_cv_folds_but_still_return_valid_results PASSED
+tests/test_hyperparameter_search.py::test_test_metrics_have_the_same_shape_as_evaluate_module_output PASSED
+tests/test_hyperparameter_search.py::test_run_hyperparameter_search_returns_both_models PASSED
+tests/test_hyperparameter_search.py::test_scaler_is_fit_inside_cv_not_leaked_from_full_training_set PASSED
+... (37 pre-existing tests also passed, unchanged) ...
+44 passed in 20.00s
+```
+
+**Real before/after comparison** (`python3 scripts/run_hyperparameter_search.py`,
+`cv=5`, `seed=42`, 2026-12-06 AM):
+```
+model                      metric     before      after      delta
+------------------------------------------------------------------
+logistic_regression      accuracy     0.9825     0.9649    -0.0175
+logistic_regression     precision     0.9861     0.9595    -0.0267
+logistic_regression        recall     0.9861     0.9861    +0.0000
+logistic_regression            f1     0.9861     0.9726    -0.0135
+logistic_regression       roc_auc     0.9977     0.9980    +0.0003
+
+random_forest            accuracy     0.9737     0.9737    +0.0000
+random_forest           precision     0.9859     0.9859    +0.0000
+random_forest              recall     0.9722     0.9722    +0.0000
+random_forest                  f1     0.9790     0.9790    +0.0000
+random_forest             roc_auc     0.9931     0.9927    -0.0003
+
+Best hyperparameters found:
+  logistic_regression: {'clf__C': 0.1} (cv roc_auc=0.9962, 5 candidates x 5-fold CV)
+  random_forest: {'clf__max_depth': 5, 'clf__min_samples_split': 2, 'clf__n_estimators': 400} (cv roc_auc=0.9958, 18 candidates x 5-fold CV)
+```
+Logged to the experiment tracker (`run_id=5bfabc60-5e12-4c70-a53d-077e47cb007b`,
+visible via `scripts/show_experiments.py`).
+
+**Honest finding, not glossed over:** tuning did not uniformly improve every metric.
+Logistic regression's cross-validated best `C=0.1` (more regularization than the
+untuned default `C=1.0`) slightly improved test ROC-AUC (+0.0003, the metric the search
+was told to optimize) but slightly *hurt* accuracy/precision/F1 at the default 0.5
+decision threshold. This is expected, not a bug: `GridSearchCV` was scored on
+`roc_auc`, which measures ranking quality across all thresholds, not accuracy at
+exactly 0.5 — a model can trade a little of one for the other. Random Forest's tuned
+result matched the untuned baseline on every metric except a 0.0003 ROC-AUC dip,
+consistent with this dataset already being close to saturated for that model family.
+Full reasoning recorded in the project README's new Milestone 6 section rather than
+presented as an unqualified win.
+
+**Toolchain note:** dropped an initial `"clf__penalty": ["l2"]` grid value after
+confirming scikit-learn 1.9.1 (installed here) deprecates passing `penalty=` to
+`LogisticRegression` in favor of `l1_ratio`, and `l2` was already the implicit default
+anyway — removed rather than left in to generate a `FutureWarning` on every test run
+for zero actual search coverage.
+
+**Skills covered:** grid search + k-fold cross-validation for hyperparameter tuning,
+the specific leakage risk of fitting a preprocessing step outside a cross-validation
+loop (and the `sklearn.pipeline.Pipeline` fix), choosing and documenting a
+hyperparameter grid with scoring aligned to the project's existing "best model" metric,
+interpreting a tuning result honestly when it doesn't uniformly improve every metric,
+and extending an existing experiment tracker's report-shape contract to a new kind of
+run without modifying the tracker itself.
+
+**Blockers requiring the human owner's action:** none — this milestone needed no new
+packages (scikit-learn's `GridSearchCV`/`StratifiedKFold`/`Pipeline` were already
+installed and exercised by Milestones 2-5), so no toolchain substitution was required
+this session.
+
+**Tomorrow (next session, PM 2026-12-06):** Milestone 7 — data/feature validation layer
+(schema checks, range checks) with tests for both valid and intentionally invalid
+inputs, likely extending Milestone 3's existing Pydantic-based request validation
+(`service/schemas.py`) with an equivalent validation layer for the training-time data
+pipeline itself (`src/data.py`/`src/features.py`), which currently assumes well-formed
+input.
+
+---
 
 ## 2026-12-05 (PM) — Milestone 5: Experiment tracking & reproducibility
 

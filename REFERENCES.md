@@ -63,3 +63,26 @@ work.
 - [`git rev-parse HEAD`](https://git-scm.com/docs/git-rev-parse) —
   how `get_git_commit_hash()` captures the exact commit a run's metrics should
   be attributed to, with a non-throwing `"unknown"` fallback outside a git repo.
+
+## 2026-12-06 (AM) — Milestone 6 (hyperparameter search & cross-validation)
+
+- [scikit-learn `GridSearchCV`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.GridSearchCV.html) —
+  exhaustive search over `LOGISTIC_REGRESSION_PARAM_GRID` /
+  `RANDOM_FOREST_PARAM_GRID`, scored on `roc_auc` to match the project's existing
+  "best model by ROC-AUC" convention.
+- [scikit-learn `StratifiedKFold`](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.StratifiedKFold.html) —
+  the cross-validation splitter used so every fold keeps the same
+  malignant/benign class balance as the full training set, consistent with the
+  `stratify=y` discipline `src/data.py` already applies to the train/val/test
+  split.
+- [scikit-learn `Pipeline` and "leakage during cross-validation"](https://scikit-learn.org/stable/modules/compose.html#pipeline-chaining-estimators) —
+  the specific reason `StandardScaler` is wrapped inside the same `Pipeline` as
+  the classifier for the search (so `GridSearchCV` refits the scaler per CV fold
+  rather than reusing one scaler fit on the whole training set across all
+  folds); scikit-learn's own [cross-validation user guide](https://scikit-learn.org/stable/modules/cross_validation.html#cross-validation-iterators-with-stratification-based-on-class-labels)
+  was the reference for why this specific ordering matters.
+- [scikit-learn `LogisticRegression` — `penalty` deprecation](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.LogisticRegression.html) —
+  confirmed that scikit-learn 1.9.1 (installed in this sandbox) deprecates
+  passing `penalty=` explicitly in favor of `l1_ratio`, which is why the search
+  grid only varies `C` and leaves `penalty`/`solver` at their (already-default)
+  values rather than pinning a deprecated argument.

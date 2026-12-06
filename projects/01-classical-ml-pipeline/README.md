@@ -653,3 +653,228 @@ proof that the real pipeline's actual report shape is compatible with the
 tracker's validation and logging path end-to-end — a hand-built fixture
 could silently drift out of sync with what `run_pipeline` really returns,
 and only one real integration test catches that class of bug.
+
+## Milestone 6 — Hyperparameter search & cross-validation (`src/hyperparameter_search.py`)
+
+### What it does (plain language)
+
+Up through Milestone 5, both models were trained with hyperparameters that
+were either sklearn's defaults or a single hand-picked value (e.g.
+`rf_n_estimators=200`, chosen without evidence it was actually the best
+choice). This milestone replaces "guess a number" with a real, honest
+search: `GridSearchCV` tries a documented grid of hyperparameter
+combinations for each model, scores every combination with **k-fold
+cross-validation** (so the "best" choice isn't just lucky on one particular
+train/test split), and reports the single best combination per model by
+mean cross-validated ROC-AUC. The before/after effect on the real held-out
+test set is then measured and printed side by side, and the tuned run is
+logged into the same Milestone 5 experiment tracker as every other run.
+
+### Why cross-validation, and why wrap the scaler in a `Pipeline`
+
+A single train/validation split can make a hyperparameter look better than
+it really is, just because that one split happened to favor it. K-fold CV
+retrains and rescircles the model across `k` different train/validation
+splits of the training data and averages the score, which is a much more
+reliable signal for picking a hyperparameter.
+
+This also creates a real leakage trap that's easy to miss: `src/pipeline.py`
+fits `StandardScaler` **once** on the whole training split and reuses it
+everywhere (correct for that use case, since the test set is held out
+exactly once). But `GridSearchCV` internally re-splits the training set into
+CV-train/CV-validation folds *many times*. If the scaler were still fit once
+on the whole training set before cross-validation starts, every fold's
+"validation" rows would have already leaked their own mean/variance into the
+scaler used to transform them — a subtler version of the exact mistake
+`tests/test_features.py::test_scaler_does_not_leak_test_statistics` guards
+against for the train/test split. The fix: `_build_pipeline()` puts
+`StandardScaler` and the classifier in the same `sklearn.pipeline.Pipeline`,
+so `GridSearchCV` refits the scaler from scratch inside every single fold.
+`tests/test_hyperparameter_search.py::test_scaler_is_fit_inside_cv_not_leaked_from_full_training_set`
+checks this concretely by feeding in **raw, unscaled** features (verified to
+actually be unscaled — `mean area`'s std is checked to be large) and
+confirming the search still produces an accurate model, which is only
+possible if the Pipeline's own scaler step is doing the scaling internally.
+
+### Architecture
+
+```mermaid
+flowchart TB
+    subgraph Data["data + features (Milestones 2-3, unchanged)"]
+        D1["load_raw_dataframe + add_engineered_features"]
+        D2["split_dataset\n(X_train/X_test are RAW -- unscaled)"]
+    end
+
+    subgraph Search["src/hyperparameter_search.py"]
+        PL["Pipeline(scaler=StandardScaler, clf=estimator)"]
+        CV["StratifiedKFold(k folds, shuffled, seeded)"]
+        GS["GridSearchCV(pipeline, param_grid, scoring='roc_auc', cv)\nrefits scaler fresh inside every fold"]
+        BP["best_params_ / best_score_ /\nbest_estimator_ (refit on full X_train)"]
+    end
+
+    EV["evaluate_model()\n(same Milestone 2 metrics module)\nscored on held-out X_test"]
+    CMP["scripts/run_hyperparameter_search.py\nbefore (hardcoded hyperparams) vs.\nafter (tuned) side-by-side table"]
+    TRK[("Milestone 5 ExperimentTracker\n(same experiments.db / .jsonl)")]
+
+    D1 --> D2 --> PL --> GS --> CV
+    GS --> BP --> EV --> CMP
+    D2 -- "baseline (hardcoded) models" --> CMP
+    CMP --> TRK
+```
+
+### Implementation guide
+
+```bash
+cd projects/01-classical-ml-pipeline
+python3 scripts/run_hyperparameter_search.py             # default: cv=5, seed=42
+python3 scripts/run_hyperparameter_search.py --cv 10 --seed 7
+python3 -m pytest tests/test_hyperparameter_search.py -v # just the new tests
+python3 -m pytest tests/ -v                              # full project suite
+```
+
+**Real output from this sandbox, 2026-12-06 AM** (`python3
+scripts/run_hyperparameter_search.py`, `cv=5`, `seed=42`):
+```
+Running Milestone 6 hyperparameter search (cv=5, seed=42)...
+
+model                      metric     before      after      delta
+------------------------------------------------------------------
+logistic_regression      accuracy     0.9825     0.9649    -0.0175
+logistic_regression     precision     0.9861     0.9595    -0.0267
+logistic_regression        recall     0.9861     0.9861    +0.0000
+logistic_regression            f1     0.9861     0.9726    -0.0135
+logistic_regression       roc_auc     0.9977     0.9980    +0.0003
+
+random_forest            accuracy     0.9737     0.9737    +0.0000
+random_forest           precision     0.9859     0.9859    +0.0000
+random_forest              recall     0.9722     0.9722    +0.0000
+random_forest                  f1     0.9790     0.9790    +0.0000
+random_forest             roc_auc     0.9931     0.9927    -0.0003
+
+Best hyperparameters found:
+  logistic_regression: {'clf__C': 0.1} (cv roc_auc=0.9962, 5 candidates x 5-fold CV)
+  random_forest: {'clf__max_depth': 5, 'clf__min_samples_split': 2, 'clf__n_estimators': 400} (cv roc_auc=0.9958, 18 candidates x 5-fold CV)
+```
+Full pytest run (7 new tests, 44 total for the project):
+```
+tests/test_hyperparameter_search.py::test_search_logistic_regression_picks_a_param_from_the_grid PASSED
+tests/test_hyperparameter_search.py::test_search_random_forest_picks_a_param_from_the_grid PASSED
+tests/test_hyperparameter_search.py::test_search_is_deterministic_given_a_fixed_seed PASSED
+tests/test_hyperparameter_search.py::test_search_different_seeds_can_shuffle_cv_folds_but_still_return_valid_results PASSED
+tests/test_hyperparameter_search.py::test_test_metrics_have_the_same_shape_as_evaluate_module_output PASSED
+tests/test_hyperparameter_search.py::test_run_hyperparameter_search_returns_both_models PASSED
+tests/test_hyperparameter_search.py::test_scaler_is_fit_inside_cv_not_leaked_from_full_training_set PASSED
+...
+44 passed in 20.00s
+```
+
+**Honest finding worth recording, not glossed over:** tuning *did not*
+uniformly improve every metric. Logistic regression's cross-validated best
+`C` (0.1, i.e. *more* regularization than the untuned default `C=1.0`)
+slightly **improved** test ROC-AUC (+0.0003) but slightly **hurt** test
+accuracy/precision/F1 at the default 0.5 decision threshold (-0.0175 /
+-0.0267 / -0.0135). That's not a bug — `GridSearchCV` was asked to optimize
+`scoring="roc_auc"` (ranking quality across all thresholds), and a model can
+genuinely trade a little threshold-0.5 accuracy for better-calibrated,
+better-ranked probabilities elsewhere on the ROC curve. Random Forest's
+tuned result (`max_depth=5`, deeper regularization via a shallower tree)
+matched the untuned baseline on every metric except a 0.0003 ROC-AUC dip —
+on a dataset this easy (569 samples, strongly separable classes), 200
+untuned trees were already close to as good as tuning could find. This
+real result — "tuning helps a little on the metric you optimized for, and
+may even look slightly worse on a different metric you didn't" — is a more
+useful thing to have actually run and observed than an assumed "tuning
+always wins" narrative would have been.
+
+**Key design decisions and trade-offs:**
+- **`GridSearchCV` over `RandomizedSearchCV`.** Both grids here are small
+  enough (5 and 18 candidates) to search exhaustively in a few seconds on
+  this dataset, so grid search's guarantee of trying every combination
+  outweighs randomized search's speed advantage, which matters more for
+  bigger grids/datasets. The module is structured so swapping in
+  `RandomizedSearchCV` later would only change one call site.
+- **Scoring on `roc_auc`, matching Milestone 2's "pick the best model by
+  ROC-AUC" convention**, rather than accuracy — consistent with
+  `pipeline.run_pipeline`'s own `best = max(results, key=lambda r:
+  r["roc_auc"])`, and the right choice for a screening-style binary
+  classification task where ranking/calibration quality across thresholds
+  matters, not just accuracy at exactly 0.5.
+- **Small, documented grids instead of a sprawling one.** `C` for logistic
+  regression spans five orders of magnitude (0.01-100), and the Random
+  Forest grid varies tree count, depth, and split threshold — enough to
+  show a real tuning effect without turning a Day-6 milestone into a
+  many-minute grid search. Both grids are named module-level constants
+  (`LOGISTIC_REGRESSION_PARAM_GRID`, `RANDOM_FOREST_PARAM_GRID`) specifically
+  so a future session can widen them without touching the search logic.
+- **Dropped the `penalty="l2"` grid value that an earlier draft of this
+  milestone included.** scikit-learn 1.9.1 (this project's installed
+  version) deprecates passing `penalty=` to `LogisticRegression` in favor of
+  `l1_ratio`, and `l2` was already the implicit default — pinning it added
+  a `FutureWarning` to every test run for zero actual search coverage, so
+  it was removed rather than left in to generate noise.
+- **Reused `evaluate.evaluate_model` unchanged** for scoring the tuned
+  `best_estimator_` on the test set, rather than writing a parallel scoring
+  path — `GridSearchCV`'s refit `Pipeline` exposes the same `.predict` /
+  `.predict_proba` interface as the plain classifiers Milestones 2-3 already
+  evaluate, so no new evaluation code was needed.
+- **Logged through the existing `ExperimentTracker.log_run`, unchanged.**
+  `scripts/run_hyperparameter_search.py` builds a report dict with the same
+  shape `run_pipeline()` produces (`dataset`, sizes, `results`, `best_model`)
+  so the Milestone 5 tracker's validation and storage code works as-is —
+  the search's own `best_params` for each model are recorded in the run's
+  `params` field instead, keeping the "what produced this metric" story
+  intact for tuned runs too.
+
+### Interview prep
+
+**Q: Why does your hyperparameter search use a different scaling setup than
+the rest of the project's pipeline?**
+A: `pipeline.py` fits `StandardScaler` once on the whole training split,
+which is correct there because the test set is held out exactly once. But
+`GridSearchCV` internally re-splits the training data into CV folds many
+times, and if the scaler were already fit on the full training set before
+that starts, each fold's held-out rows would leak their own statistics into
+the scaler that transforms them. I fixed that by putting the scaler and the
+classifier in the same `sklearn.pipeline.Pipeline`, so `GridSearchCV` refits
+the scaler from scratch, correctly, inside every fold.
+
+**Q: Your results show tuning made accuracy slightly worse for logistic
+regression. Doesn't that mean the search failed?**
+A: No — it means the search did exactly what I asked it to do. I scored the
+grid search on ROC-AUC, matching how this project already picks its "best"
+model, and ROC-AUC did improve slightly. Accuracy at the default 0.5
+threshold is a different, narrower measure, and a model can trade a little
+of it for better-ranked probabilities elsewhere on the curve. I'd rather
+report that honestly than quietly pick whichever metric makes tuning look
+like an unambiguous win.
+
+**Q: Why grid search instead of random search, given random search is
+usually recommended for larger hyperparameter spaces?**
+A: It's a real trade-off, not a default I didn't think about. My grids are
+small (5 and 18 combinations), so grid search's guarantee of covering every
+combination costs almost nothing here, while random search's main benefit —
+not wasting budget exhaustively covering a huge space — doesn't apply yet.
+If I widened the Random Forest grid significantly later, I'd switch to
+`RandomizedSearchCV` with a fixed `n_iter` budget, and the module is
+structured so that's a one-line change at the call site.
+
+**Q: How did you verify the cross-validated scaling fix actually matters,
+rather than just asserting it in a docstring?**
+A: I wrote a test that feeds the search *raw, unscaled* features directly —
+first asserting they really are unscaled (checking that one column's
+standard deviation is large, in the hundreds) — and then checks the search
+still produces an accurate model. That's only possible if the Pipeline's
+own `StandardScaler` step is doing real work internally; if I'd
+accidentally scaled outside the pipeline or not at all, that test would
+catch it by the model's ROC-AUC dropping.
+
+**Q: How do you keep the tuned run compatible with your existing experiment
+tracker without changing the tracker itself?**
+A: The tracker's `log_run` only requires a report dict with a specific
+shape — `dataset`, size fields, a `results` list, and a `best_model` string
+it can find inside that list. I build exactly that shape from the tuned
+models' test-set metrics in `scripts/run_hyperparameter_search.py`, and put
+the actual best hyperparameters found into the run's free-form `params`
+field. The tracker needed zero changes, which is exactly why Milestone 5
+deliberately validated the report by its field names rather than assuming
+it only ever comes from `run_pipeline()`.
