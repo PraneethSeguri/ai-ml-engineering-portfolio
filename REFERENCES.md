@@ -87,6 +87,29 @@ work.
   grid only varies `C` and leaves `penalty`/`solver` at their (already-default)
   values rather than pinning a deprecated argument.
 
+## 2026-12-07 (AM) — Milestone 8 (local sentence embeddings)
+
+- [Latent Semantic Analysis / Latent Semantic Indexing — background](https://en.wikipedia.org/wiki/Latent_semantic_analysis) —
+  the classical (pre-transformer) embedding technique this milestone's
+  `SentenceEmbedder` implements: TF-IDF followed by truncated SVD to project
+  sparse word-count vectors into a small dense "latent semantic" space.
+- [scikit-learn `TfidfVectorizer`](https://scikit-learn.org/stable/modules/generated/sklearn.feature_extraction.text.TfidfVectorizer.html) —
+  the sparse term-weighting step; `stop_words="english"` removes common
+  low-information words before weighting.
+- [scikit-learn `TruncatedSVD`](https://scikit-learn.org/stable/modules/generated/sklearn.decomposition.TruncatedSVD.html) —
+  the dimensionality-reduction step ("LSA" when applied to a TF-IDF matrix,
+  per scikit-learn's own docs); used here instead of PCA because it works
+  directly on the sparse TF-IDF matrix without densifying it first.
+- [Cosine similarity for text vectors](https://scikit-learn.org/stable/modules/metrics.html#cosine-similarity) —
+  the standard similarity metric for TF-IDF/embedding vectors, used throughout
+  `src/embeddings.py` and the test suite; vectors are L2-normalized once at
+  encode time so a plain dot product already equals cosine similarity.
+- [`sentence-transformers` project page](https://www.sbert.net/) — the
+  originally-specified (but not installable in this sandbox) library;
+  `SentenceEmbedder.encode()`'s `(list[str]) -> np.ndarray` shape deliberately
+  mirrors `SentenceTransformer.encode()` so a future session with network
+  access could swap in a real pretrained model behind the same call sites.
+
 ## 2026-12-06 (PM) — Milestone 7 (data/feature validation layer)
 
 - [pandas `api.types.is_numeric_dtype`](https://pandas.pydata.org/docs/reference/api/pandas.api.types.is_numeric_dtype.html) —

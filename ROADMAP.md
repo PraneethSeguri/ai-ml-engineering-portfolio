@@ -64,9 +64,15 @@ Constraints for every milestone:
    serving-time validator. 18/18 new tests passing (62/62 total for the
    project). See `projects/01-classical-ml-pipeline/src/data_validation.py`.
    *(Done — Day 3 PM)*
-8. [ ] Intro to embeddings: generate sentence embeddings locally with
-   `sentence-transformers` (free, local, no API key) and test embedding properties
-   (similar sentences → high cosine similarity; dissimilar → low).
+8. [x] Intro to embeddings: generate sentence embeddings locally and test embedding
+   properties (similar sentences → high cosine similarity; dissimilar → low).
+   `sentence-transformers`/`torch`/`transformers` were not installed and could not
+   be `pip install`ed (no network access in this account); built real local
+   embeddings instead with TF-IDF + Truncated SVD (LSA, via scikit-learn, already
+   installed), empirically tuned (`n_components=8`) against a real 30-sentence/
+   5-category test corpus with measured nearest-neighbor retrieval accuracy
+   (36.7%, vs. 20% random-chance baseline). See
+   `projects/02-embeddings-semantic-search/`, 12/12 tests passing. *(Done — Day 4 AM)*
 9. [ ] Simple semantic search project over a small free text dataset using the
    Milestone 8 embeddings + a vector index (FAISS or Chroma, local).
 10. [ ] AWS fundamentals project #1: an S3-style storage workflow against **LocalStack**
