@@ -55,8 +55,15 @@ Constraints for every milestone:
    a real before/after comparison script and 7/7 new tests passing (44/44 total for the
    project). See `projects/01-classical-ml-pipeline/src/hyperparameter_search.py` and
    `scripts/run_hyperparameter_search.py`. *(Done — Day 3 AM)*
-7. [ ] Data/feature validation layer (schema checks, range checks) with tests for both
-   valid and intentionally invalid inputs.
+7. [x] Data/feature validation layer (schema checks, range checks) with tests for both
+   valid and intentionally invalid inputs. Built `src/data_validation.py`
+   (`validate_raw_dataframe` for the 30 raw features + target labels,
+   `validate_engineered_dataframe` for the derived ratio columns), wired into
+   `run_pipeline` (on by default), reusing `service/schemas.py`'s
+   `RAW_FEATURE_NAMES` as the single source of truth shared with the Milestone 3
+   serving-time validator. 18/18 new tests passing (62/62 total for the
+   project). See `projects/01-classical-ml-pipeline/src/data_validation.py`.
+   *(Done — Day 3 PM)*
 8. [ ] Intro to embeddings: generate sentence embeddings locally with
    `sentence-transformers` (free, local, no API key) and test embedding properties
    (similar sentences → high cosine similarity; dissimilar → low).

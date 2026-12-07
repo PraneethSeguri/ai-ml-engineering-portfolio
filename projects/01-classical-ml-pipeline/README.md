@@ -878,3 +878,193 @@ the actual best hyperparameters found into the run's free-form `params`
 field. The tracker needed zero changes, which is exactly why Milestone 5
 deliberately validated the report by its field names rather than assuming
 it only ever comes from `run_pipeline()`.
+
+## Milestone 7 — Data/feature validation layer (`src/data_validation.py`)
+
+### What it does (plain language)
+
+Milestone 3 already protects the *serving* path: every `/predict` request
+gets checked by Pydantic before it reaches the model — right fields,
+numeric, finite, non-negative. But the *training* path (`src/data.py` →
+`src/features.py` → `src/pipeline.py`) never had the equivalent check. It
+just assumed whatever DataFrame came out of `load_raw_dataframe()` (or,
+later, out of a CSV someone swaps in) was well-formed, and would have
+happily trained a model on a dataset with a missing column, a NaN, a
+negative measurement, or a corrupted label — not crashing, just silently
+producing a model trained on garbage, which is the more dangerous failure
+mode because nothing *looks* wrong afterward.
+
+`src/data_validation.py` closes that gap with two checks that run inside
+`run_pipeline()` automatically (`validate=True` by default):
+
+1. **`validate_raw_dataframe`** — runs right after the data is loaded,
+   before any feature engineering: are all 30 required raw feature columns
+   present? Any missing values? Are they numeric? Are they finite and
+   non-negative (every one of these 30 columns is a physical measurement,
+   so a negative value is physically meaningless, not just unusual)? If a
+   target column is expected, is it present, complete, and restricted to
+   the dataset's two valid encoded labels (0=malignant, 1=benign)?
+2. **`validate_engineered_dataframe`** — runs right after
+   `add_engineered_features` adds the two worst-to-mean ratio columns. This
+   is a *separate* check because it catches a *different* kind of problem:
+   a ratio column (`raw_a / raw_b`) can become non-finite (divide-by-zero →
+   `inf`, or `0/0` → `NaN`) even when every raw input individually passed
+   the first check — that's a property of the derived data, not something
+   the raw check could ever see.
+
+Both return a `ValidationReport` (not an exception) so a caller can inspect
+`is_valid`/`errors` programmatically; `report.raise_if_invalid()` turns a
+bad report into a `DataValidationError` carrying *every* violation found —
+not just the first — because a dataset can be wrong in several independent
+ways at once, and debugging one error at a time is a needless loop when
+the validator already saw the whole picture in one pass.
+
+**Single source of truth, deliberately:** the required column list
+(`RAW_FEATURE_NAMES`) is *imported* from `service/schemas.py`, the same
+list Milestone 3's Pydantic model already validates against for one row at
+a time. If the dataset's columns ever changed and only one of the two
+validators were updated, they'd silently drift apart and disagree about
+what "valid" means between training and serving — `RAW_FEATURE_NAMES
+== SERVICE_RAW_FEATURE_NAMES` is itself asserted in the test suite so that
+drift would fail loudly.
+
+### Architecture
+
+```mermaid
+flowchart TD
+    A["load_raw_dataframe()"] --> B{"validate_raw_dataframe\n(columns, nulls, dtype,\nfinite, non-negative,\nvalid target labels)"}
+    B -- "invalid" --> X1["DataValidationError\n(every violation listed)"]
+    B -- "valid" --> C["add_engineered_features()\n(worst-to-mean ratio columns)"]
+    C --> D{"validate_engineered_dataframe\n(ratio columns finite)"}
+    D -- "invalid" --> X2["DataValidationError"]
+    D -- "valid" --> E["split_dataset() -> train/val/test"]
+    E --> F["... rest of pipeline.py\n(scale, train, evaluate, track)"]
+
+    S1["service/schemas.py\nRAW_FEATURE_NAMES"] -. "single source of truth,\nimported not duplicated" .-> B
+    S1 -. "also validates\none row at a time" .-> SV["service/app.py\n/predict (Milestone 3)"]
+```
+
+### Implementation guide
+
+**Running it:**
+```bash
+cd projects/01-classical-ml-pipeline
+python3 -m src.pipeline            # validation runs automatically (validate=True default)
+python3 -m pytest tests/test_data_validation.py -v   # just the new tests
+python3 -m pytest tests/ -v        # full suite, 62/62
+```
+
+**Seeing it catch something real** (not just in a test — this is a plain
+Python snippet anyone can run):
+```python
+from src import data as data_mod
+from src.data_validation import validate_raw_dataframe, DataValidationError
+
+df = data_mod.load_raw_dataframe()
+broken = df.drop(columns=["mean radius"]).copy()
+broken.loc[broken.index[0], "mean area"] = -1.0
+broken.loc[broken.index[1], "diagnosis"] = 99
+
+report = validate_raw_dataframe(broken)
+report.raise_if_invalid()
+```
+This genuinely raises:
+```
+src.data_validation.DataValidationError: 3 data validation error(s):
+  - missing required column(s): ['mean radius']
+  - column 'mean area' has 1 negative value(s), e.g. at index [0] — every raw feature in this dataset is a non-negative physical measurement
+  - target column 'diagnosis' contains label(s) outside [0, 1]: [np.int64(99)]
+```
+
+**Key design decisions:**
+- **Collect all errors, don't raise on the first one.** Modeled on how
+  Pydantic/FastAPI report every invalid field in one response instead of
+  one-at-a-time. `_check_required_columns` and `_check_numeric_dtype` each
+  return the subset of columns that are still safe to check further, so a
+  missing or non-numeric column doesn't also trigger a confusing
+  `KeyError`/`TypeError` pile-on in a later check — one real problem
+  produces one clear error message, not a cascade.
+- **Two separate validation functions, not one.** Raw-column problems
+  (bad input data) and derived-ratio problems (a property of the feature
+  engineering step itself) are different failure classes caught at
+  different pipeline stages; merging them into one function would hide
+  *which* stage actually introduced the problem.
+- **Reused, not duplicated, column list.** `RAW_FEATURE_NAMES` lives in
+  `service/schemas.py` (Milestone 3) and is imported here rather than
+  retyped — the alternative (two hand-maintained lists of the same 30
+  column names) is exactly the kind of thing that quietly drifts apart
+  after a few months.
+- **Opt-out, not mandatory.** `run_pipeline(validate=False)` is still
+  available for callers who've already validated upstream (e.g. the
+  hyperparameter search harness re-using a DataFrame it just validated a
+  moment ago) and don't want to pay the check twice — but the default is
+  `True`, so validation is on by default rather than something every
+  caller has to remember to opt into.
+- **Trade-off accepted:** this validates *shape and physical range*, not
+  statistical distribution (e.g. it won't catch "this batch's mean radius
+  is suspiciously different from the training distribution" — that's data
+  *drift* detection, a monitoring-system problem for a deployed service,
+  not a one-shot training-time schema check). Documented here rather than
+  silently out of scope.
+
+### Interview prep
+
+**Q: Why build a separate validation layer for training data when you
+already validate requests at serving time?**
+A: They're protecting against different failure modes and happen at
+different times. Serving-time validation (Milestone 3, Pydantic) checks
+one request at a time, live, against a client that could send anything.
+Training-time validation checks a whole dataset at once, once per
+training run, against an upstream data source that's usually trusted but
+can still silently change — a CSV export gains a null column, a label
+encoding shifts, a unit changes. Without this layer, a bad training
+dataset wouldn't error at all; it would just train a worse or wrong model
+and nobody would know until predictions started looking off in
+production.
+
+**Q: Why collect every validation error instead of raising on the first
+one you find?**
+A: Because a real bad dataset is rarely wrong in exactly one way, and
+fixing problems one at a time — rerun, hit the next error, fix, rerun
+again — is a slow, frustrating loop for whoever's debugging it. I
+deliberately wrote the column-presence and dtype checks to return which
+columns are still safe to check further, so one missing column doesn't
+also crash the numeric-range check with a `KeyError` on top of the real
+problem. You get the whole list of what's wrong in one pass, the same way
+Pydantic reports every invalid field in a request instead of just the
+first.
+
+**Q: How do you keep this validator and the Milestone 3 serving-time
+validator from silently disagreeing about what counts as valid?**
+A: I made the training-time validator import `RAW_FEATURE_NAMES` directly
+from `service/schemas.py` instead of retyping the same 30 column names in
+a second place, and I added a test that asserts the two lists are
+literally the same object's contents. Two independently-maintained lists
+of "the real columns" is exactly the kind of duplication that looks fine
+on day one and quietly drifts apart six months later when one gets
+updated and the other doesn't.
+
+**Q: Your engineered-feature check is separate from the raw-data check.
+Why not just validate everything once, at the end?**
+A: Because they catch genuinely different problems at genuinely different
+points in the pipeline. The raw check can tell you "column X has a
+negative value" — a problem with the *input*. But the engineered ratio
+columns are *derived* (one raw column divided by another), so they can go
+wrong — divide-by-zero producing `inf`, for instance — even when every
+raw input individually passed validation. If I only validated once at the
+very end, a non-finite ratio and a bad raw input would both just show up
+as "something's wrong somewhere," and I'd lose the information about which
+pipeline stage actually introduced the problem.
+
+**Q: What would this validation layer *not* catch, and how would you
+extend it?**
+A: It checks structure and physical range — right columns, no nulls,
+numeric, finite, non-negative, valid labels — but not statistical
+properties like whether a new batch's feature distribution has drifted
+from what the model was trained on. That's a different, ongoing concern
+(data/model drift monitoring on a deployed service) rather than a one-shot
+check at training time. I'd extend this by adding a reference-statistics
+snapshot (e.g. per-column mean/std from the training set) and a
+drift-detection check — like a KS-test or a z-score threshold per column —
+run against new data at serving or retraining time, probably as part of
+the observability work planned for Milestone 14.

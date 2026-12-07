@@ -17,6 +17,7 @@ from . import features as features_mod
 from . import train as train_mod
 from . import evaluate as evaluate_mod
 from . import experiment_tracking as tracking_mod
+from . import data_validation as validation_mod
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -26,9 +27,27 @@ def run_pipeline(
     rf_n_estimators: int = 200,
     track: bool = True,
     tracker: tracking_mod.ExperimentTracker | None = None,
+    validate: bool = True,
 ) -> dict:
     df = data_mod.load_raw_dataframe()
+
+    if validate:
+        # Validate the *raw* data (right columns, no nulls, numeric,
+        # finite, physically sane ranges, valid target labels) before any
+        # feature engineering runs. Catching a bad dataset here means a
+        # malformed CSV/upstream-data-change fails loudly with a clear list
+        # of what's wrong, instead of silently training a model on garbage
+        # (or crashing deep inside sklearn with a confusing stack trace).
+        validation_mod.validate_raw_dataframe(df).raise_if_invalid()
+
     df = features_mod.add_engineered_features(df)
+
+    if validate:
+        # The engineered ratio columns are *derived* (raw_a / raw_b), so
+        # they can go non-finite even when every raw input was valid (e.g.
+        # a pathological 0-valued denominator). This is a distinct check
+        # from the raw-data one above, not a repeat of it.
+        validation_mod.validate_engineered_dataframe(df).raise_if_invalid()
 
     splits = data_mod.split_dataset(df, target_col="diagnosis", random_state=random_state)
 

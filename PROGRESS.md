@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 6 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 7 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,128 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-06 (PM) — Milestone 7: Data/feature validation layer
+
+**Milestone:** #7 on `ROADMAP.md` — "Data/feature validation layer (schema checks,
+range checks) with tests for both valid and intentionally invalid inputs," extending
+Milestone 3's serving-time Pydantic validation with an equivalent layer for the
+training-time data pipeline (`src/data.py`/`src/features.py`), which previously assumed
+well-formed input.
+
+**What was built** (`projects/01-classical-ml-pipeline/`):
+- `src/data_validation.py` — two validation functions, both returning a
+  `ValidationReport` (not raising directly), so a caller can either inspect
+  `is_valid`/`errors` programmatically or call `.raise_if_invalid()`:
+  - `validate_raw_dataframe` — checks the dataframe is non-empty; all 30 raw feature
+    columns (imported from `service/schemas.py`'s `RAW_FEATURE_NAMES`, **the same list
+    Milestone 3's serving-time Pydantic validator uses** — a deliberate single source
+    of truth rather than a second hand-maintained column list that could silently
+    drift from the first) are present, non-null, numeric, finite, and non-negative;
+    and (when a target is expected) the target column is present, non-null, and
+    restricted to the dataset's two valid encoded labels (0/1).
+  - `validate_engineered_dataframe` — runs *after* `add_engineered_features`, and
+    checks only the derived worst-to-mean ratio columns are finite. Kept as a
+    separate function because it catches a genuinely different failure class: a
+    ratio column can go non-finite (divide-by-zero → `inf`) even when every raw
+    input individually passed the first check — that's a property of the derived
+    feature, not something the raw check could see.
+  - `DataValidationError` collects **every** violation found into one exception
+    message (not just the first), modeled on how Pydantic/FastAPI report every
+    invalid field in one response rather than a fix-one-rerun loop.
+- `src/pipeline.py` — `run_pipeline` now runs both checks automatically
+  (`validate: bool = True` parameter, defaulting on): raw validation right after
+  `load_raw_dataframe()`, engineered-feature validation right after
+  `add_engineered_features()`, each failing loudly with the full error list before
+  any downstream scaling/training/evaluation runs on bad data.
+- `tests/test_data_validation.py` — 18 new tests: the real dataset passes cleanly
+  (both with and without a target column present); an empty dataframe, a missing
+  required column, a missing target column, a NaN value, a negative value, an
+  infinite value, a non-numeric column (and that it doesn't also crash the
+  range check with a `TypeError`), and an invalid target label are each rejected
+  with a message naming the specific column/problem; several simultaneous problems
+  are all reported together in one pass; `DataValidationError`'s message actually
+  contains every error string; `RAW_FEATURE_NAMES` is asserted identical to
+  `service.schemas.RAW_FEATURE_NAMES` (guards the single-source-of-truth claim);
+  and the engineered-feature check is separately exercised with a real
+  divide-by-zero case (forcing `mean radius = 0` on a real row and confirming the
+  resulting ratio is actually `inf` before confirming the validator catches it).
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/01-classical-ml-pipeline/`, 62 tests total — the original 44 plus 18 new):
+```
+tests/test_data.py ..... (5 passed)
+tests/test_data_validation.py::test_valid_real_dataset_passes_validation PASSED
+tests/test_data_validation.py::test_valid_dataset_without_target_passes_when_target_not_required PASSED
+tests/test_data_validation.py::test_empty_dataframe_is_rejected PASSED
+tests/test_data_validation.py::test_missing_required_column_is_reported_by_name PASSED
+tests/test_data_validation.py::test_missing_target_column_is_reported PASSED
+tests/test_data_validation.py::test_nan_value_in_feature_column_is_rejected PASSED
+tests/test_data_validation.py::test_negative_value_is_rejected PASSED
+tests/test_data_validation.py::test_infinite_value_is_rejected PASSED
+tests/test_data_validation.py::test_non_numeric_column_is_rejected PASSED
+tests/test_data_validation.py::test_non_numeric_column_does_not_also_crash_the_range_check PASSED
+tests/test_data_validation.py::test_invalid_target_label_is_rejected PASSED
+tests/test_data_validation.py::test_multiple_problems_are_all_reported_in_one_pass PASSED
+tests/test_data_validation.py::test_data_validation_error_message_lists_every_error PASSED
+tests/test_data_validation.py::test_raw_feature_names_matches_the_serving_schema_source_of_truth PASSED
+tests/test_data_validation.py::test_valid_engineered_dataframe_passes PASSED
+tests/test_data_validation.py::test_engineered_dataframe_with_no_ratio_columns_passes PASSED
+tests/test_data_validation.py::test_divide_by_zero_ratio_produces_non_finite_value_and_is_caught PASSED
+tests/test_data_validation.py::test_engineered_ratio_columns_allow_values_outside_zero_one PASSED
+tests/test_experiment_tracking.py .......... (10 passed)
+tests/test_features.py .... (4 passed)
+tests/test_hyperparameter_search.py ....... (7 passed)
+tests/test_model_persistence.py . (1 passed)
+tests/test_pipeline.py .. (2 passed)
+tests/test_service.py .......... (10 passed)
+tests/test_train_evaluate.py ..... (5 passed)
+
+62 passed in 20.78s
+```
+
+**Real demonstration of the validator catching a genuinely broken dataset** (not just
+unit-tested — actually run as a standalone script), a dataframe missing a required
+column, with a negative value and an invalid target label injected:
+```
+is_valid: False
+n errors: 3
+--- Real DataValidationError raised ---
+3 data validation error(s):
+  - missing required column(s): ['mean radius']
+  - column 'mean area' has 1 negative value(s), e.g. at index [0] — every raw feature in this dataset is a non-negative physical measurement
+  - target column 'diagnosis' contains label(s) outside [0, 1]: [np.int64(99)]
+```
+
+**Confirmed no regression:** re-ran `python3 -m src.pipeline` with validation now
+wired in by default — reproduces the exact same Day-1 metrics (0.9825 accuracy /
+0.9977 ROC-AUC for logistic regression on the real, valid dataset), confirming the
+new validation layer adds a real safety check without silently changing pipeline
+behavior on good data.
+
+**Skills covered:** designing a schema/range validation layer independent of any
+particular web framework (the training-time equivalent of Milestone 3's Pydantic
+request validation), collecting all validation errors in one pass instead of
+raising on the first, avoiding duplicated-and-drifting column-name lists by
+importing a single source of truth across two independently-evolving modules,
+distinguishing "bad raw input" from "a derived feature going non-finite" as two
+separate failure classes caught at two separate pipeline stages, and writing tests
+that construct genuinely broken data (not mocks) to prove a validator actually
+rejects it.
+
+**Blockers requiring the human owner's action:** none — this milestone needed no new
+packages; everything used (pandas, the existing `service/schemas.py` module) was
+already installed and exercised by prior milestones.
+
+**Tomorrow (next session, AM 2026-12-07):** Milestone 8 — intro to embeddings:
+generate sentence embeddings locally with `sentence-transformers` (free, local, no
+API key) and test embedding properties (similar sentences → high cosine similarity,
+dissimilar → low). Will check first whether `sentence-transformers` (and its
+`torch`/`transformers` dependencies) are already installed in that session's
+environment, same "check before assuming" discipline as every prior toolchain
+substitution, and document honestly if a lighter local alternative is needed instead.
+
+---
 
 ## 2026-12-06 (AM) — Milestone 6: Hyperparameter search & cross-validation
 

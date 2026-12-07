@@ -86,3 +86,26 @@ work.
   passing `penalty=` explicitly in favor of `l1_ratio`, which is why the search
   grid only varies `C` and leaves `penalty`/`solver` at their (already-default)
   values rather than pinning a deprecated argument.
+
+## 2026-12-06 (PM) — Milestone 7 (data/feature validation layer)
+
+- [pandas `api.types.is_numeric_dtype`](https://pandas.pydata.org/docs/reference/api/pandas.api.types.is_numeric_dtype.html) —
+  used in `_check_numeric_dtype` to detect a column that's been corrupted into
+  an `object` dtype (e.g. a stray string value) before any numeric comparison
+  is attempted on it, avoiding a confusing `TypeError` from comparing a string
+  to a float.
+- [Pydantic v2 error model — "collect every field error, not just the first"](https://docs.pydantic.dev/latest/concepts/validation_errors/) —
+  the design pattern `DataValidationError` deliberately mirrors: a request/
+  dataset with several independent problems should report all of them in one
+  pass rather than requiring a fix-rerun-fix loop.
+- [Great Expectations — data validation concepts (schema + range "expectations")](https://greatexpectations.io/expectations) —
+  read as background for how production data-validation tooling frames this
+  same problem (declarative per-column "expectations" + a report of which
+  passed/failed); this milestone's hand-rolled `ValidationReport` intentionally
+  mirrors that report-first shape at a much smaller scale, without adding the
+  dependency itself.
+- [Google's ML Rules of ML — "Rule #37: Measure training/serving skew"](https://developers.google.com/machine-learning/guides/rules-of-ml#rule_37_measure_trainserving_skew) —
+  same principle already cited for Milestone 3's serving code, extended here:
+  training-time and serving-time validation sharing one column list
+  (`RAW_FEATURE_NAMES`, imported from `service/schemas.py` rather than
+  retyped) is the schema-level version of avoiding that skew.
