@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 9 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 10 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,160 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-08 (AM) — Milestone 10: AWS S3 storage workflow (emulated LocalStack + boto3)
+
+**Milestone:** #10 on `ROADMAP.md` — "AWS fundamentals project #1: an S3-style
+storage workflow against LocalStack (free, local AWS emulation), uploading/
+listing/retrieving artifacts from Milestone 3's model, with tests against the
+emulator and clear documentation that it's emulated rather than a real billed
+AWS account."
+
+**Toolchain finding, documented honestly (same discipline as Milestones 3,5,8,9):**
+checked first whether `boto3` or `localstack` were already installed. Neither was:
+```
+$ python3 -c "import boto3"
+ModuleNotFoundError: No module named 'boto3'
+$ pip show localstack
+WARNING: Package(s) not found: localstack
+```
+This account's Bash network access is off, so `pip install localstack` was
+refused for real (`ERROR: No matching distribution found for localstack`, a
+genuine DNS-resolution failure to `pypi.org`, not assumed). Docker itself is
+installed and its daemon can be started manually the same way Milestone 4 did
+(`dockerd --iptables=false` + `sysctl -w net.ipv4.ip_forward=1`, confirmed
+working via `docker info`), but LocalStack only ships as a container image,
+and this account's network allowlist doesn't reach Docker Hub either —
+confirmed with a real pull attempt, not assumed:
+```
+$ docker pull localstack/localstack:latest
+Error response from daemon: failed to resolve reference
+"docker.io/localstack/localstack:latest": ... Forbidden (agent proxy: no rule
+or network setting allows this host)
+```
+So both halves of the intended stack (the LocalStack server and the boto3
+client) were unavailable. Rather than describe a LocalStack/boto3 integration
+that can't be run or verified here, built a real, tested substitute using only
+what's already installed (Flask, requests — both already proven out in
+Milestones 3–4).
+
+**What was built** (`projects/04-aws-s3-storage-workflow/`):
+- `src/storage.py` — `S3Storage`: a real filesystem-backed object store
+  implementing S3's actual bucket/key/prefix semantics, including ETags
+  computed as real MD5 hashes of object content (matching exactly how real
+  S3 computes ETags for non-multipart uploads), with metadata that survives
+  a process restart (sidecar `.metadata.json` per bucket).
+- `src/s3_emulator.py` — a Flask app exposing that store over HTTP routes
+  shaped like the S3 REST API (`PUT /<bucket>`, `PUT/GET/HEAD/DELETE
+  /<bucket>/<key>`, `GET /<bucket>?prefix=`), standing in for LocalStack's
+  `s3` service.
+- `src/s3_client.py` — `S3Client`: a `requests`-based HTTP client whose
+  method names and keyword arguments are a deliberate copy of boto3's real
+  S3 client (`create_bucket(Bucket=...)`, `put_object(Bucket=, Key=, Body=,
+  ContentType=)`, `get_object(...)["Body"].read()`, `list_objects_v2(Bucket=,
+  Prefix=)`), so the workflow code written against it is exactly what it
+  would look like against real boto3 + real LocalStack.
+- `src/workflow.py` — `upload_artifacts()`: creates the bucket (idempotently),
+  uploads a list of local files, immediately reads each one back, and
+  compares SHA-256 hashes of the local file vs. the retrieved bytes.
+- `scripts/upload_model_artifacts.py` — the real, runnable demonstration:
+  starts the emulator as an actual `werkzeug` HTTP server on a real socket
+  (not the Flask in-process test client), uploads Project 01's **real**
+  trained-model and report artifacts (`logistic_regression.joblib`,
+  `random_forest.joblib`, `results.json`, `hyperparameter_search.json`),
+  lists them back, retrieves and verifies each one, and writes
+  `reports/s3_workflow_report.json`.
+- `scripts/run_emulator.py` — stands the emulator up as a long-running
+  server for manual `curl` exploration.
+- 47 tests across `tests/test_storage.py` (16, filesystem layer),
+  `tests/test_s3_emulator.py` (15, Flask HTTP layer via test client),
+  `tests/test_s3_client.py` (8, the boto3-shaped client against a **real**
+  HTTP server on a real socket), and `tests/test_workflow.py` (4, end-to-end
+  with Project 01's actual artifact files, including a test that
+  deliberately tampers with a retrieved payload to prove the integrity
+  check would actually catch corruption).
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/04-aws-s3-storage-workflow/`):
+```
+47 passed in 7.94s
+```
+
+**Real demonstration** (`python3 scripts/upload_model_artifacts.py`):
+```
+Started real S3-emulator HTTP server at http://127.0.0.1:42567
+Uploading 4 real artifact(s) from .../projects/01-classical-ml-pipeline ...
+
+Listing objects back from the bucket over real HTTP:
+  - project-01-artifacts/hyperparameter_search.json
+  - project-01-artifacts/logistic_regression.joblib
+  - project-01-artifacts/random_forest.joblib
+  - project-01-artifacts/results.json
+
+Integrity check (SHA-256 of local file vs. retrieved bytes):
+  [OK] project-01-artifacts/logistic_regression.joblib (3905 bytes, etag=cf4e04ff6ffc68160ac866c1704fdc78)
+  [OK] project-01-artifacts/random_forest.joblib (596881 bytes, etag=3f188f8648ad07d495c9caadfeec6bfc)
+  [OK] project-01-artifacts/results.json (946 bytes, etag=6a5520ccf24dc994b5ffd9ce0ba5ff97)
+  [OK] project-01-artifacts/hyperparameter_search.json (2201 bytes, etag=a2bec75530c3caa461bb6cc865438a0c)
+
+PASS: all artifacts uploaded, listed, retrieved, and verified byte-for-byte.
+```
+All four of Project 01's real artifacts (including a 596KB binary `.joblib`
+file, not just small text fixtures) round-tripped through the emulated
+bucket with matching SHA-256 hashes.
+
+**Emulated, not real/billed AWS — stated plainly:** no AWS account, no AWS
+credentials, and no real S3 bucket are used anywhere in this project.
+Everything lives on local disk under `s3-data/` (gitignored). The project
+README's "Toolchain substitution" section documents this up front, and the
+future swap path to real boto3 + real LocalStack (one line changed at the
+client-construction call site) is spelled out explicitly.
+
+**Skills covered:** the S3 upload/list/retrieve storage pattern that underlies
+most real-world ML artifact/data pipelines, designing a client API that
+deliberately mirrors a real SDK's call shape so a sandboxed substitute can be
+swapped out later with minimal disruption, S3 ETag semantics (MD5 of content
+for non-multipart uploads) and why that enables integrity verification,
+testing an HTTP integration at three separate layers (storage logic, in-process
+HTTP client, real-socket HTTP client) rather than only one, and writing a test
+that proves a verification check would actually catch real corruption instead
+of trusting that it would.
+
+**Blockers requiring the human owner's action:**
+- Same root cause as every prior substitution (Milestones 3, 5, 8, 9): this
+  account's network allowlist doesn't reach PyPI (for `boto3`/`localstack`) or
+  Docker Hub (for the `localstack/localstack` image). No functionality is
+  blocked for this milestone's actual learning goal — the hand-rolled
+  emulator and boto3-shaped client fully demonstrate the real S3 workflow
+  pattern with real, measured integrity verification — but if the user wants
+  a future session to use real boto3 + real LocalStack specifically, they
+  would need to allow PyPI and Docker Hub in this account's network settings;
+  a new chat would pick that up. This same constraint will recur for
+  Milestone 11 (GCP equivalent) and later AWS/GCP milestones (26, 41, 54).
+
+**Hands-on assignment for you (beginner-friendly, ~20 min):**
+1. `cd projects/04-aws-s3-storage-workflow` and run
+   `python3 -m pytest tests/ -v` — confirm you see the same `47 passed`.
+2. Run `python3 scripts/upload_model_artifacts.py` yourself and open
+   `reports/s3_workflow_report.json`. Find the `etag` for
+   `random_forest.joblib` — it's a real 32-character MD5 hex digest of that
+   file's bytes, the same way real S3 computes ETags.
+3. Open `tests/test_workflow.py`'s
+   `test_upload_artifacts_detects_a_corrupted_retrieval` test. In your own
+   words, explain what it proves and why a workflow that only checks "did
+   the upload return 200 OK" wouldn't catch the kind of bug it simulates.
+
+Report back in chat what you found for #2 and #3 — that's what gets logged
+in `LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Tomorrow:** Milestone 11 — GCP fundamentals project #1: an equivalent small
+workflow using GCP's free tier or a local emulator, chosen based on what's
+genuinely free with no billing enabled. Will check first whether `google-
+cloud-storage` or a GCS emulator is already installed/reachable in that
+session's environment, same "check before assuming" discipline as every
+prior toolchain substitution.
+
+---
 
 ## 2026-12-07 (PM) — Milestone 9: Semantic search engine (embeddings + vector index)
 

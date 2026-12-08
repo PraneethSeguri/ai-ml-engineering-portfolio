@@ -1,0 +1,45 @@
+{
+  "bucket": "ml-pipeline-artifacts",
+  "started_at": 1796735898.6734154,
+  "finished_at": 1796735898.7008207,
+  "duration_seconds": 0.0274,
+  "all_integrity_ok": true,
+  "uploads": [
+    {
+      "local_path": "/home/claude/ai-ml-engineering-portfolio/projects/01-classical-ml-pipeline/models/logistic_regression.joblib",
+      "key": "project-01-artifacts/logistic_regression.joblib",
+      "size_bytes": 3905,
+      "local_sha256": "3d7826de8591ad5b8c40c7c23e955d3befe09855bd0a6433d229a20bcd87b47c",
+      "retrieved_sha256": "3d7826de8591ad5b8c40c7c23e955d3befe09855bd0a6433d229a20bcd87b47c",
+      "integrity_ok": true,
+      "etag": "cf4e04ff6ffc68160ac866c1704fdc78"
+    },
+    {
+      "local_path": "/home/claude/ai-ml-engineering-portfolio/projects/01-classical-ml-pipeline/models/random_forest.joblib",
+      "key": "project-01-artifacts/random_forest.joblib",
+      "size_bytes": 596881,
+      "local_sha256": "bad09c3565781765fda1630849260ae905e411d31bdf901f39517bec7dbff45b",
+      "retrieved_sha256": "bad09c3565781765fda1630849260ae905e411d31bdf901f39517bec7dbff45b",
+      "integrity_ok": true,
+      "etag": "3f188f8648ad07d495c9caadfeec6bfc"
+    },
+    {
+      "local_path": "/home/claude/ai-ml-engineering-portfolio/projects/01-classical-ml-pipeline/reports/results.json",
+      "key": "project-01-artifacts/results.json",
+      "size_bytes": 946,
+      "local_sha256": "26f9d702c8ad8279fec55f0a515670d61c7593aad131ad4781d171c429ad4493",
+      "retrieved_sha256": "26f9d702c8ad8279fec55f0a515670d61c7593aad131ad4781d171c429ad4493",
+      "integrity_ok": true,
+      "etag": "6a5520ccf24dc994b5ffd9ce0ba5ff97"
+    },
+    {
+      "local_path": "/home/claude/ai-ml-engineering-portfolio/projects/01-classical-ml-pipeline/reports/hyperparameter_search.json",
+      "key": "project-01-artifacts/hyperparameter_search.json",
+      "size_bytes": 2201,
+      "local_sha256": "c3fe5d4512f95f7e9ab0d6126b9936c21a886c68a21783822ab35d653a6830f2",
+      "retrieved_sha256": "c3fe5d4512f95f7e9ab0d6126b9936c21a886c68a21783822ab35d653a6830f2",
+      "integrity_ok": true,
+      "etag": "a2bec75530c3caa461bb6cc865438a0c"
+    }
+  ]
+}

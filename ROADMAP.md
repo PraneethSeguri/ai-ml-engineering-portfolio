@@ -81,10 +81,18 @@ Constraints for every milestone:
    60-query evaluation corpus, precision@1 = 0.900 (54x random baseline).
    See `projects/03-semantic-search-engine/`, 21/21 tests passing.
    *(Done — Day 4 PM)*
-10. [ ] AWS fundamentals project #1: an S3-style storage workflow against **LocalStack**
+10. [x] AWS fundamentals project #1: an S3-style storage workflow against **LocalStack**
     (free, local AWS emulation) — upload/list/retrieve artifacts from Milestone 3's model,
     with tests against the emulator (document clearly that it's emulated, not a real
-    billed AWS account).
+    billed AWS account). Neither `boto3` nor `localstack` were installable (no network
+    access to PyPI), and the real `localstack/localstack` Docker image couldn't be pulled
+    either (no network access to Docker Hub, confirmed via a real 403). Built a real,
+    tested Flask-based S3-REST emulator (`src/s3_emulator.py` + `src/storage.py`) and a
+    `requests`-based client whose method names/kwargs deliberately copy boto3's real S3
+    client (`src/s3_client.py`), then ran the actual workflow — uploaded Project 01's real
+    `.joblib`/`.json` artifacts, listed them, retrieved them, verified SHA-256 integrity —
+    over a real local HTTP server. See `projects/04-aws-s3-storage-workflow/`, 47/47 tests
+    passing. *(Done — Day 5 AM)*
 11. [ ] GCP fundamentals project #1: an equivalent small workflow using GCP's free tier
     or a local emulator, chosen based on what's genuinely free with no billing enabled.
 12. [ ] API design & testing deep dive: add auth-free rate limiting/validation

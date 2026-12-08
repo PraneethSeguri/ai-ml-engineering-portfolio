@@ -133,6 +133,31 @@ work.
   (`RAW_FEATURE_NAMES`, imported from `service/schemas.py` rather than
   retyped) is the schema-level version of avoiding that skew.
 
+## 2026-12-08 (AM) — Milestone 10 (AWS S3 storage workflow, emulated)
+
+- [Amazon S3 REST API reference](https://docs.aws.amazon.com/AmazonS3/latest/API/Welcome.html) —
+  the real HTTP operations (`PutObject`, `GetObject`, `HeadObject`,
+  `DeleteObject`, `ListObjectsV2`, `CreateBucket`, `DeleteBucket`) this
+  project's `src/s3_emulator.py` routes are modeled on at a simplified
+  (JSON instead of XML) level.
+- [boto3 S3 client reference](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/s3.html) —
+  the exact method names and keyword arguments (`Bucket=`, `Key=`, `Body=`,
+  `Prefix=`) `src/s3_client.py` deliberately copies, so the workflow code
+  written against it would run unmodified against a real boto3 client later.
+- [LocalStack docs — S3](https://docs.localstack.cloud/aws/services/s3/) —
+  the originally-specified tool (not installable here — no network access to
+  Docker Hub, confirmed via a real `403 Forbidden` on `docker pull
+  localstack/localstack:latest`); this project's emulator stands in for it.
+- [Amazon S3 — ETags](https://docs.aws.amazon.com/AmazonS3/latest/API/API_Object.html) —
+  why a non-multipart object's ETag is the MD5 hash of its content, which
+  `src/storage.py` reproduces exactly (`hashlib.md5(data).hexdigest()`) so
+  the integrity-verification pattern this project demonstrates matches how
+  real S3 ETags actually work, not an emulator-only convention.
+- [werkzeug `make_server`](https://werkzeug.palletsprojects.com/en/stable/serving/) —
+  used to run the Flask app as a real, independently-threaded HTTP server
+  bound to a real socket for the integration tests and the demo script,
+  rather than relying only on Flask's in-process test client.
+
 ## 2026-12-07 (PM) — Milestone 9 (semantic search engine: vector index)
 
 - [FAISS wiki — "Getting started" / `IndexFlatIP`](https://github.com/facebookresearch/faiss/wiki/Getting-started) —
