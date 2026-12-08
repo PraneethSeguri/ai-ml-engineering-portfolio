@@ -132,3 +132,30 @@ work.
   training-time and serving-time validation sharing one column list
   (`RAW_FEATURE_NAMES`, imported from `service/schemas.py` rather than
   retyped) is the schema-level version of avoiding that skew.
+
+## 2026-12-07 (PM) — Milestone 9 (semantic search engine: vector index)
+
+- [FAISS wiki — "Getting started" / `IndexFlatIP`](https://github.com/facebookresearch/faiss/wiki/Getting-started) —
+  the originally-specified (but not installable in this sandbox — confirmed
+  via a real `NameResolutionError` on `pip install faiss-cpu`) library;
+  `IndexFlatIP` is the exact exhaustive inner-product index this milestone's
+  `VectorIndex` reimplements from scratch with numpy, since inner product on
+  L2-normalized vectors equals cosine similarity.
+- [Chroma docs — core concepts (collections, `add`/`query`)](https://docs.trychroma.com/docs/overview/introduction) —
+  the other originally-specified library; `VectorIndex`'s `add`/`search` API
+  deliberately mirrors a Chroma collection's `add`/`query` shape so either
+  could be swapped in later behind the same call sites.
+- [Pinecone learning center — "What is a Vector Database?"](https://www.pinecone.io/learn/vector-database/) —
+  background on why production vector databases separate the embedding model
+  from the index/storage layer (the same separation `vector_index.py` and
+  `search_engine.py` keep here) and on approximate vs. exact nearest-neighbor
+  search trade-offs at scale (HNSW/IVF vs. a flat index).
+- [scikit-learn — precision/recall-style retrieval evaluation](https://scikit-learn.org/stable/modules/model_evaluation.html) —
+  background for building `scripts/evaluate_search.py`'s precision@k metric
+  (fraction of held-out queries whose known-correct document appears in the
+  top-k results), the retrieval-specific analogue of classification
+  precision used since Project 01.
+- [numpy — vectorized matrix-vector products (`@` / `np.dot`)](https://numpy.org/doc/stable/reference/generated/numpy.dot.html) —
+  the single operation `VectorIndex.search` relies on: one
+  `(n_docs, dim) @ (dim,)` product computes cosine similarity against every
+  stored vector at once, instead of looping in Python.

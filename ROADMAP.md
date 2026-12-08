@@ -73,8 +73,14 @@ Constraints for every milestone:
    5-category test corpus with measured nearest-neighbor retrieval accuracy
    (36.7%, vs. 20% random-chance baseline). See
    `projects/02-embeddings-semantic-search/`, 12/12 tests passing. *(Done — Day 4 AM)*
-9. [ ] Simple semantic search project over a small free text dataset using the
-   Milestone 8 embeddings + a vector index (FAISS or Chroma, local).
+9. [x] Simple semantic search project over a small free text dataset using the
+   Milestone 8 embeddings + a vector index (FAISS or Chroma, local). FAISS/Chroma
+   unavailable (no network access to install); built a real from-scratch
+   brute-force vector index (`VectorIndex`, numpy) with the same API shape as
+   `IndexFlatIP`, reusing Milestone 8's embedder unchanged. 60-document/
+   60-query evaluation corpus, precision@1 = 0.900 (54x random baseline).
+   See `projects/03-semantic-search-engine/`, 21/21 tests passing.
+   *(Done — Day 4 PM)*
 10. [ ] AWS fundamentals project #1: an S3-style storage workflow against **LocalStack**
     (free, local AWS emulation) — upload/list/retrieve artifacts from Milestone 3's model,
     with tests against the emulator (document clearly that it's emulated, not a real

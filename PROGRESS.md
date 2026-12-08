@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 8 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 9 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,122 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-07 (PM) — Milestone 9: Semantic search engine (embeddings + vector index)
+
+**Milestone:** #9 on `ROADMAP.md` — "Simple semantic search project over a small
+free text dataset using the Milestone 8 embeddings + a vector index (FAISS or
+Chroma, local)."
+
+**What was built:** `projects/03-semantic-search-engine/`, a from-scratch local
+semantic search engine built on two layers:
+- `src/vector_index.py` — a `VectorIndex` class: exact brute-force
+  nearest-neighbor search over L2-normalized vectors via a single
+  matrix-vector product (mathematically identical to FAISS's `IndexFlatIP`),
+  with `add`/`search`/`save`/`load`, strict input validation (rejects
+  non-unit vectors, duplicate IDs, dimension/length mismatches), and
+  numpy+JSON persistence to disk.
+- `src/search_engine.py` — a `SemanticSearchEngine` that reuses Milestone 8's
+  `SentenceEmbedder` directly from `projects/02-embeddings-semantic-search/src`
+  (no code duplication) and wires it to a `VectorIndex`.
+- `data/documents.py` — 60 hand-authored short documents across 6 categories
+  (animals, cooking, space, personal finance, sports, technology; 10 each),
+  each paired with a realistic natural-language search query as ground truth
+  (60 query→expected-document pairs total) — scaled up from Milestone 8's
+  30-sentence corpus into a more realistic search-engine evaluation set.
+- `scripts/evaluate_search.py` — real `n_components` sweep (4→32) plus
+  precision@{1,3,5} report, same empirical-tuning discipline as Milestone 8.
+- `scripts/demo_search.py` — runnable CLI demo (built-in example queries, or
+  pass your own query as an argument).
+
+**Toolchain substitution, documented honestly:** the roadmap calls for FAISS
+or Chroma. Both confirmed unavailable and genuinely un-installable in this
+environment (`pip install faiss-cpu` fails with a real
+`NameResolutionError: Failed to resolve 'pypi.org'`, not assumed network-off
+boilerplate — the account's Bash network access is off). Built a real,
+from-scratch numpy-based brute-force vector index instead, with an API shaped
+so a real `faiss.IndexFlatIP` or `chromadb.Collection` could be swapped in
+behind the same call sites later with minimal disruption. Full reasoning and
+the exact failed-install output are in the project README.
+
+**Real test results** (`python3 -m pytest tests/ -v` from
+`projects/03-semantic-search-engine/`):
+
+```
+21 passed in 1.12s
+```
+
+21/21 tests pass, covering `VectorIndex` (add/search correctness, top_k,
+empty-index error, dimension/duplicate/non-unit-vector validation, metadata
+round-trip, save/load persistence round-trip) and `SemanticSearchEngine`
+(indexing, search-before-index error, sorted scores, duplicate/mismatched
+input rejection, and the core statistical check: precision@{1,3,5} across
+all 60 ground-truth queries must clearly beat the random baseline). No
+failures encountered — all 21 passed on the first full run.
+
+**Real metrics** from `python3 scripts/evaluate_search.py` (seed=42,
+`n_components=16`, chosen via a real sweep from 4 to 32 — see project README
+for the full sweep table):
+
+| k | precision@k | random baseline |
+|---|---|---|
+| 1 | 0.900 | 0.017 |
+| 3 | 0.917 | 0.050 |
+| 5 | 0.950 | 0.083 |
+
+90% of 60 realistic, differently-worded evaluation queries retrieve their
+exact intended document at rank 1 — roughly 54x the random-chance baseline
+for a 60-document corpus.
+
+**A real, honest limitation found and kept in the documentation (not
+cherry-picked away):** the query `"What makes a good family dog?"` returns
+three results all scoring exactly **0.000** instead of the correct
+golden-retriever document. Root cause: TF-IDF's default tokenizer treats
+`"dog"`/`"dogs"` and `"family"`/`"families"` as different vocabulary tokens
+(no stemming), so a query whose words don't literally match the fitted
+vocabulary's surface forms can produce an all-zero vector with zero
+similarity to everything — a real, inherent TF-IDF limitation that a
+sub-word/neural embedding model is specifically built to avoid. Full
+explanation in the project README's "A real, honest limitation" section.
+
+**Skills covered:** vector index design and implementation (brute-force
+exact nearest-neighbor search, cosine similarity via inner product on
+normalized vectors), separating an embedding model from a vector store
+(swappable, independently-testable layers — the same architecture a real
+FAISS/Chroma + sentence-transformers stack uses), precision@k retrieval
+evaluation methodology, reusing a prior milestone's module across project
+boundaries instead of duplicating code, persistence/serialization design for
+a data store (numpy + JSON manifest), and documenting a real failure mode
+instead of hiding it.
+
+**Hands-on assignment for you (beginner-friendly, ~20-30 min):**
+1. Clone or pull the repo, `cd projects/03-semantic-search-engine`, and run
+   `python3 -m pytest tests/ -v` — confirm you see the same `21 passed`.
+2. Run `python3 scripts/demo_search.py "your own question here"` with a few
+   questions of your own (about any of: animals, cooking, space, personal
+   finance, sports, technology) and see which ones get a confident top match
+   (score close to 1.0) versus a weak one (all scores low, or clustered near
+   0). Can you guess *why* a particular query did poorly, using the
+   vocabulary-mismatch explanation in the README?
+3. Open `scripts/evaluate_search.py`'s output (`python3 scripts/evaluate_search.py`)
+   and look at the `n_components` sweep table. Why do you think precision@1
+   goes *down* slightly from 16 to 20 components before coming back up at 32,
+   instead of monotonically improving as components increase? (Hint: think
+   about what Milestone 8's README said about overfitting corpus-specific
+   noise on a small corpus.)
+
+Report back in chat what you found for #2 and #3 — that's what gets logged
+in `LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today.
+
+**Tomorrow:** Milestone 10 — AWS fundamentals project #1: an S3-style storage
+workflow against LocalStack (free, local AWS emulation), uploading/listing/
+retrieving artifacts from Milestone 3's model, with tests against the
+emulator and clear documentation that it's emulated rather than a real
+billed AWS account.
+
+---
 
 ## 2026-12-07 (AM) — Milestone 8: Local sentence embeddings
 
