@@ -184,3 +184,26 @@ work.
   the single operation `VectorIndex.search` relies on: one
   `(n_docs, dim) @ (dim,)` product computes cosine similarity against every
   stored vector at once, instead of looping in Python.
+
+## 2026-12-08 (PM) — Milestone 11 (GCP Cloud Storage workflow, emulated)
+
+- [Google Cloud Storage JSON API reference — Objects](https://cloud.google.com/storage/docs/json_api/v1/objects) —
+  the real route/response shapes `gcs_emulator.py`'s routes and `gcs_storage.py`'s
+  `BlobMetadata` fields are modeled on (`generation`, `md5Hash`, `crc32c`, the
+  `?alt=media` vs. metadata-only response split).
+- [google-cloud-storage Python client — Client/Bucket/Blob reference](https://cloud.google.com/python/docs/reference/storage/latest) —
+  the real object-oriented API `gcs_client.py`'s `GCSClient`/`Bucket`/`Blob`
+  classes deliberately mirror, so a future environment with real credentials
+  could swap this emulator client for the real one with one line changed.
+- [Object versioning and generation numbers — GCS docs](https://cloud.google.com/storage/docs/object-versioning) —
+  background on why GCS's generation number (not a content hash) is its real
+  object-identity/optimistic-concurrency mechanism; the thing this milestone's
+  generation-increment test and live demonstration specifically prove out.
+- [CRC32C (Castagnoli) — Wikipedia, with the standard test vector](https://en.wikipedia.org/wiki/Cyclic_redundancy_check#CRC-32C) —
+  used to verify the from-scratch `_gcs_crc32c` implementation
+  (`"123456789" -> 0xE3069283`) against a known-correct answer before trusting
+  it anywhere else, since no `crc32c` package was installable in this sandbox.
+- [gcloud CLI — authorization overview](https://cloud.google.com/sdk/docs/authorizing) —
+  consulted while confirming `gcloud auth list`/`gcloud projects list` fail for
+  a real, documented reason (no credentialed account, and separately the agent
+  proxy blocking `*.googleapis.com`) rather than assuming it without checking.

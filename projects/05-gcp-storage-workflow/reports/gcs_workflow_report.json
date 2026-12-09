@@ -1,0 +1,56 @@
+{
+  "bucket": "ml-pipeline-artifacts-gcs",
+  "started_at": 1796779137.708627,
+  "finished_at": 1796779138.1589508,
+  "duration_seconds": 0.4503,
+  "all_integrity_ok": true,
+  "uploads": [
+    {
+      "local_path": "/home/claude/ai-ml-engineering-portfolio/projects/01-classical-ml-pipeline/models/logistic_regression.joblib",
+      "blob_name": "project-01-artifacts/logistic_regression.joblib",
+      "size_bytes": 3905,
+      "local_sha256": "3d7826de8591ad5b8c40c7c23e955d3befe09855bd0a6433d229a20bcd87b47c",
+      "retrieved_sha256": "3d7826de8591ad5b8c40c7c23e955d3befe09855bd0a6433d229a20bcd87b47c",
+      "integrity_ok": true,
+      "md5_hash": "z04E/2/8aBYKyGbBcE/ceA==",
+      "generation": 1
+    },
+    {
+      "local_path": "/home/claude/ai-ml-engineering-portfolio/projects/01-classical-ml-pipeline/models/random_forest.joblib",
+      "blob_name": "project-01-artifacts/random_forest.joblib",
+      "size_bytes": 596881,
+      "local_sha256": "bad09c3565781765fda1630849260ae905e411d31bdf901f39517bec7dbff45b",
+      "retrieved_sha256": "bad09c3565781765fda1630849260ae905e411d31bdf901f39517bec7dbff45b",
+      "integrity_ok": true,
+      "md5_hash": "PxiPhkitB9SVycqt/uxr/A==",
+      "generation": 1
+    },
+    {
+      "local_path": "/home/claude/ai-ml-engineering-portfolio/projects/01-classical-ml-pipeline/reports/results.json",
+      "blob_name": "project-01-artifacts/results.json",
+      "size_bytes": 946,
+      "local_sha256": "26f9d702c8ad8279fec55f0a515670d61c7593aad131ad4781d171c429ad4493",
+      "retrieved_sha256": "26f9d702c8ad8279fec55f0a515670d61c7593aad131ad4781d171c429ad4493",
+      "integrity_ok": true,
+      "md5_hash": "alUgzPJNyZS1/9nOC6X/lw==",
+      "generation": 1
+    },
+    {
+      "local_path": "/home/claude/ai-ml-engineering-portfolio/projects/01-classical-ml-pipeline/reports/hyperparameter_search.json",
+      "blob_name": "project-01-artifacts/hyperparameter_search.json",
+      "size_bytes": 2201,
+      "local_sha256": "c3fe5d4512f95f7e9ab0d6126b9936c21a886c68a21783822ab35d653a6830f2",
+      "retrieved_sha256": "c3fe5d4512f95f7e9ab0d6126b9936c21a886c68a21783822ab35d653a6830f2",
+      "integrity_ok": true,
+      "md5_hash": "or7HVTDDyqRhu2zIZUOKDA==",
+      "generation": 1
+    }
+  ],
+  "generation_check": {
+    "blob_name": "project-01-artifacts/logistic_regression.joblib",
+    "first_generation": 1,
+    "second_generation": 2,
+    "generation_increased": true,
+    "second_upload_content_changed": true
+  }
+}

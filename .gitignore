@@ -7,4 +7,5 @@ __pycache__/
 venv/
 .DS_Store
 s3-data/
+gcs-data/
 

@@ -93,8 +93,14 @@ Constraints for every milestone:
     `.joblib`/`.json` artifacts, listed them, retrieved them, verified SHA-256 integrity —
     over a real local HTTP server. See `projects/04-aws-s3-storage-workflow/`, 47/47 tests
     passing. *(Done — Day 5 AM)*
-11. [ ] GCP fundamentals project #1: an equivalent small workflow using GCP's free tier
+11. [x] GCP fundamentals project #1: an equivalent small workflow using GCP's free tier
     or a local emulator, chosen based on what's genuinely free with no billing enabled.
+    `gcloud`/`gsutil` are installed but no GCP credentials are configured and the agent
+    proxy blocks `*.googleapis.com` (confirmed with a real 403, not assumed); built a
+    real, tested GCS-shaped emulator + client instead (generation numbers, base64
+    MD5/CRC32C — genuinely different object-identity semantics from Milestone 10's S3
+    emulator, not a renamed copy). See `projects/05-gcp-storage-workflow/`, 55/55 tests
+    passing. *(Done — Day 5 PM)*
 12. [ ] API design & testing deep dive: add auth-free rate limiting/validation
     middleware to the Milestone 3 API, with negative-path tests.
 13. [ ] CI-style local check: a script (`scripts/check.sh` or similar) that runs lint +
