@@ -26,12 +26,29 @@ Endpoints:
                       Returns the predicted class, label, and both class
                       probabilities. 422 on missing/invalid/extra fields,
                       400 on a non-JSON or empty body.
+
+Milestone 12 — rate limiting & request-size validation middleware:
+    This API is auth-free (no API keys/users), so ``/predict`` is
+    rate-limited per client IP address (``request.remote_addr``) using a
+    sliding-window counter (``service/middleware.RateLimiter``) to stop any
+    single unauthenticated caller from exhausting server/model-inference
+    resources. Exceeding the limit returns 429 with a ``Retry-After``
+    header; every ``/predict`` response (limited or not) also carries
+    ``X-RateLimit-Limit``/``X-RateLimit-Remaining`` so a well-behaved
+    client can back off before hitting the limit. ``/health`` is
+    deliberately exempt (a load balancer/orchestrator must always be able
+    to check liveness regardless of how busy ``/predict`` traffic is).
+    Oversized request bodies are rejected with 413 via Flask's
+    ``MAX_CONTENT_LENGTH`` (set below), so a client can't send an
+    arbitrarily large body to force excess memory use before validation
+    even runs.
 """
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import joblib
 import pandas as pd
@@ -39,11 +56,26 @@ from flask import Flask, Response, jsonify, request
 from pydantic import ValidationError
 
 from src import features as features_mod
+from service.middleware import RateLimiter, RateLimitExceededError
 from service.schemas import PredictionRequest, RAW_FEATURE_NAMES
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 MODELS_DIR = PROJECT_ROOT / "models"
 REPORTS_DIR = PROJECT_ROOT / "reports"
+
+# Defaults chosen to be generous for a legitimate single caller (a human
+# testing the API, or one service instance polling it) while still being a
+# real, enforceable ceiling: 60 requests per rolling 60-second window per
+# client IP. Both are overridable per-app (see create_app) so tests can use
+# a much smaller limit instead of needing to send 60+ real requests.
+DEFAULT_RATE_LIMIT_MAX_REQUESTS = 60
+DEFAULT_RATE_LIMIT_WINDOW_SECONDS = 60.0
+
+# 1 MiB: this API's real payload (30 floats as JSON) is well under 2 KB, so
+# 1 MiB is already a >500x safety margin for a legitimate request while
+# still bounding how much a malicious/broken client can force the server
+# to buffer before validation rejects it.
+DEFAULT_MAX_CONTENT_LENGTH = 1_000_000
 
 # 0 -> malignant, 1 -> benign (sklearn's encoding for this dataset; see
 # src/data.py get_target_names()).
@@ -97,8 +129,16 @@ def _build_feature_row(payload: PredictionRequest) -> pd.DataFrame:
     return row
 
 
-def create_app(model_name: str | None = None) -> Flask:
+def create_app(
+    model_name: str | None = None,
+    *,
+    rate_limit_max_requests: int = DEFAULT_RATE_LIMIT_MAX_REQUESTS,
+    rate_limit_window_seconds: float = DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
+    max_content_length: int = DEFAULT_MAX_CONTENT_LENGTH,
+    rate_limit_clock: Callable[[], float] = time.monotonic,
+) -> Flask:
     app = Flask(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = max_content_length
 
     try:
         bundle = load_model_bundle(model_name)
@@ -107,6 +147,36 @@ def create_app(model_name: str | None = None) -> Flask:
         bundle = None
         app.config["MODEL_LOAD_ERROR"] = str(exc)
     app.config["MODEL_BUNDLE"] = bundle
+
+    rate_limiter = RateLimiter(
+        max_requests=rate_limit_max_requests,
+        window_seconds=rate_limit_window_seconds,
+        clock=rate_limit_clock,
+    )
+    # Exposed on the app so tests (and e.g. an admin endpoint later) can
+    # reach the same limiter instance the request handlers use.
+    app.config["RATE_LIMITER"] = rate_limiter
+
+    @app.errorhandler(413)
+    def _payload_too_large(_exc: Any) -> Response:
+        return jsonify(
+            error="request body too large",
+            max_content_length_bytes=app.config["MAX_CONTENT_LENGTH"],
+        ), 413
+
+    @app.after_request
+    def _add_rate_limit_headers(response: Response) -> Response:
+        # Every /predict response (success, validation error, or already a
+        # 429) carries these, so a well-behaved client can see how close it
+        # is to the limit *before* it actually gets throttled, not only
+        # after. /health is intentionally left alone — it isn't rate
+        # limited, so these headers would be misleading there.
+        if request.path == "/predict" and "X-RateLimit-Limit" not in response.headers:
+            response.headers["X-RateLimit-Limit"] = str(rate_limiter.max_requests)
+            response.headers["X-RateLimit-Remaining"] = str(
+                rate_limiter.remaining(request.remote_addr or "unknown")
+            )
+        return response
 
     @app.get("/health")
     def health() -> Response:
@@ -122,6 +192,20 @@ def create_app(model_name: str | None = None) -> Flask:
     def predict() -> Response:
         if app.config["MODEL_BUNDLE"] is None:
             return jsonify(error=app.config["MODEL_LOAD_ERROR"]), 503
+
+        client_key = request.remote_addr or "unknown"
+        try:
+            rate_limiter.check(client_key)
+        except RateLimitExceededError as exc:
+            response = jsonify(
+                error="rate limit exceeded",
+                retry_after_seconds=round(exc.retry_after_seconds, 3),
+            )
+            response.status_code = 429
+            response.headers["Retry-After"] = str(int(exc.retry_after_seconds) + 1)
+            response.headers["X-RateLimit-Limit"] = str(rate_limiter.max_requests)
+            response.headers["X-RateLimit-Remaining"] = "0"
+            return response
 
         body = request.get_json(silent=True)
         if body is None:

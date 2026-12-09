@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 11 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 12 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,148 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-09 (AM) — Milestone 12: API rate limiting & request-size validation middleware
+
+**Milestone:** #12 on `ROADMAP.md` — "API design & testing deep dive: add
+auth-free rate limiting/validation middleware to the Milestone 3 API, with
+negative-path tests."
+
+**No toolchain substitution needed this session:** everything used
+(Flask/Werkzeug, already installed and exercised since Milestone 3; the
+Python standard library's `collections.deque`/`dataclasses`/`time`) was
+already available — no new package was required, so there is no
+pip/network-blocker note for this milestone.
+
+**What was built** (`projects/01-classical-ml-pipeline/`):
+- `service/middleware.py` — `RateLimiter`: a sliding-window (not
+  fixed-window — the window actually holds over *any* trailing interval,
+  not just clock-aligned ones) request counter keyed per client, with an
+  injectable `clock` callable (defaults to `time.monotonic`) specifically
+  so tests can advance time deterministically with a fake clock instead of
+  real `time.sleep()`. `check(key)` raises `RateLimitExceededError`
+  (carrying a computed `retry_after_seconds`) without consuming budget on
+  a rejected call — tested explicitly, since counting rejections against
+  the budget would make an already-throttled client unable to ever
+  recover. `remaining(key)` and `reset()` round out the API.
+- `service/app.py` — wired the limiter into `/predict` (checked *before*
+  JSON parsing/Pydantic validation, so a throttled client gets 429 cheaply
+  rather than paying for validation first), exempted `/health` entirely
+  (a liveness probe must never be starved by `/predict` load), added
+  `X-RateLimit-Limit`/`X-RateLimit-Remaining` headers to every `/predict`
+  response via `after_request`, added a `Retry-After` header + JSON body
+  on 429, and set `MAX_CONTENT_LENGTH` (default 1 MiB, configurable) so
+  Werkzeug rejects an oversized body at the WSGI layer with 413 before
+  Flask even finishes reading it. `create_app()` now accepts
+  `rate_limit_max_requests`, `rate_limit_window_seconds`,
+  `max_content_length`, and `rate_limit_clock` as keyword overrides.
+- `scripts/demo_rate_limit.py` — real, runnable demonstration: fires 5
+  real requests through a small (3 req/10s) limit, shows the 429s with
+  real headers, confirms `/health` stays reachable throughout, advances a
+  fake clock past the window to show recovery, and separately demonstrates
+  the 413 oversized-body rejection.
+- 25 new tests: `tests/test_middleware.py` (15, `RateLimiter` unit tests
+  with a `FakeClock` — budget enforcement, rejected calls not consuming
+  budget, window sliding/expiry, `retry_after_seconds` correctness,
+  per-key independence, `remaining`/`reset`, invalid-constructor-argument
+  rejection) and 10 added to `tests/test_service.py` (real Flask
+  integration: rate-limit headers present on every `/predict` response but
+  never on `/health`; requests within budget succeed; the over-budget
+  request returns 429 with `Retry-After`; recovery after the window
+  slides — via the same fake-clock technique; a malformed body still gets
+  429 not 422 once throttled; independent budgets per client IP via
+  `environ_overrides={"REMOTE_ADDR": ...}`; `/health` exempt even after
+  `/predict`'s budget is exhausted; oversized body -> 413; a real,
+  normal-sized payload is never rejected for size; a custom
+  `max_content_length` is honored).
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/01-classical-ml-pipeline/`, 87 tests total — the original 62 plus
+25 new):
+```
+87 passed in 24.14s - 25.69s (ran 3x to confirm it wasn't a one-off; stable)
+```
+
+**Real demonstration** (`python3 scripts/demo_rate_limit.py`):
+```
+Rate limit configured: 3 requests / 10.0s window, per client IP.
+
+=== Sending 5 real requests back-to-back ===
+  request 1: status=200  X-RateLimit-Limit=3  X-RateLimit-Remaining=2
+  request 2: status=200  X-RateLimit-Limit=3  X-RateLimit-Remaining=1
+  request 3: status=200  X-RateLimit-Limit=3  X-RateLimit-Remaining=0
+  request 4: status=429  X-RateLimit-Limit=3  X-RateLimit-Remaining=0  Retry-After=11s
+    -> body: {'error': 'rate limit exceeded', 'retry_after_seconds': 10.0}
+  request 5: status=429  X-RateLimit-Limit=3  X-RateLimit-Remaining=0  Retry-After=11s
+    -> body: {'error': 'rate limit exceeded', 'retry_after_seconds': 10.0}
+
+=== /health is exempt: still reachable while /predict is throttled ===
+  GET /health -> status=200  body={'model_name': 'logistic_regression', 'status': 'ok'}
+
+=== Advancing the (fake) clock past the 10s window ===
+  request after window slide: status=200  X-RateLimit-Remaining=2
+
+=== Oversized request body (separate app instance, 1KB limit) ===
+  status=413  body={'error': 'request body too large', 'max_content_length_bytes': 1000}
+
+PASS: rate limiting throttles at the configured limit, recovers once
+the sliding window expires, never blocks /health, and the body-size
+check rejects an oversized payload with 413 before any validation runs.
+```
+
+**Design note worth flagging honestly:** the rate limiter's state is an
+in-memory Python dict in one process — correct for this project's single
+-process deployment (matches how Milestone 4's Docker container runs
+today), but it would **not** coordinate across multiple replicas behind a
+load balancer (each replica would enforce its own independent budget). The
+README's Milestone 12 section documents this limitation explicitly and
+names the real fix (a shared backing store such as Redis behind the same
+`RateLimiter.check(key)` interface) rather than presenting single-process
+rate limiting as a complete, horizontally-scalable solution.
+
+**Skills covered:** sliding-window vs. fixed-window rate limiting and the
+real 2x-burst-at-the-boundary flaw the former avoids, designing a
+rate limiter with an injectable clock so time-dependent behavior is
+testable deterministically without `time.sleep()`, the specific
+"a rejected call must not itself consume budget" correctness property and
+why its absence would make recovery from throttling impossible, ordering
+request-handling middleware so cheap checks (rate limit) run before
+expensive ones (JSON parsing, Pydantic validation, model inference),
+exempting a liveness/health endpoint from load-shedding controls that
+apply to the "real work" endpoints, using a framework's own
+WSGI-layer body-size enforcement (Werkzeug's `MAX_CONTENT_LENGTH`) instead
+of a strictly-worse hand-rolled "read it then check `len()`" version, and
+documenting a real architectural limitation (single-process-only rate
+limiting) rather than letting it go unmentioned.
+
+**Hands-on assignment for you (beginner-friendly, ~20 min):**
+1. `cd projects/01-classical-ml-pipeline` and run
+   `python3 -m pytest tests/ -v` — confirm you see the same `87 passed`.
+2. Run `python3 scripts/demo_rate_limit.py` yourself. Look at the
+   `Retry-After` value on the 429 responses — why is it `11`, not `10`,
+   given the window is exactly 10.0 seconds? (Hint: look at how
+   `service/app.py`'s `/predict` handler rounds `exc.retry_after_seconds`
+   up before putting it in the header, and think about what a client would
+   do if it retried at *exactly* `retry_after_seconds` instead of a touch
+   after.)
+3. Open `tests/test_middleware.py`'s
+   `test_rejected_request_is_not_itself_counted` test. In your own words,
+   explain what would break for a real client stuck at its rate limit if
+   a rejected `check()` call *did* count against the budget the same way
+   an accepted one does.
+
+Report back in chat what you found for #2 and #3 — that's what gets logged
+in `LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none — this milestone
+needed no new packages or external services.
+
+**Tomorrow:** Milestone 13 — CI-style local check: a script
+(`scripts/check.sh` or similar) that runs lint + tests + a basic
+security/secret-scan, runnable locally even without GitHub Actions
+connected yet.
+
+---
 
 ## 2026-12-08 (PM) — Milestone 11: GCP Cloud Storage workflow (emulated)
 

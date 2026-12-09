@@ -101,8 +101,13 @@ Constraints for every milestone:
     MD5/CRC32C — genuinely different object-identity semantics from Milestone 10's S3
     emulator, not a renamed copy). See `projects/05-gcp-storage-workflow/`, 55/55 tests
     passing. *(Done — Day 5 PM)*
-12. [ ] API design & testing deep dive: add auth-free rate limiting/validation
-    middleware to the Milestone 3 API, with negative-path tests.
+12. [x] API design & testing deep dive: add auth-free rate limiting/validation
+    middleware to the Milestone 3 API, with negative-path tests. Per-client-IP
+    sliding-window rate limiter (429 + Retry-After, X-RateLimit-* headers,
+    `/health` exempt) plus Werkzeug `MAX_CONTENT_LENGTH`-based oversized-body
+    rejection (413). See `service/middleware.py`, 87/87 tests passing (25 new:
+    15 unit tests with a fake injectable clock + 10 Flask-integration tests).
+    *(Done — Day 6 AM)*
 13. [ ] CI-style local check: a script (`scripts/check.sh` or similar) that runs lint +
     tests + a basic security/secret-scan, runnable locally even without GitHub Actions
     connected yet.

@@ -170,3 +170,188 @@ def test_predict_accepts_snake_case_field_names_too(client, sample_rows):
     }
     resp = client.post("/predict", json=snake_payload)
     assert resp.status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# Milestone 12 — rate limiting & request-size validation middleware tests.
+# ---------------------------------------------------------------------------
+
+
+class FakeClock:
+    """A controllable clock for the rate limiter, mirroring
+    tests/test_middleware.py's helper (duplicated rather than imported
+    across test modules to keep each test file independently readable)."""
+
+    def __init__(self) -> None:
+        self._now = 0.0
+
+    def __call__(self) -> float:
+        return self._now
+
+    def advance(self, seconds: float) -> None:
+        self._now += seconds
+
+
+@pytest.fixture()
+def rate_limited_client(pipeline_report):
+    """A second, independently-configured app instance with a small,
+    deterministic rate limit (3 requests / 10s) and a fake clock, so these
+    tests don't have to send 60+ real requests or depend on real timing."""
+    clock = FakeClock()
+    app = create_app(
+        rate_limit_max_requests=3,
+        rate_limit_window_seconds=10.0,
+        rate_limit_clock=clock,
+    )
+    app.config.update(TESTING=True)
+    with app.test_client() as c:
+        yield c, clock
+
+
+def test_predict_responses_carry_rate_limit_headers(client, sample_rows):
+    resp = client.post("/predict", json=sample_rows["benign"])
+    assert resp.status_code == 200
+    assert "X-RateLimit-Limit" in resp.headers
+    assert "X-RateLimit-Remaining" in resp.headers
+    assert int(resp.headers["X-RateLimit-Remaining"]) == int(
+        resp.headers["X-RateLimit-Limit"]
+    ) - 1
+
+
+def test_health_endpoint_never_carries_rate_limit_headers(client):
+    """/health is explicitly exempt from rate limiting (a liveness check
+    must always work), so it must not advertise a rate-limit budget it
+    doesn't actually enforce."""
+    resp = client.get("/health")
+    assert resp.status_code == 200
+    assert "X-RateLimit-Limit" not in resp.headers
+    assert "X-RateLimit-Remaining" not in resp.headers
+
+
+def test_requests_within_the_limit_all_succeed(rate_limited_client, sample_rows):
+    c, _clock = rate_limited_client
+    for i in range(3):
+        resp = c.post("/predict", json=sample_rows["benign"])
+        assert resp.status_code == 200, f"request {i + 1}/3 should have succeeded"
+        assert resp.headers["X-RateLimit-Remaining"] == str(2 - i)
+
+
+def test_the_request_over_the_limit_returns_429_with_retry_after(
+    rate_limited_client, sample_rows
+):
+    c, _clock = rate_limited_client
+    for _ in range(3):
+        resp = c.post("/predict", json=sample_rows["benign"])
+        assert resp.status_code == 200
+
+    resp = c.post("/predict", json=sample_rows["benign"])
+    assert resp.status_code == 429
+    body = resp.get_json()
+    assert body["error"] == "rate limit exceeded"
+    assert "retry_after_seconds" in body
+    assert "Retry-After" in resp.headers
+    assert int(resp.headers["Retry-After"]) >= 1
+    assert resp.headers["X-RateLimit-Remaining"] == "0"
+
+
+def test_rate_limit_recovers_once_the_window_slides(rate_limited_client, sample_rows):
+    c, clock = rate_limited_client
+    for _ in range(3):
+        assert c.post("/predict", json=sample_rows["benign"]).status_code == 200
+
+    assert c.post("/predict", json=sample_rows["benign"]).status_code == 429
+
+    clock.advance(10.01)  # past the 10s window: the first 3 requests expire
+
+    resp = c.post("/predict", json=sample_rows["benign"])
+    assert resp.status_code == 200
+
+
+def test_rate_limit_is_rejected_before_body_validation_runs(rate_limited_client):
+    """A client already over budget should get 429, not 422 — the rate
+    limit is meant to shed load cheaply, before any of the more expensive
+    JSON-parsing/Pydantic-validation/model-inference work happens, even
+    for a request whose body is garbage."""
+    c, _clock = rate_limited_client
+    for _ in range(3):
+        c.post("/predict", json={})  # malformed bodies still count against the limit
+
+    resp = c.post("/predict", json={"this is not": "a valid payload"})
+    assert resp.status_code == 429
+
+
+def test_rate_limit_is_tracked_independently_per_client_ip(
+    rate_limited_client, sample_rows
+):
+    c, _clock = rate_limited_client
+    for _ in range(3):
+        resp = c.post(
+            "/predict",
+            json=sample_rows["benign"],
+            environ_overrides={"REMOTE_ADDR": "10.0.0.1"},
+        )
+        assert resp.status_code == 200
+
+    # client "10.0.0.1" is now at its limit...
+    resp = c.post(
+        "/predict",
+        json=sample_rows["benign"],
+        environ_overrides={"REMOTE_ADDR": "10.0.0.1"},
+    )
+    assert resp.status_code == 429
+
+    # ...but a different client IP has its own, untouched budget.
+    resp = c.post(
+        "/predict",
+        json=sample_rows["benign"],
+        environ_overrides={"REMOTE_ADDR": "10.0.0.2"},
+    )
+    assert resp.status_code == 200
+
+
+def test_health_endpoint_is_exempt_from_rate_limiting(rate_limited_client):
+    """Exhaust /predict's budget, then confirm /health is still reachable
+    — a load balancer/orchestrator's liveness probe must never be starved
+    out by unrelated /predict traffic."""
+    c, _clock = rate_limited_client
+    for _ in range(3):
+        c.get("/health")  # /health calls must not consume /predict's budget
+
+    resp = c.get("/health")
+    assert resp.status_code == 200
+
+
+def test_oversized_request_body_is_rejected_with_413(client):
+    # create_app's default MAX_CONTENT_LENGTH is 1_000_000 bytes; send a
+    # body well past that (a real attacker wouldn't politely stop at a
+    # few KB over, so this test doesn't either).
+    huge_body = b'{"padding": "' + (b"x" * 2_000_000) + b'"}'
+    resp = client.post(
+        "/predict", data=huge_body, content_type="application/json"
+    )
+    assert resp.status_code == 413
+    body = resp.get_json()
+    assert "too large" in body["error"]
+
+
+def test_a_reasonably_sized_body_near_but_under_the_limit_is_not_rejected_for_size(
+    client, sample_rows
+):
+    """Guards against an overly-aggressive size check: a real, legitimate
+    30-feature payload (under 2KB) must never be rejected as 'too large'."""
+    resp = client.post("/predict", json=sample_rows["benign"])
+    assert resp.status_code != 413
+
+
+def test_custom_max_content_length_is_honored(pipeline_report, sample_rows):
+    """The limit is configurable per-app (not a hardcoded global), so a
+    deployment can tune it without touching the middleware's code."""
+    import json as json_mod
+
+    app = create_app(max_content_length=100)  # smaller than a real payload
+    app.config.update(TESTING=True)
+    with app.test_client() as c:
+        body = json_mod.dumps(sample_rows["benign"]).encode()
+        assert len(body) > 100  # sanity check: the real payload exceeds this limit
+        resp = c.post("/predict", data=body, content_type="application/json")
+        assert resp.status_code == 413

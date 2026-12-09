@@ -1068,3 +1068,254 @@ snapshot (e.g. per-column mean/std from the training set) and a
 drift-detection check — like a KS-test or a z-score threshold per column —
 run against new data at serving or retraining time, probably as part of
 the observability work planned for Milestone 14.
+
+## Milestone 12 — API rate limiting & request-size validation (`service/middleware.py`)
+
+### What it does (plain language)
+
+Milestone 3's `/predict` endpoint has no authentication — there's no API
+key, no login, nothing that would let the service tell one caller apart
+from another except the network address the request came from. That means
+*any* caller, well-meaning or not, could currently hammer `/predict` as
+fast as the network allows, and every single request pays the real cost of
+JSON parsing, Pydantic validation, and a real scikit-learn model
+inference. One slow or malicious client could starve out every other
+caller, or just run the server's CPU into the ground, with zero
+pushback from the API.
+
+This milestone adds two independent guardrails, both of which have to work
+*without* authentication, since there's no identity to hang a quota off of
+other than the client's IP address:
+
+1. **Rate limiting** (`service/middleware.py`'s `RateLimiter`) — each
+   client IP gets a budget (default: 60 requests per rolling 60-second
+   window) on `/predict` specifically. Go over it, and the API replies
+   `429 Too Many Requests` with a `Retry-After` header telling the client
+   exactly how many seconds to wait, instead of silently queuing the
+   request or (worse) just running it anyway. Every `/predict` response,
+   throttled or not, also carries `X-RateLimit-Limit`/
+   `X-RateLimit-Remaining`, so a well-written client can back off *before*
+   it gets throttled rather than after.
+2. **Request-size validation** — a client could also just send a
+   gigantic request body (megabytes of junk in a JSON string field, say)
+   to force the server to buffer and parse something huge before
+   validation even gets a chance to reject it for being the wrong shape.
+   Flask/Werkzeug's own `MAX_CONTENT_LENGTH` setting (configured per-app in
+   `create_app`, default 1 MiB — this API's real payload is under 2 KB, so
+   that's a >500x safety margin) rejects an oversized body at the WSGI
+   layer with `413 Payload Too Large`, before it's ever read into memory.
+
+**Deliberately exempt: `/health`.** A rate limit or size cap on `/health`
+would be actively harmful — a load balancer or container orchestrator
+needs to be able to check liveness *especially* when `/predict` is under
+heavy, possibly-abusive load, which is exactly when an operator most needs
+to know the process itself is still alive and responsive.
+
+### Architecture
+
+```mermaid
+flowchart TD
+    REQ["Incoming request"] --> SIZE{"Body > MAX_CONTENT_LENGTH?\n(Werkzeug, at the WSGI layer)"}
+    SIZE -- "yes" --> R413["413 Payload Too Large\n(rejected before Flask\neven reads the body)"]
+    SIZE -- "no" --> ROUTE{"Which route?"}
+
+    ROUTE -- "/health" --> HEALTH["health()\n(no rate limit — always answers)"]
+
+    ROUTE -- "/predict" --> RL{"RateLimiter.check(client_ip)\n(sliding window)"}
+    RL -- "over budget" --> R429["429 Too Many Requests\n+ Retry-After header\n+ X-RateLimit-Remaining: 0"]
+    RL -- "within budget" --> VALID["Pydantic validation\n(Milestone 3)"]
+    VALID -- "invalid" --> R422["422 (unchanged from Milestone 3)"]
+    VALID -- "valid" --> PRED["model.predict()\n-> 200, + X-RateLimit-* headers"]
+
+    RLSTORE[("RateLimiter\nper-client-IP sliding\nwindow (in-memory)")]
+    RL <-. "check / record" .-> RLSTORE
+```
+
+### Implementation guide
+
+**Running it:**
+```bash
+cd projects/01-classical-ml-pipeline
+python3 -m pytest tests/test_middleware.py -v   # 15 unit tests, fake clock, no real sleeping
+python3 -m pytest tests/test_service.py -v      # includes the new Flask-integration tests
+python3 -m pytest tests/ -v                     # full suite, 87/87
+python3 scripts/demo_rate_limit.py              # live demo: throttling, recovery, 413, /health exemption
+```
+
+**Live demonstration output** (`python3 scripts/demo_rate_limit.py`, run with a
+small 3-requests/10s limit so the behavior is visible without sending 60+
+real requests):
+```
+Rate limit configured: 3 requests / 10.0s window, per client IP.
+
+=== Sending 5 real requests back-to-back ===
+  request 1: status=200  X-RateLimit-Limit=3  X-RateLimit-Remaining=2
+  request 2: status=200  X-RateLimit-Limit=3  X-RateLimit-Remaining=1
+  request 3: status=200  X-RateLimit-Limit=3  X-RateLimit-Remaining=0
+  request 4: status=429  X-RateLimit-Limit=3  X-RateLimit-Remaining=0  Retry-After=11s
+    -> body: {'error': 'rate limit exceeded', 'retry_after_seconds': 10.0}
+  request 5: status=429  X-RateLimit-Limit=3  X-RateLimit-Remaining=0  Retry-After=11s
+    -> body: {'error': 'rate limit exceeded', 'retry_after_seconds': 10.0}
+
+=== /health is exempt: still reachable while /predict is throttled ===
+  GET /health -> status=200  body={'model_name': 'logistic_regression', 'status': 'ok'}
+
+=== Advancing the (fake) clock past the 10s window ===
+  request after window slide: status=200  X-RateLimit-Remaining=2
+
+=== Oversized request body (separate app instance, 1KB limit) ===
+  status=413  body={'error': 'request body too large', 'max_content_length_bytes': 1000}
+
+PASS: rate limiting throttles at the configured limit, recovers once
+the sliding window expires, never blocks /health, and the body-size
+check rejects an oversized payload with 413 before any validation runs.
+```
+
+**Real test output** (`python3 -m pytest tests/ -v` from
+`projects/01-classical-ml-pipeline/`, 87 tests total — the 62 pre-existing
+plus 25 new: 15 in `tests/test_middleware.py`, 10 added to
+`tests/test_service.py`):
+```
+87 passed in 24.14s
+```
+
+**Key design decisions and trade-offs:**
+- **Sliding window, not fixed window.** A fixed window (reset the counter
+  every N seconds, on the clock) lets a client burst up to ~2x the
+  intended rate across a window boundary — e.g. `max_requests` right
+  before `:00` and another `max_requests` right after it. A sliding window
+  remembers each request's own timestamp and only counts ones within the
+  trailing `window_seconds` of *now*, so the limit holds over any
+  `window_seconds`-long interval, not just clock-aligned ones. The
+  trade-off: it costs more memory (one timestamp per request in the
+  window, per client) than a fixed window's single integer counter — a
+  real cost, but the window and request volume here are small enough
+  (60 requests/60s per IP, by default) that it's a non-issue in practice.
+- **In-memory, per-process state — not shared across replicas.** The
+  `RateLimiter` keeps its per-client history in a plain Python dict in the
+  process's own memory. That's correct for a single-process deployment
+  (matches how Milestone 4's Docker container runs today) but if this
+  service were ever horizontally scaled to multiple replicas behind a load
+  balancer, each replica would enforce its own independent budget — a
+  client could get up to `replica_count × max_requests` through in
+  practice. The real fix for that (documented here rather than silently
+  assumed away) is a shared backing store — Redis is the standard choice —
+  behind the same `RateLimiter.check(key)` call shape, so the swap would be
+  a constructor change, not a rewrite of the call sites.
+- **Keyed on `request.remote_addr`, because there's no authentication to
+  key on instead.** This is weaker than a per-API-key quota (multiple real
+  users behind one NAT'd IP share a budget; a client can trivially evade it
+  by rotating source IPs) but it's the correct choice given this API's
+  actual scope — adding real authentication just to make rate limiting
+  stronger would be solving a problem Milestone 3 never had. If
+  authentication is added in a later milestone, the natural upgrade is to
+  key on the authenticated client/API-key instead of the IP, behind the
+  same `RateLimiter.check(key)` interface.
+- **A rejected request doesn't consume budget.** `RateLimiter.check` only
+  appends a new timestamp to the window when it *doesn't* raise — tested
+  explicitly (`test_rejected_request_is_not_itself_counted`). Counting
+  rejections themselves against the budget would be a real bug: a client
+  that's already over the limit could never recover, because every
+  retried, rejected request would keep re-filling the window it's trying
+  to age out of.
+- **Rate limit is checked before body parsing/validation, not after.**
+  `/predict`'s handler calls `rate_limiter.check(...)` first thing, before
+  `request.get_json()` or any Pydantic validation runs (tested in
+  `test_rate_limit_is_rejected_before_body_validation_runs`, which sends a
+  malformed body to an already-throttled client and confirms it still gets
+  429, not 422). The whole point of a rate limiter is to shed load
+  *cheaply* — doing the more expensive JSON-parsing/validation/inference
+  work first and rate-limiting afterward would defeat that.
+- **Size limit uses Flask/Werkzeug's own `MAX_CONTENT_LENGTH`, not a
+  hand-rolled check.** Werkzeug already enforces this correctly and
+  efficiently at the WSGI layer (rejecting the request before the body is
+  even fully read into memory, using the `Content-Length` header), so
+  reimplementing that logic by hand (e.g. reading the body and checking
+  `len()` after the fact) would be strictly worse — it would still let an
+  attacker force the full buffering the check is meant to prevent.
+
+### Interview prep
+
+**Q: Why build your own rate limiter instead of using an existing library
+or putting this at the reverse-proxy/API-gateway layer?**
+A: In a real production deployment, I'd actually prefer handling this at
+the gateway/proxy layer (nginx's `limit_req`, an API gateway, or a cloud
+load balancer's rate-based WAF rule) — it's one less thing for the
+application to get wrong, and it stops the request before it even reaches
+application code. I built it into the app here because this project's
+scope is a standalone service with no assumed infrastructure in front of
+it, and because implementing it myself is also the point of the exercise:
+understanding *why* a sliding window beats a fixed window, and what
+"per-client" even means without authentication, is exactly the kind of
+thing you need to reason about correctly whether you end up using a
+library or a managed gateway feature in practice.
+
+**Q: What's the actual difference between a fixed window and a sliding
+window rate limiter, and why does it matter?**
+A: A fixed window resets a counter at aligned clock boundaries — say, the
+top of every minute. The flaw is that a client can send its full quota in
+the last second of one window and its full quota again in the first
+second of the next window, getting up to 2x the intended rate through in
+a two-second burst spanning the boundary. A sliding window instead
+remembers the timestamp of every request and only counts the ones within
+the trailing window length of *right now*, so the limit genuinely holds
+over any window-length interval, not just ones aligned to the clock. It
+costs a bit more memory — you're storing N timestamps instead of one
+counter — but for the request volumes this API actually sees, that's a
+non-issue.
+
+**Q: How did you test a time-based rate limiter without making your test
+suite slow or flaky?**
+A: I made the clock an injectable dependency (`clock: Callable[[], float]`,
+defaulting to `time.monotonic`) rather than calling `time.monotonic()`
+directly inside the limiter. Tests pass in a small `FakeClock` object they
+control explicitly — `clock.advance(10.01)` moves time forward
+instantaneously, with no real `time.sleep()` anywhere. That makes the
+whole sliding-window-expiry behavior — which genuinely depends on time
+passing — fully deterministic and fast (the 15 middleware tests and the
+Flask-integration ones in `test_service.py` together run in a couple of
+seconds), instead of either skipping that coverage entirely or making the
+suite slow and occasionally flaky under CI load.
+
+**Q: This API has no authentication. How does that constrain your rate
+limiting design?**
+A: Without auth, the only thing every request genuinely has that can
+identify "who" is making it is the network address it came from, so I key
+the limiter on `request.remote_addr`. That's a real, known limitation, not
+an oversight I'm hiding: multiple legitimate users behind the same NAT'd
+IP (an office, a university) share one budget, and a client can trivially
+evade the limit by rotating source IPs. I documented that trade-off
+explicitly rather than presenting IP-based limiting as equivalent to a
+real per-user quota. If authentication were added later, the natural
+upgrade is keying on the authenticated identity instead — the
+`RateLimiter.check(key)` interface doesn't care what `key` actually is, so
+that'd be a call-site change, not a rewrite of the limiter itself.
+
+**Q: Your rate limiter keeps its state in a plain Python dict in one
+process. What breaks if this service runs as multiple replicas behind a
+load balancer, and how would you fix it?**
+A: Each replica would enforce its own independent budget with no
+coordination between them, so a client could effectively get
+`replica_count × max_requests` through in practice — e.g. with 4 replicas
+and a 60-req/min limit, up to 240/min total if the load balancer spreads
+requests evenly. The real fix is moving the counter into a shared backing
+store all replicas read and write — Redis is the standard choice for
+exactly this (`INCR` with a `TTL`, or a Lua script to do the whole
+sliding-window check atomically). I deliberately designed
+`RateLimiter.check(key)`'s interface so that swap would mean changing
+what's *behind* that one method, not rewriting every place `/predict`
+calls it.
+
+**Q: Why reject oversized request bodies, and why use Werkzeug's built-in
+mechanism instead of writing your own check?**
+A: Without a size cap, a client can send an arbitrarily large body —
+megabytes of junk — and force the server to spend memory and CPU buffering
+and parsing it before validation gets a chance to reject it for being the
+wrong shape; that's a real (if unglamorous) denial-of-service vector
+against an otherwise well-validated API. I used Flask/Werkzeug's own
+`MAX_CONTENT_LENGTH` config rather than reading the whole body myself and
+checking its length afterward, because Werkzeug enforces it at the WSGI
+layer using the `Content-Length` header — it can reject an oversized
+request before the body is even fully read into memory. A hand-rolled
+"read it, then check `len()`" version would still pay the exact buffering
+cost the check exists to avoid.

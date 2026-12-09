@@ -185,6 +185,25 @@ work.
   `(n_docs, dim) @ (dim,)` product computes cosine similarity against every
   stored vector at once, instead of looping in Python.
 
+## 2026-12-09 (AM) — Milestone 12 (API rate limiting & request-size validation)
+
+- [Flask — `MAX_CONTENT_LENGTH` configuration](https://flask.palletsprojects.com/en/stable/config/#MAX_CONTENT_LENGTH) —
+  the built-in, WSGI-layer mechanism this milestone uses for the 413
+  oversized-body rejection, instead of a hand-rolled "read the body then
+  check `len()`" version that would still pay the buffering cost the check
+  exists to avoid.
+- [RFC 6585 — Additional HTTP Status Codes (429 Too Many Requests)](https://www.rfc-editor.org/rfc/rfc6585#section-4) —
+  the status code and `Retry-After` header semantics `/predict`'s 429
+  response follows.
+- [Stripe API docs — Rate limits](https://stripe.com/docs/rate-limits) —
+  a real, widely-used production example of exposing `X-RateLimit-Limit`/
+  `X-RateLimit-Remaining`-style headers on every response so a well-behaved
+  client can back off before being throttled, which this milestone's
+  `/predict` headers are modeled on.
+- [Cloudflare — "What is rate limiting?" (fixed vs. sliding window explainer)](https://www.cloudflare.com/learning/bots/what-is-rate-limiting/) —
+  background on the fixed-window boundary-burst flaw that motivated
+  choosing a sliding-window design for `RateLimiter` instead.
+
 ## 2026-12-08 (PM) — Milestone 11 (GCP Cloud Storage workflow, emulated)
 
 - [Google Cloud Storage JSON API reference — Objects](https://cloud.google.com/storage/docs/json_api/v1/objects) —
