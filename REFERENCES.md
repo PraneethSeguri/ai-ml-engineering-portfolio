@@ -242,3 +242,25 @@ work.
   PEM blocks, API token prefixes) used to design `scripts/secret_scan.py`'s
   regex patterns around real credential shapes instead of a naive
   "any long string" heuristic.
+- [Python docs — `logging` module (LogRecord attributes, `Formatter`,
+  handler/propagation model)](https://docs.python.org/3/library/logging.html) —
+  the standard-library foundation Milestone 14's `JSONFormatter` is built on
+  (`structlog`/`python-json-logger` checked first and not installable, same
+  network constraint as every prior substitution); specifically consulted for
+  the reserved `LogRecord` attribute list (to correctly separate "always
+  present" fields from caller-supplied `extra={...}` fields) and for how
+  `exc_info` is normalized internally, which is why passing a raw exception
+  instance to `logger.error(..., exc_info=exc)` is safe without manually
+  building a `(type, value, traceback)` tuple.
+- [12-Factor App — Logs](https://12factor.net/logs) — the "treat logs as an
+  event stream written to stdout, let the execution environment capture and
+  route them" principle behind Milestone 14's choice to log to `sys.stdout`
+  by default (matching Milestone 4's Docker container, where `docker logs`
+  already reads stdout) instead of having the application manage its own log
+  files.
+- [Google SRE Workbook — Monitoring Distributed Systems](https://sre.google/sre-book/monitoring-distributed-systems/) —
+  background on choosing log severity by operator-actionability ("does a
+  human need to do something about this") rather than by HTTP status code
+  alone, which informed treating a 422/429 as WARNING (an expected,
+  correctly-handled client error) rather than ERROR (reserved for a genuine
+  service-side failure like the model failing to load).

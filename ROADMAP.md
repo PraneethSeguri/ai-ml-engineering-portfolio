@@ -122,8 +122,17 @@ Constraints for every milestone:
     all 5 projects, with 12/12 new scanner tests plus all 222 pre-existing project
     tests re-verified passing after the fixes. See `scripts/README.md`.
     *(Done — Day 6 PM)*
-14. [ ] Logging & observability basics: structured logging for the Milestone 3 service,
-    tested for correct log output on success/failure paths.
+14. [x] Logging & observability basics: structured logging for the Milestone 3 service,
+    tested for correct log output on success/failure paths. `structlog`/`python-json-
+    logger` not installed and not installable (same network constraint as every prior
+    substitution); built a real NDJSON (`service/logging_config.py`'s `JSONFormatter`)
+    structured-logging layer on the standard-library `logging` module instead — a
+    request ID per request (echoed as `X-Request-ID`), log level following HTTP status
+    class (INFO/WARNING/ERROR), and a deliberate choice to never log raw feature values
+    or predictions. 15/15 new tests passing (102/102 total for the project), all
+    asserting against real parsed JSON log output. See
+    `projects/01-classical-ml-pipeline/service/logging_config.py` and
+    `tests/test_logging.py`. *(Done — Day 7 AM)*
 15. [ ] Phase 1 capstone: tie Milestones 3–14 together into one coherent
     "productionized classical ML service" project with a top-level README tying the
     pieces together.

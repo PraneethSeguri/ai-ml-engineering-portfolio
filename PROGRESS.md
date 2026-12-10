@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 13 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 14 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,191 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-10 (AM) — Milestone 14: Logging & observability basics
+
+**Milestone:** #14 on `ROADMAP.md` — "Logging & observability basics:
+structured logging for the Milestone 3 service, tested for correct log
+output on success/failure paths."
+
+**Toolchain finding, documented honestly (same discipline as every prior
+substitution):** checked first whether `structlog` or `python-json-logger`
+were already installed — the natural real-world choices for structured
+logging in Python:
+```
+$ python3 -c "import structlog"
+ModuleNotFoundError: No module named 'structlog'
+$ python3 -c "import pythonjsonlogger"
+ModuleNotFoundError: No module named 'pythonjsonlogger'
+```
+This account's network allowlist still doesn't reach PyPI for packages not
+already present (same root cause as every prior substitution — Milestones
+3, 5, 8, 9, 10, 11, 13). The standard library's own `logging` module *is*
+fully available and is itself the real, production-grade foundation both of
+those libraries are built on top of, so rather than describe a
+`structlog`/`python-json-logger` integration that can't be installed or
+verified here, built a small, real, tested `JSONFormatter` on top of
+`logging` directly (`service/logging_config.py`) that produces the exact
+externally-visible contract either library would (one parseable JSON
+object per log line, arbitrary extra structured fields) — documented as a
+from-scratch reimplementation of that contract, not a description of what
+the unavailable library would do.
+
+**What was built** (`projects/01-classical-ml-pipeline/`):
+- `service/logging_config.py` — `JSONFormatter` (one JSON object per log
+  line, merging in any `extra={...}` fields a call site attaches) and
+  `configure_logging(stream=..., level=...)`, which attaches exactly one
+  `StreamHandler` to a dedicated `"service"` logger (`propagate=False`, so
+  it never doubles into the root logger), replacing any previously
+  attached handler rather than stacking a new one on every call — a real
+  bug this project's own test suite would otherwise hit immediately, since
+  `create_app()` is called dozens of times across the test session.
+- `service/app.py` wired in:
+  - `before_request`/`after_request` hooks: a fresh UUID4 `request_id` per
+    request (echoed back as the `X-Request-ID` response header), real
+    elapsed `duration_ms` via `time.monotonic()`, and a single `"request"`
+    log record per request carrying `method`, `path`, `status_code`,
+    `client_ip` — logged at INFO for 2xx, WARNING for 4xx (422 validation
+    failure, 429 rate limited, 413 oversized body, 400 bad JSON), ERROR for
+    5xx.
+  - Model-load outcome logged at startup (`model_loaded` INFO /
+    `model_load_failed` ERROR).
+  - A new `errorhandler(500)` that returns a clean
+    `{"error": "internal server error"}` body (never a raw traceback to the
+    client) while logging a structured `unhandled_exception` ERROR record
+    with the real exception info.
+  - `create_app(log_stream=..., log_level=...)` — new, optional keyword
+    arguments (default: real `sys.stdout`, matching Milestone 4's Docker
+    container's own `docker logs` convention) so tests can point logging at
+    a real `io.StringIO()` instead of scraping the process's actual stdout.
+- `tests/test_logging.py` — 15 new tests, every one asserting against
+  **real parsed JSON** (`json.loads()` on the actual emitted log line, not
+  a mock): successful `/health`/`/predict` requests logging one INFO
+  record with every required field; `model_loaded`/`model_load_failed`
+  logged at startup; a 422, a 400 bad-JSON body, a 413 oversized body, and
+  a 429 rate-limited request each logging a WARNING-level record; a
+  model-not-loaded `/health` call logging ERROR at both startup and
+  per-request; a monkeypatched model raising inside `/predict` returning a
+  clean 500 body while still logging a structured
+  `unhandled_exception` ERROR record; `X-Request-ID` header matching the
+  logged `request_id`; two requests getting distinct request IDs; raw
+  feature values and predictions never appearing anywhere in the log text
+  (a deliberate design decision — this service handles real, if
+  public-benchmark, medical feature data, and logging it would model a
+  real anti-pattern); every emitted line being valid single-line JSON;
+  repeated `create_app()` calls not duplicating log handlers; and log
+  level tracking HTTP status class across one real example of each.
+
+**Real test output — the new logging test suite**
+(`python3 -m pytest tests/test_logging.py -v`):
+```
+tests/test_logging.py::test_successful_health_request_logs_one_info_record_with_required_fields PASSED
+tests/test_logging.py::test_successful_predict_request_logs_info_record PASSED
+tests/test_logging.py::test_model_loaded_at_startup_is_logged_as_info PASSED
+tests/test_logging.py::test_validation_failure_logs_a_warning_level_request_record PASSED
+tests/test_logging.py::test_non_json_body_logs_a_warning_level_request_record PASSED
+tests/test_logging.py::test_oversized_body_logs_a_warning_level_request_record PASSED
+tests/test_logging.py::test_rate_limited_request_logs_a_warning_level_request_record PASSED
+tests/test_logging.py::test_model_not_loaded_logs_error_at_startup_and_on_each_request PASSED
+tests/test_logging.py::test_unhandled_exception_during_predict_is_logged_as_error_and_returns_500 PASSED
+tests/test_logging.py::test_response_carries_x_request_id_header_matching_the_logged_request_id PASSED
+tests/test_logging.py::test_concurrent_looking_requests_get_distinct_request_ids PASSED
+tests/test_logging.py::test_raw_feature_values_and_predictions_are_never_logged PASSED
+tests/test_logging.py::test_every_emitted_log_line_is_valid_single_line_json PASSED
+tests/test_logging.py::test_repeated_create_app_calls_do_not_duplicate_log_handlers PASSED
+tests/test_logging.py::test_log_levels_follow_http_status_class PASSED
+
+15 passed in 1.45s
+```
+
+**Real test output — full project suite, confirming zero regressions**
+(`python3 -m pytest tests/ -v` from `projects/01-classical-ml-pipeline/`,
+102 tests total — the pre-existing 87 plus 15 new):
+```
+102 passed in 18.28s
+```
+
+**Real end-to-end repo-wide check** (`./scripts/check.sh`, Milestone 13's
+CI-style check, re-run after this milestone's changes):
+```
+[PASS] 01-classical-ml-pipeline: lint           ( 0.01s)  clean
+[PASS] 01-classical-ml-pipeline: tests          (19.36s)  102 passed in 18.07s
+[PASS] 02-embeddings-semantic-search: lint      ( 0.01s)  clean
+[PASS] 02-embeddings-semantic-search: tests     ( 1.37s)  12 passed in 0.81s
+[PASS] 03-semantic-search-engine: lint          ( 0.01s)  clean
+[PASS] 03-semantic-search-engine: tests         ( 2.04s)  21 passed in 1.30s
+[PASS] 04-aws-s3-storage-workflow: lint         ( 0.01s)  clean
+[PASS] 04-aws-s3-storage-workflow: tests        ( 7.33s)  47 passed in 6.95s
+[PASS] 05-gcp-storage-workflow: lint            ( 0.01s)  clean
+[PASS] 05-gcp-storage-workflow: tests           (12.81s)  55 passed in 12.40s
+[PASS] repo: secret scan                        ( 0.04s)  clean -- no credential-shaped strings found
+
+ci_check: all checks passed.
+```
+(`ruff check` on the new `service/logging_config.py` and
+`tests/test_logging.py` files is also clean — no new `# noqa`s needed.)
+
+**Real, live example of the actual JSON log output** (from a throwaway
+script exercising `/health` and a bad `/predict` body against a real
+`io.StringIO` stream):
+```json
+{"timestamp": "2026-12-10T07:15:49Z", "level": "INFO", "event": "model_loaded", "model_name": "logistic_regression"}
+{"timestamp": "2026-12-10T07:15:49Z", "level": "INFO", "event": "request", "request_id": "097a7018-f9d8-410d-8e28-0b1308a06aea", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.088, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-10T07:15:49Z", "level": "WARNING", "event": "request", "request_id": "b388ec49-3928-4cee-b3e5-7dacc8fe4b5e", "method": "POST", "path": "/predict", "status_code": 422, "duration_ms": 0.588, "client_ip": "127.0.0.1"}
+```
+
+**Skills covered:** structured (JSON) logging vs. plain-text logging and
+why it matters for automated log aggregation/alerting; designing a
+request-correlation ID (generated server-side, never trusted from a
+client-supplied header, echoed back via a response header) as the primary
+tool for tying multiple log lines to one request during an incident;
+choosing log severity by "does this need operator action" (HTTP status
+class) rather than by "is this technically an error path" (a 422/429 is
+WARNING, not ERROR, because the service did its job correctly); a
+deliberate privacy/observability trade-off — never logging request payload
+or prediction data for a service that handles real feature data, and
+naming the real fix (a separate access-controlled audit log) for the
+legitimate debugging need that creates; avoiding a real, easy-to-hit bug
+(logging-handler duplication across repeated `create_app()`/app-factory
+calls) with a test that proves it doesn't happen; testing logging behavior
+by asserting on real parsed JSON from an injectable stream rather than
+mocking the logging framework; and converting an unhandled exception into
+both a clean, non-leaking client response and a structured ERROR log
+record, verified with a real monkeypatched failure rather than only
+describing the intended behavior.
+
+**Hands-on assignment for you (beginner-friendly, ~20 min):**
+1. From `projects/01-classical-ml-pipeline/`, run
+   `python3 -m pytest tests/test_logging.py -v` — confirm you see the same
+   `15 passed`.
+2. Run the live log-output snippet from the "Real, live example" section
+   above yourself (paste it into a `python3 -c "..."` call from the
+   project root). Change the `/predict` body to a valid prediction (copy
+   one of `sample_rows` from `tests/test_service.py` if you want real
+   numbers) and compare the INFO line you get for a 200 to the WARNING
+   line for the 422 — what's different between them, and what's the same?
+3. Open `tests/test_logging.py`'s
+   `test_raw_feature_values_and_predictions_are_never_logged` test. In
+   your own words, why would logging the request payload for this
+   specific service (breast-cancer diagnostic features) be a worse idea
+   than it would be for, say, a weather-forecast API? What would you add
+   instead if an operator genuinely needed to reconstruct a specific past
+   prediction's inputs for debugging?
+
+Report back in chat what you found for #2 and #3 — that's what gets logged
+in `LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none — `structlog`/
+`python-json-logger` remain unavailable (same network constraint as every
+prior milestone), fully worked around with a from-scratch
+`logging`-based structured formatter with no loss to this milestone's
+actual learning goal.
+
+**Tomorrow:** Milestone 15 — Phase 1 capstone: tie Milestones 3–14 together
+into one coherent "productionized classical ML service" project, with a
+top-level README tying the pieces together.
+
+---
 
 ## 2026-12-09 (PM) — Milestone 13: CI-style local check (lint + tests + secret scan)
 

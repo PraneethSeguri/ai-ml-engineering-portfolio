@@ -42,21 +42,34 @@ Milestone 12 — rate limiting & request-size validation middleware:
     ``MAX_CONTENT_LENGTH`` (set below), so a client can't send an
     arbitrarily large body to force excess memory use before validation
     even runs.
+
+Milestone 14 — logging & observability:
+    Every request (success or failure) emits exactly one structured JSON
+    log line (see ``service/logging_config.py`` for the full design
+    rationale) carrying a request ID (also echoed back as the
+    ``X-Request-ID`` response header), method, path, status code, duration,
+    and client IP — at INFO for 2xx, WARNING for 4xx, ERROR for 5xx/an
+    unhandled exception. Raw feature values and predictions are
+    deliberately never logged (see the module docstring in
+    ``logging_config.py``).
 """
 from __future__ import annotations
 
 import json
+import logging
+import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 import joblib
 import pandas as pd
-from flask import Flask, Response, jsonify, request
+from flask import Flask, Response, g, jsonify, request
 from pydantic import ValidationError
 from src import features as features_mod
 
+from service.logging_config import configure_logging, monotonic_ms, new_request_id
 from service.middleware import RateLimiter, RateLimitExceededError
 from service.schemas import RAW_FEATURE_NAMES, PredictionRequest
 
@@ -137,16 +150,26 @@ def create_app(
     rate_limit_window_seconds: float = DEFAULT_RATE_LIMIT_WINDOW_SECONDS,
     max_content_length: int = DEFAULT_MAX_CONTENT_LENGTH,
     rate_limit_clock: Callable[[], float] = time.monotonic,
+    log_stream: TextIO | None = None,
+    log_level: int = logging.INFO,
 ) -> Flask:
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = max_content_length
 
+    logger = configure_logging(stream=log_stream or sys.stdout, level=log_level)
+    app.config["LOGGER"] = logger
+
     try:
         bundle = load_model_bundle(model_name)
         app.config["MODEL_LOAD_ERROR"] = None
+        logger.info(
+            "model_loaded",
+            extra={"model_name": bundle["model_name"]},
+        )
     except ModelNotLoadedError as exc:
         bundle = None
         app.config["MODEL_LOAD_ERROR"] = str(exc)
+        logger.error("model_load_failed", extra={"error": str(exc)})
     app.config["MODEL_BUNDLE"] = bundle
 
     rate_limiter = RateLimiter(
@@ -164,6 +187,52 @@ def create_app(
             error="request body too large",
             max_content_length_bytes=app.config["MAX_CONTENT_LENGTH"],
         ), 413
+
+    @app.errorhandler(500)
+    def _unhandled_exception(exc: Any) -> Response:
+        # Flask already logs the traceback to its own logger; this handler
+        # additionally makes sure the response itself is structured JSON
+        # (not Flask's default HTML error page) and that the request-log
+        # line emitted in _log_request below is tagged ERROR, matching
+        # every other 5xx path (model-not-loaded).
+        logger.error("unhandled_exception", exc_info=exc, extra={})
+        return jsonify(error="internal server error"), 500
+
+    @app.before_request
+    def _start_request_timer() -> None:
+        g.request_id = new_request_id()
+        g.request_start = time.monotonic()
+
+    @app.after_request
+    def _log_request(response: Response) -> Response:
+        request_id = getattr(g, "request_id", None) or new_request_id()
+        response.headers["X-Request-ID"] = request_id
+
+        status = response.status_code
+        if status >= 500:
+            log_fn = logger.error
+        elif status >= 400:
+            log_fn = logger.warning
+        else:
+            log_fn = logger.info
+
+        duration_ms = (
+            monotonic_ms(g.request_start)
+            if hasattr(g, "request_start")
+            else None
+        )
+        log_fn(
+            "request",
+            extra={
+                "request_id": request_id,
+                "method": request.method,
+                "path": request.path,
+                "status_code": status,
+                "duration_ms": duration_ms,
+                "client_ip": request.remote_addr or "unknown",
+            },
+        )
+        return response
 
     @app.after_request
     def _add_rate_limit_headers(response: Response) -> Response:

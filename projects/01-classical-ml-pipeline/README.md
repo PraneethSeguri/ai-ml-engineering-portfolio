@@ -1319,3 +1319,230 @@ layer using the `Content-Length` header — it can reject an oversized
 request before the body is even fully read into memory. A hand-rolled
 "read it, then check `len()`" version would still pay the exact buffering
 cost the check exists to avoid.
+
+## Milestone 14 — Logging & observability (`service/logging_config.py`)
+
+### What it does (plain language)
+
+Up to this milestone, the only way to know what the Milestone 3 service was
+doing was to watch its HTTP responses — if a client's request failed, there
+was nothing for an operator to look at afterward to find out *why*, how
+often it had been happening, or whether it was one request or a pattern.
+That's a real gap in anything meant to run unattended (Milestone 4's Docker
+container, say): a real production service needs to leave a trail an
+operator (or a log-aggregation dashboard) can search and alert on, without
+needing to reproduce the failing request live.
+
+This milestone makes every single request the service handles — success or
+failure — emit exactly one **structured (JSON) log line**, written through
+Python's standard `logging` module to stdout (the same place Milestone 4's
+container already sends everything `docker logs` can see), via a small
+from-scratch `JSONFormatter` (`service/logging_config.py`). Each line
+carries:
+- a **request ID** (`request_id`, a UUID, also echoed back to the client as
+  an `X-Request-ID` response header) — the single most useful thing for
+  correlating "the request a client reports failed with ID `X`" to the
+  exact log line(s) for it;
+- `method`, `path`, `status_code`, `duration_ms`, `client_ip`;
+- the right **severity level for the situation**: INFO for success (2xx),
+  WARNING for a client problem (422 validation failure, 429 rate limited,
+  413 oversized body, 400 bad JSON), ERROR for a service problem (503 model
+  not loaded, or a genuinely unhandled 500).
+
+**A deliberate choice, not an oversight: the 30 real feature values and the
+model's prediction are never logged.** This service handles real (if
+public-benchmark) medical measurement data per request. Logging the literal
+request body or its prediction would mean every log line contains what, in
+a non-benchmark deployment, would be patient data — exactly the pattern a
+real ML-serving codebase should *not* model, even on a public dataset. Logs
+carry metadata about the request, never its payload or its answer. This is
+tested directly (`test_raw_feature_values_and_predictions_are_never_logged`
+in `tests/test_logging.py`), not just asserted in a comment.
+
+### Architecture
+
+```mermaid
+flowchart TD
+    REQ["Incoming request"] --> BR["before_request:\nnew request_id (UUID4)\n+ start timer"]
+    BR --> HANDLE["Route handler runs\n(health / predict,\nincl. Milestone 12's\nrate limit + size checks)"]
+    HANDLE --> AR["after_request:\ncompute duration_ms,\nchoose log level from\nresponse status class"]
+    AR --> HDR["X-Request-ID header\nadded to the response"]
+    AR --> LOGGER["logging.getLogger('service')\n.info / .warning / .error('request', extra={...})"]
+    LOGGER --> FMT["JSONFormatter\n(service/logging_config.py)"]
+    FMT --> OUT[("stdout\n(one JSON object per line,\nwhat `docker logs` sees)")]
+
+    EXC["Unhandled exception\nin a handler"] -->|"errorhandler(500)"| LOGLVL["logger.error('unhandled_exception',\nexc_info=...)"] --> FMT
+    STARTUP["create_app() at startup:\nmodel load succeeds/fails"] -->|"info / error"| FMT
+```
+
+### Implementation guide
+
+**Running it:**
+```bash
+cd projects/01-classical-ml-pipeline
+python3 -m pytest tests/test_logging.py -v   # 15 new tests, all on real parsed JSON log output
+python3 -m pytest tests/ -v                  # full suite, 102/102 (87 pre-existing + 15 new)
+```
+
+**See real structured log output yourself:**
+```bash
+python3 -c "
+from service.app import create_app
+app = create_app()
+app.config.update(TESTING=True)
+with app.test_client() as c:
+    c.get('/health')
+    c.post('/predict', json={'bad': 'data'})
+"
+```
+This prints real JSON lines like:
+```json
+{"timestamp": "2026-12-10T07:15:49Z", "level": "INFO", "event": "model_loaded", "model_name": "logistic_regression"}
+{"timestamp": "2026-12-10T07:15:49Z", "level": "INFO", "event": "request", "request_id": "097a7018-f9d8-410d-8e28-0b1308a06aea", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.088, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-10T07:15:49Z", "level": "WARNING", "event": "request", "request_id": "b388ec49-3928-4cee-b3e5-7dacc8fe4b5e", "method": "POST", "path": "/predict", "status_code": 422, "duration_ms": 0.588, "client_ip": "127.0.0.1"}
+```
+
+**Real test output** (`python3 -m pytest tests/ -v`, 102 tests total — 87
+pre-existing plus 15 new in `tests/test_logging.py`):
+```
+102 passed in 18.28s
+```
+
+The 15 new tests cover, each against real parsed JSON (`json.loads` on the
+actual emitted line, never assumed): a successful `/health` and `/predict`
+request logging one INFO record with every required field;
+`model_loaded`/`model_load_failed` logged at startup; a 422 validation
+failure, a 400 bad-JSON body, a 413 oversized body, and a 429 rate-limited
+request all logging a WARNING-level request record; a model-not-loaded
+`/health` call logging ERROR at both startup and per-request; a
+monkeypatched model raising inside `/predict` being caught, returning a
+clean `{"error": "internal server error"}` (never a raw traceback to the
+client) while still being logged as an ERROR `unhandled_exception` record;
+the `X-Request-ID` response header matching the logged `request_id`; two
+back-to-back requests getting distinct request IDs; raw feature values and
+predictions never appearing anywhere in the log text; every emitted line
+being valid single-line JSON; repeated `create_app()` calls not duplicating
+log handlers; and log level tracking HTTP status class (INFO/WARNING/ERROR)
+across one real example of each.
+
+**Key design decisions and trade-offs:**
+- **Standard-library `logging` + a small hand-rolled `JSONFormatter`, not
+  `structlog`/`python-json-logger`.** Both were checked first and are not
+  installed and not installable in this environment (same network-off
+  constraint as every prior toolchain substitution this program has hit —
+  Milestones 3, 5, 8, 9, 10, 11, 13). The externally-visible behavior a
+  real structured-logging library would provide here — one parseable JSON
+  object per log line, with arbitrary extra fields — is exactly what
+  `JSONFormatter` produces; nothing about the service's actual logging
+  *behavior* depends on which library emits the JSON.
+- **One log line per request, not one line per internal step.** Emitting a
+  line per internal step (e.g. one for "rate limiter checked", another for
+  "validation ran", another for "prediction made") would multiply log
+  volume several-fold for no real benefit here, since every one of those
+  steps already determines the single response status that's logged.
+  A real service with expensive multi-step internals (a RAG pipeline doing
+  retrieval *and* generation, say) would reasonably log more than one line
+  per request — but for this service's shape, one summary record per
+  request is the right level of detail.
+- **Levels follow HTTP status class, not "is this an exception."** A 422
+  validation failure or a 429 rate limit isn't a bug in the service —
+  it's the service correctly rejecting a bad/over-quota request — so it's
+  WARNING, not ERROR. Logging every 4xx at ERROR would make a real
+  ERROR-rate alert fire constantly on ordinary client mistakes, drowning
+  out the signal (503 model-not-loaded, an actual unhandled exception) an
+  operator actually needs to see.
+- **A request ID generated server-side per request, not trusted from a
+  client-supplied header.** Accepting a client-supplied `X-Request-ID` and
+  using it verbatim would let one client's chosen ID collide with, or be
+  confused with, another's (accidentally or deliberately) in the logs. A
+  fresh server-generated UUID4 per request, only ever *returned* to the
+  client (never accepted as input), keeps the correlation ID trustworthy.
+- **Calling `configure_logging()` replaces the handler instead of stacking
+  a new one on top.** `create_app()` is called many times across this
+  project's own test suite (and would be called once per worker process in
+  a real multi-process deployment). Naive `logging.basicConfig()`-style
+  setup appends a handler every call, so the *n*-th `create_app()` in a
+  session would log every subsequent line *n* times. Explicitly clearing
+  existing handlers before adding the new one
+  (`test_repeated_create_app_calls_do_not_duplicate_log_handlers`) avoids
+  that.
+- **Never logging the request payload or the prediction.** See "What it
+  does" above — flagged here again specifically as a trade-off: this does
+  mean an operator debugging "why did client X get prediction Y" can't
+  reconstruct the exact inputs from the logs alone. The real fix for that
+  *legitimate* need, if it ever arose, would be a separate, access-
+  controlled audit log with its own retention/access policy — not folding
+  sensitive payload data into the general-purpose operational log stream
+  every log reader can see.
+
+### Interview prep
+
+**Q: Why structured (JSON) logs instead of plain text log lines?**
+A: A plain-text line like `"GET /health 200 OK"` is fine for a human
+tailing a terminal, but it's brittle for anything automated — a log
+aggregator has to write and maintain a regex per message shape to extract
+fields like status code or duration, and that regex breaks the moment the
+message wording changes. A JSON line is already a parsed data structure:
+`status_code`, `duration_ms`, `request_id` are real fields a log platform
+(CloudWatch Logs Insights, GCP Cloud Logging, Loki/Elasticsearch) can query,
+filter, and alert on directly, with no fragile text-scraping involved.
+
+**Q: Walk me through how you'd use the request ID in a real incident.**
+A: A client reports "my request failed" and gives me the `X-Request-ID`
+value from their response (or I see it in an upstream service's logs that
+called this one). I search the log aggregator for that exact `request_id`
+and get every log line this service emitted for that one request — in this
+service's case, the summary `request` record, plus, if it was a 500, the
+`unhandled_exception` record with the real traceback. Without a request ID,
+I'd be stuck correlating by timestamp and hoping no other request happened
+in the same narrow window, which doesn't hold up once there's real
+concurrent traffic.
+
+**Q: Why is a 422 validation failure logged as WARNING and not ERROR, but a
+model-not-loaded 503 is ERROR?**
+A: The level should answer "does an operator need to act on this," not
+just "is the HTTP status >= 400." A 422 means the service correctly did its
+job — it rejected a malformed request exactly as designed — so it's
+expected, routine traffic, not something an on-call engineer should be
+paged for; WARNING keeps it visible for aggregate monitoring ("422 rate
+spiked, maybe a client shipped a bad request format") without triggering
+alarm fatigue. A 503 model-not-loaded means the *service itself* is broken
+— every request will fail until someone fixes it — which is exactly what
+ERROR-level alerting exists to catch.
+
+**Q: You said you deliberately never log the request payload or the
+prediction. Isn't that a real loss of debuggability?**
+A: Yes, and I say so explicitly rather than hiding the trade-off — if an
+operator needs to know exactly which inputs produced a specific wrong
+prediction, the general operational log alone can't answer that. But this
+service handles real (if public-benchmark) medical feature data, and
+logging raw payloads is exactly the habit that turns into a real data leak
+the moment the same code serves non-benchmark data. The correct fix for
+that specific, legitimate debugging need is a separate, access-controlled
+audit/request log with its own retention and access policy — not folding
+sensitive data into the same log stream every log reader, dashboard, and
+long-term log-retention policy touches.
+
+**Q: How did you test logging behavior without it being flaky or coupled
+to stdout?**
+A: `create_app()` takes an optional `log_stream` parameter (defaults to
+real `sys.stdout`); tests pass a real `io.StringIO()` instead. After making
+requests through Flask's test client, tests read the stream's contents,
+split it into lines, and run `json.loads()` on each one — so every
+assertion is against real, actually-emitted, actually-valid JSON, not a
+mock of what logging *would* produce. That also caught a real would-be bug
+early: repeatedly calling `create_app()` (which this project's test suite
+does constantly) was duplicating log lines until `configure_logging()`
+explicitly cleared old handlers first.
+
+**Q: What would you add to this logging setup before trusting it in a real
+production deployment?**
+A: Three things, in priority order: (1) log *sampling or aggregation* for
+very high-traffic endpoints, so a request storm doesn't itself become a
+logging-volume/cost problem; (2) wiring this into a real log shipper/
+aggregator (the JSON-to-stdout contract here is exactly what something like
+Fluent Bit or a cloud logging agent expects to tail) instead of only ever
+reading it from a terminal or a test's `StringIO`; and (3) the separate,
+access-controlled audit log mentioned above, for the legitimate cases where
+someone really does need to see what was actually sent, with its own
+tighter access policy than the general operational log.
