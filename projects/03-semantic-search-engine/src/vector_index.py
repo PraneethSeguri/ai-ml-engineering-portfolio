@@ -154,7 +154,7 @@ class VectorIndex:
             )
 
     @classmethod
-    def load(cls, directory: str | Path) -> "VectorIndex":
+    def load(cls, directory: str | Path) -> VectorIndex:
         directory = Path(directory)
         with open(directory / "manifest.json") as f:
             manifest = json.load(f)

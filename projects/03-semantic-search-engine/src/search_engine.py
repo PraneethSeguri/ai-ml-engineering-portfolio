@@ -22,15 +22,12 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import numpy as np
-
 # Reuse Milestone 8's embedder from the sibling project instead of duplicating it.
 _PROJECT_02_SRC = Path(__file__).resolve().parents[2] / "02-embeddings-semantic-search" / "src"
 if str(_PROJECT_02_SRC) not in sys.path:
     sys.path.insert(0, str(_PROJECT_02_SRC))
 
 from embeddings import SentenceEmbedder  # noqa: E402  (path setup must precede this)
-
 from vector_index import SearchResult, VectorIndex  # noqa: E402
 
 

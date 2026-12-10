@@ -1,0 +1,31 @@
+[tool.ruff]
+# Repo-wide lint configuration, introduced in Milestone 13 (CI-style local
+# check). Every project under projects/*/ is linted with this exact config
+# via scripts/ci_check.py, so a new project automatically picks it up rather
+# than needing its own copy-pasted ruff config.
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+# E/F: pycodestyle + pyflakes (real bugs: unused imports/vars, undefined
+#   names, bare excepts, etc.) — the "lint" half of this milestone.
+# I: import sorting/grouping — cheap, objective, autofixable.
+# UP: pyupgrade (flags old-style syntax a modern Python 3.13 doesn't need).
+# S: flake8-bandit's rules ported into ruff — this *is* the "basic security
+#   scan" half of this milestone (`bandit` itself isn't installable in this
+#   environment's offline network allowlist; ruff's S-rules are a real,
+#   actively maintained reimplementation of bandit's checks, not a toy).
+select = ["E", "F", "I", "S", "UP"]
+# E501 (line too long) is intentionally not enforced: no auto-formatter
+# (black/ruff format) is run as part of this CI check, so a hard line-length
+# gate without reflowing long lines would just be noisy diff-unfriendly noqa
+# comments rather than a real signal. Every other correctness/security rule
+# in the selected sets above still applies at full strength.
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# S101 (use of `assert`) is pytest's own idiom for making test failures
+# readable — every test file in this repo uses bare `assert`, by design, and
+# bandit/ruff's own docs name test files as the standard exception.
+"tests/*" = ["S101"]
+"*/tests/*" = ["S101"]

@@ -108,9 +108,20 @@ Constraints for every milestone:
     rejection (413). See `service/middleware.py`, 87/87 tests passing (25 new:
     15 unit tests with a fake injectable clock + 10 Flask-integration tests).
     *(Done — Day 6 AM)*
-13. [ ] CI-style local check: a script (`scripts/check.sh` or similar) that runs lint +
+13. [x] CI-style local check: a script (`scripts/check.sh` or similar) that runs lint +
     tests + a basic security/secret-scan, runnable locally even without GitHub Actions
-    connected yet.
+    connected yet. Built `scripts/check.sh` (bash entrypoint) -> `scripts/ci_check.py`
+    (auto-discovers every `projects/*/` with a `tests/` dir, runs `ruff check .` +
+    `pytest tests/ -q` for each) + `scripts/secret_scan.py` (hand-rolled regex scanner;
+    `bandit`/`detect-secrets`/`gitleaks` all unavailable, no PyPI access — ruff's
+    bandit-derived `S` rules cover the gap partially, this scanner covers the rest:
+    AWS keys, PEM blocks, GitHub/Slack tokens, generic `api_key`/`password` literals).
+    Added a shared repo-root `pyproject.toml` ruff config used by all 5 existing
+    projects + `scripts/` itself; fixed every real pre-existing lint finding it
+    surfaced (dead code in `pipeline.py`, unused imports, unsorted imports) across
+    all 5 projects, with 12/12 new scanner tests plus all 222 pre-existing project
+    tests re-verified passing after the fixes. See `scripts/README.md`.
+    *(Done — Day 6 PM)*
 14. [ ] Logging & observability basics: structured logging for the Milestone 3 service,
     tested for correct log output on success/failure paths.
 15. [ ] Phase 1 capstone: tie Milestones 3–14 together into one coherent

@@ -8,10 +8,9 @@ import threading
 import time
 
 import pytest
-from werkzeug.serving import make_server
-
 from src.s3_client import S3Client, S3ClientError
 from src.s3_emulator import create_app
+from werkzeug.serving import make_server
 
 
 class _ServerThread(threading.Thread):

@@ -18,11 +18,10 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from werkzeug.serving import make_server  # noqa: E402
-
 from src.s3_client import S3Client  # noqa: E402
 from src.s3_emulator import create_app  # noqa: E402
 from src.workflow import list_uploaded_keys, upload_artifacts  # noqa: E402
+from werkzeug.serving import make_server  # noqa: E402
 
 REPO_ROOT = PROJECT_ROOT.parent.parent
 PROJECT_01 = REPO_ROOT / "projects" / "01-classical-ml-pipeline"

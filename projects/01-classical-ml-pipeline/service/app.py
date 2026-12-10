@@ -47,17 +47,18 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 import joblib
 import pandas as pd
 from flask import Flask, Response, jsonify, request
 from pydantic import ValidationError
-
 from src import features as features_mod
+
 from service.middleware import RateLimiter, RateLimitExceededError
-from service.schemas import PredictionRequest, RAW_FEATURE_NAMES
+from service.schemas import RAW_FEATURE_NAMES, PredictionRequest
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 MODELS_DIR = PROJECT_ROOT / "models"

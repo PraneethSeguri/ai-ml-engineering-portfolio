@@ -29,10 +29,10 @@ import json
 import sqlite3
 import subprocess
 import uuid
-from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DB_PATH = PROJECT_ROOT / "reports" / "experiments.db"
@@ -88,7 +88,7 @@ class Run:
     best_roc_auc: float
 
     @classmethod
-    def from_row(cls, row: sqlite3.Row) -> "Run":
+    def from_row(cls, row: sqlite3.Row) -> Run:
         return cls(
             run_id=row["run_id"],
             timestamp=row["timestamp"],
@@ -123,15 +123,19 @@ class Run:
         }
 
 
-def get_git_commit_hash(cwd: Optional[Path] = None) -> str:
+def get_git_commit_hash(cwd: Path | None = None) -> str:
     """Best-effort current git commit hash; 'unknown' if unavailable.
 
     Never raises — a tracking concern should never be able to crash a
     training run just because, say, this is being run outside a git repo.
     """
     try:
+        # noqa: S607 — intentional: this relies on whatever `git` is first on
+        # PATH (matches how every other script/CI runner in this repo invokes
+        # git), not an attacker-controlled or relative path; a literal,
+        # hardcoded argument list, no shell, no user input reaches this call.
         out = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
+            ["git", "rev-parse", "HEAD"],  # noqa: S607
             cwd=str(cwd or PROJECT_ROOT),
             capture_output=True,
             text=True,
@@ -167,8 +171,8 @@ class ExperimentTracker:
         self,
         report: dict[str, Any],
         random_state: int,
-        params: Optional[dict[str, Any]] = None,
-        git_commit: Optional[str] = None,
+        params: dict[str, Any] | None = None,
+        git_commit: str | None = None,
     ) -> Run:
         """Log one training run (one call to `run_pipeline`) as a new row.
 
@@ -195,7 +199,7 @@ class ExperimentTracker:
 
         run = Run(
             run_id=str(uuid.uuid4()),
-            timestamp=datetime.now(timezone.utc).isoformat(),
+            timestamp=datetime.now(UTC).isoformat(),
             git_commit=git_commit if git_commit is not None else get_git_commit_hash(),
             random_state=random_state,
             dataset=report["dataset"],
@@ -242,7 +246,7 @@ class ExperimentTracker:
 
         return run
 
-    def get_runs(self, limit: Optional[int] = None) -> list[Run]:
+    def get_runs(self, limit: int | None = None) -> list[Run]:
         query = "SELECT * FROM runs ORDER BY timestamp DESC"
         if limit is not None:
             query += f" LIMIT {int(limit)}"
@@ -250,7 +254,7 @@ class ExperimentTracker:
             rows = conn.execute(query).fetchall()
         return [Run.from_row(r) for r in rows]
 
-    def get_best_run(self, metric: str = "best_roc_auc") -> Optional[Run]:
+    def get_best_run(self, metric: str = "best_roc_auc") -> Run | None:
         if metric != "best_roc_auc":
             raise ValueError("only 'best_roc_auc' is supported as a ranking metric today")
         with self._connect() as conn:

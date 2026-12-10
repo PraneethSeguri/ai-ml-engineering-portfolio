@@ -1,5 +1,4 @@
 import pytest
-
 from src import data as data_mod
 from src import features as features_mod
 from src import hyperparameter_search as search_mod

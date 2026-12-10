@@ -30,7 +30,6 @@ that constructs the client.
 from __future__ import annotations
 
 import io
-from typing import Any, Optional
 
 import requests
 
@@ -134,7 +133,7 @@ class S3Client:
         self._raise_for_error(resp)
         return resp.json()
 
-    def list_objects_v2(self, Bucket: str, Prefix: Optional[str] = None) -> dict:
+    def list_objects_v2(self, Bucket: str, Prefix: str | None = None) -> dict:
         params = {"prefix": Prefix} if Prefix else {}
         resp = requests.get(self._url(Bucket), params=params, timeout=self.timeout)
         self._raise_for_error(resp)

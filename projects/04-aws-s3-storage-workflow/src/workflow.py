@@ -12,11 +12,9 @@ real AWS S3 -- only the client construction in the caller would change.
 from __future__ import annotations
 
 import hashlib
-import json
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
 
 from .s3_client import S3Client
 
@@ -29,7 +27,7 @@ class ArtifactUploadResult:
     local_sha256: str
     retrieved_sha256: str
     integrity_ok: bool
-    etag: Optional[str] = None
+    etag: str | None = None
 
 
 @dataclass

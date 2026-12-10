@@ -226,3 +226,19 @@ work.
   consulted while confirming `gcloud auth list`/`gcloud projects list` fail for
   a real, documented reason (no credentialed account, and separately the agent
   proxy blocking `*.googleapis.com`) rather than assuming it without checking.
+- [Ruff — rules reference](https://docs.astral.sh/ruff/rules/) — the full list of
+  rule codes used to pick Milestone 13's `select = ["E", "F", "I", "S", "UP"]`
+  config in `pyproject.toml`, including the `S`-prefixed rules (ruff's own
+  reimplementation of `bandit`'s security checks) used as the "basic security
+  scan" since real `bandit` isn't installable here.
+- [Ruff — flake8-bandit (`S`) rules](https://docs.astral.sh/ruff/rules/#flake8-bandit-s) —
+  specifically consulted for `S104` (binding all interfaces), `S607` (partial
+  executable path in `subprocess`), and `S324` (insecure hash function) to
+  confirm each was a documented, known false-positive pattern (dev-server
+  bind-all, trusted-PATH git invocation, content-hash-not-password-hash use of
+  MD5) before adding a targeted `# noqa` rather than citing it informally.
+- [OWASP — Secrets Detection cheat sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html) —
+  background on common committed-secret shapes (cloud provider key formats,
+  PEM blocks, API token prefixes) used to design `scripts/secret_scan.py`'s
+  regex patterns around real credential shapes instead of a naive
+  "any long string" heuristic.

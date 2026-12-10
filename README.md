@@ -14,6 +14,10 @@ work, and commits + pushes it here.
   hands-on verified by the human owner (not just built by Claude).
 - `REFERENCES.md` — links and notes worth keeping (papers, docs, tutorials).
 - `projects/` — one subfolder per project, each with its own code, tests, and README.
+- `scripts/` — repo-wide tooling that isn't scoped to one project, starting with
+  Milestone 13's `check.sh` CI-style local check (see `scripts/README.md`).
+- `pyproject.toml` — repo-wide `ruff` lint configuration (Milestone 13), shared by
+  every project under `projects/*/` and by `scripts/` itself.
 
 ## Status
 
@@ -31,3 +35,15 @@ A daily scheduled task (7:13 AM America/Chicago) does the following, unattended:
 5. Sends a daily progress report with commit links and actual test results.
 
 See `PROGRESS.md` for the daily log.
+
+## Local CI-style check
+
+Run `./scripts/check.sh` from the repo root to lint, test, and secret-scan every
+project in one command — see `scripts/README.md` for details, or just run it:
+
+```
+$ ./scripts/check.sh
+Running CI-style checks over 5 project(s)...
+...
+ci_check: all checks passed.
+```

@@ -16,7 +16,6 @@ Usage (from `projects/01-classical-ml-pipeline/`):
 """
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 

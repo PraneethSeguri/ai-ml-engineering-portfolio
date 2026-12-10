@@ -26,7 +26,6 @@ import math
 from dataclasses import dataclass, field
 
 import pandas as pd
-
 from service.schemas import RAW_FEATURE_NAMES
 
 TARGET_COL = "diagnosis"

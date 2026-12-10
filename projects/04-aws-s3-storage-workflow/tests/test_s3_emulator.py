@@ -1,5 +1,4 @@
 import pytest
-
 from src.s3_emulator import create_app
 
 

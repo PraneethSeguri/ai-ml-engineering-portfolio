@@ -7,11 +7,10 @@ import time
 from pathlib import Path
 
 import pytest
-from werkzeug.serving import make_server
-
 from src.s3_client import S3Client
 from src.s3_emulator import create_app
 from src.workflow import list_uploaded_keys, upload_artifacts
+from werkzeug.serving import make_server
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PROJECT_01 = REPO_ROOT / "projects" / "01-classical-ml-pipeline"

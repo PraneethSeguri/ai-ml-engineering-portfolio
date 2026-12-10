@@ -47,7 +47,7 @@ one line that constructs the client.
 
 from __future__ import annotations
 
-from typing import Iterator, Optional
+from collections.abc import Iterator
 
 import requests
 
@@ -86,17 +86,17 @@ def _raise_for_error(resp: requests.Response) -> None:
 class Blob:
     """Mirrors ``google.cloud.storage.Blob``'s public surface used here."""
 
-    def __init__(self, name: str, bucket: "Bucket"):
+    def __init__(self, name: str, bucket: Bucket):
         self.name = name
         self.bucket = bucket
         # Populated after a successful upload or a metadata fetch, same as
         # the real client (these are None until the blob's metadata has
         # actually been loaded from the service).
-        self.size: Optional[int] = None
-        self.md5_hash: Optional[str] = None
-        self.crc32c: Optional[str] = None
-        self.generation: Optional[int] = None
-        self.content_type: Optional[str] = None
+        self.size: int | None = None
+        self.md5_hash: str | None = None
+        self.crc32c: str | None = None
+        self.generation: int | None = None
+        self.content_type: str | None = None
 
     def _apply_metadata(self, meta: dict) -> None:
         self.size = meta["size"]
@@ -163,7 +163,7 @@ class Blob:
 class Bucket:
     """Mirrors ``google.cloud.storage.Bucket``'s public surface used here."""
 
-    def __init__(self, name: str, client: "GCSClient"):
+    def __init__(self, name: str, client: GCSClient):
         self.name = name
         self.client = client
 
@@ -182,7 +182,7 @@ class Bucket:
     def blob(self, name: str) -> Blob:
         return Blob(name, self)
 
-    def list_blobs(self, prefix: Optional[str] = None) -> Iterator[Blob]:
+    def list_blobs(self, prefix: str | None = None) -> Iterator[Blob]:
         params = {"prefix": prefix} if prefix else {}
         resp = requests.get(
             self.client._objects_list_url(self.name), params=params, timeout=self.client.timeout

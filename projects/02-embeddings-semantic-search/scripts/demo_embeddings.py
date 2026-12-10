@@ -19,7 +19,6 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
 import numpy as np  # noqa: E402
-
 from data.sentences import ALL_CATEGORIES, ALL_TEXTS  # noqa: E402
 from src.embeddings import SentenceEmbedder, cosine_similarity, most_similar  # noqa: E402
 

@@ -29,7 +29,6 @@ import shutil
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
 
 
 class BucketAlreadyExistsError(Exception):
@@ -66,7 +65,7 @@ class ObjectMetadata:
         }
 
     @classmethod
-    def from_dict(cls, d: dict) -> "ObjectMetadata":
+    def from_dict(cls, d: dict) -> ObjectMetadata:
         return cls(
             key=d["key"],
             size=d["size"],
@@ -146,7 +145,7 @@ class S3Storage:
         path = self._metadata_path(bucket)
         if not path.is_file():
             return {}
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             raw = json.load(f)
         return {k: ObjectMetadata.from_dict(v) for k, v in raw.items()}
 
@@ -219,7 +218,7 @@ class S3Storage:
         del all_meta[key]
         self._write_metadata(bucket, all_meta)
 
-    def list_objects(self, bucket: str, prefix: Optional[str] = None) -> list[ObjectMetadata]:
+    def list_objects(self, bucket: str, prefix: str | None = None) -> list[ObjectMetadata]:
         self._require_bucket(bucket)
         all_meta = self._read_metadata(bucket)
         items = sorted(all_meta.values(), key=lambda m: m.key)

@@ -2,7 +2,6 @@ import base64
 import hashlib
 
 import pytest
-
 from src.gcs_storage import (
     BlobNotFoundError,
     BucketAlreadyExistsError,
@@ -70,7 +69,9 @@ def test_upload_and_download_blob_roundtrips_exact_bytes(storage):
     assert data == original
     assert meta.size == len(original)
     assert meta.content_type == "application/octet-stream"
-    expected_md5 = base64.b64encode(hashlib.md5(original).digest()).decode("ascii")
+    # noqa justification: MD5 here is GCS's real content-integrity md5_hash field
+    # (base64-encoded, matching GCS's actual object metadata), not a security hash.
+    expected_md5 = base64.b64encode(hashlib.md5(original).digest()).decode("ascii")  # noqa: S324
     assert meta.md5_hash == expected_md5
 
 
@@ -167,10 +168,10 @@ def test_md5_hash_is_base64_encoded_not_hex(storage):
     # A valid base64 string decodes back to exactly a 16-byte MD5 digest.
     decoded = base64.b64decode(meta.md5_hash)
     assert len(decoded) == 16
-    assert decoded == hashlib.md5(data).digest()
+    assert decoded == hashlib.md5(data).digest()  # noqa: S324 — content-integrity check, not security use
     # And it is NOT the same string as the hex digest (the S3-style
     # encoding), confirming this isn't accidentally just reusing hex.
-    assert meta.md5_hash != hashlib.md5(data).hexdigest()
+    assert meta.md5_hash != hashlib.md5(data).hexdigest()  # noqa: S324
 
 
 def test_crc32c_round_trips_for_an_empty_and_nonempty_payload(storage):

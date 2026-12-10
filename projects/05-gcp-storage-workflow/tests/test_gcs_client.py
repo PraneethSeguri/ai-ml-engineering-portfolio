@@ -8,10 +8,9 @@ import threading
 import time
 
 import pytest
-from werkzeug.serving import make_server
-
 from src.gcs_client import GCSClient, NotFound
 from src.gcs_emulator import create_app
+from werkzeug.serving import make_server
 
 
 class _ServerThread(threading.Thread):

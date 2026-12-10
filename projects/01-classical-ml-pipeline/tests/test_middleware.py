@@ -9,7 +9,6 @@ wall-clock timing (which would make the tests flaky under CI load).
 from __future__ import annotations
 
 import pytest
-
 from service.middleware import RateLimiter, RateLimitExceededError
 
 

@@ -19,4 +19,7 @@ flask_app = create_app()
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8000"))
-    flask_app.run(host="0.0.0.0", port=port)
+    flask_app.run(host="0.0.0.0", port=port)  # noqa: S104 — intentional: this is
+    # the container entrypoint (see module docstring); it must bind all interfaces
+    # for Docker's port mapping to reach it. `app.py`'s own dev entrypoint binds
+    # 127.0.0.1 instead, which is the one a bare-metal/local run actually uses.

@@ -1,9 +1,8 @@
-import pandas as pd
 
 from src import data as data_mod
+from src import evaluate as evaluate_mod
 from src import features as features_mod
 from src import train as train_mod
-from src import evaluate as evaluate_mod
 
 
 def _prepared_splits():

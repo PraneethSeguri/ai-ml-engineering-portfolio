@@ -18,7 +18,6 @@ import hashlib
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
 
 from .gcs_client import GCSClient
 
@@ -31,8 +30,8 @@ class ArtifactUploadResult:
     local_sha256: str
     retrieved_sha256: str
     integrity_ok: bool
-    md5_hash: Optional[str] = None
-    generation: Optional[int] = None
+    md5_hash: str | None = None
+    generation: int | None = None
 
 
 @dataclass
@@ -54,7 +53,7 @@ class WorkflowReport:
     started_at: float
     finished_at: float = field(default_factory=time.time)
     uploads: list[ArtifactUploadResult] = field(default_factory=list)
-    generation_check: Optional[GenerationCheckResult] = None
+    generation_check: GenerationCheckResult | None = None
 
     @property
     def all_integrity_ok(self) -> bool:

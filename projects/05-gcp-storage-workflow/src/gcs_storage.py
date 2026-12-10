@@ -54,7 +54,6 @@ import shutil
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
 
 
 class BucketAlreadyExistsError(Exception):
@@ -97,7 +96,7 @@ class BlobMetadata:
         }
 
     @classmethod
-    def from_dict(cls, d: dict) -> "BlobMetadata":
+    def from_dict(cls, d: dict) -> BlobMetadata:
         return cls(
             name=d["name"],
             size=d["size"],
@@ -203,7 +202,7 @@ class GCSStorage:
         path = self._metadata_path(bucket)
         if not path.is_file():
             return {}
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             raw = json.load(f)
         return {k: BlobMetadata.from_dict(v) for k, v in raw.items()}
 
@@ -292,7 +291,7 @@ class GCSStorage:
         del all_meta[name]
         self._write_metadata(bucket, all_meta)
 
-    def list_blobs(self, bucket: str, prefix: Optional[str] = None) -> list[BlobMetadata]:
+    def list_blobs(self, bucket: str, prefix: str | None = None) -> list[BlobMetadata]:
         self._require_bucket(bucket)
         all_meta = self._read_metadata(bucket)
         items = sorted(all_meta.values(), key=lambda m: m.name)

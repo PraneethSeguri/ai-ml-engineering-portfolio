@@ -14,11 +14,10 @@ from __future__ import annotations
 
 import joblib
 import numpy as np
-
 from src import data as data_mod
 from src import features as features_mod
-from src import train as train_mod
 from src import pipeline
+from src import train as train_mod
 
 
 def test_saved_model_reloads_and_matches_in_memory_predictions():

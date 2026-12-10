@@ -14,14 +14,13 @@ import math
 import numpy as np
 import pandas as pd
 import pytest
-
 from src import data as data_mod
 from src import features as features_mod
 from src.data_validation import (
-    DataValidationError,
     ENGINEERED_RATIO_COLUMNS,
     RAW_FEATURE_NAMES,
     TARGET_COL,
+    DataValidationError,
     validate_engineered_dataframe,
     validate_raw_dataframe,
 )

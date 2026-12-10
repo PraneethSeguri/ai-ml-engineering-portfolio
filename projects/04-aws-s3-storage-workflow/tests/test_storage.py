@@ -1,7 +1,6 @@
 import hashlib
 
 import pytest
-
 from src.storage import (
     BucketAlreadyExistsError,
     BucketNotEmptyError,
@@ -67,7 +66,10 @@ def test_put_and_get_object_roundtrips_exact_bytes(storage):
     assert data == original
     assert meta.size == len(original)
     assert meta.content_type == "application/octet-stream"
-    assert meta.etag == hashlib.md5(original).hexdigest()
+    # noqa justification: MD5 here is a content-integrity ETag check (matching
+    # real S3's own ETag algorithm for non-multipart uploads), not a security
+    # hash — see src/storage.py's docstring for the same note.
+    assert meta.etag == hashlib.md5(original).hexdigest()  # noqa: S324
 
 
 def test_put_object_into_missing_bucket_raises(storage):

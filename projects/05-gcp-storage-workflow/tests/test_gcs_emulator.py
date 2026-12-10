@@ -1,5 +1,4 @@
 import pytest
-
 from src.gcs_emulator import create_app
 
 

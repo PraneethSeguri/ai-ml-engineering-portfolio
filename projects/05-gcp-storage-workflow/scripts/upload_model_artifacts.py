@@ -20,11 +20,10 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from werkzeug.serving import make_server  # noqa: E402
-
 from src.gcs_client import GCSClient  # noqa: E402
 from src.gcs_emulator import create_app  # noqa: E402
 from src.workflow import list_uploaded_blob_names, upload_artifacts  # noqa: E402
+from werkzeug.serving import make_server  # noqa: E402
 
 REPO_ROOT = PROJECT_ROOT.parent.parent
 PROJECT_01 = REPO_ROOT / "projects" / "01-classical-ml-pipeline"

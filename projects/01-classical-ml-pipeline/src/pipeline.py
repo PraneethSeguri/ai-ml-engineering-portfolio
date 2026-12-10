@@ -13,11 +13,11 @@ from pathlib import Path
 import joblib
 
 from . import data as data_mod
-from . import features as features_mod
-from . import train as train_mod
+from . import data_validation as validation_mod
 from . import evaluate as evaluate_mod
 from . import experiment_tracking as tracking_mod
-from . import data_validation as validation_mod
+from . import features as features_mod
+from . import train as train_mod
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -53,7 +53,12 @@ def run_pipeline(
 
     scaler = features_mod.fit_scaler(splits["X_train"])
     X_train = features_mod.transform(scaler, splits["X_train"])
-    X_val = features_mod.transform(scaler, splits["X_val"])
+    # Note: splits["X_val"] is intentionally not scaled/transformed here —
+    # this pipeline does not currently use a validation set for anything
+    # beyond reporting its size below (model selection uses hyperparameter_search.py's
+    # cross-validation instead). A linter (ruff F841) caught an earlier version of
+    # this line that *did* scale it into an `X_val` variable which was then never
+    # read anywhere — genuine dead code, removed here rather than kept "just in case".
     X_test = features_mod.transform(scaler, splits["X_test"])
 
     models = train_mod.train_all(

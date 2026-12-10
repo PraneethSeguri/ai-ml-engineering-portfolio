@@ -25,7 +25,7 @@ pre-scaled features `src/pipeline.py` passes to `train_all`.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any
 
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
@@ -124,7 +124,7 @@ def search_logistic_regression(
     y_test: pd.Series,
     cv: int = 5,
     random_state: int = 42,
-    param_grid: Optional[dict[str, list[Any]]] = None,
+    param_grid: dict[str, list[Any]] | None = None,
 ) -> SearchResult:
     return _run_grid_search(
         model_name="logistic_regression",
@@ -146,7 +146,7 @@ def search_random_forest(
     y_test: pd.Series,
     cv: int = 5,
     random_state: int = 42,
-    param_grid: Optional[dict[str, list[Any]]] = None,
+    param_grid: dict[str, list[Any]] | None = None,
 ) -> SearchResult:
     return _run_grid_search(
         model_name="random_forest",

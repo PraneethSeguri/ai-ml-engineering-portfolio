@@ -23,8 +23,8 @@ from __future__ import annotations
 
 import time
 from collections import defaultdict, deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable, Deque, Dict
 
 
 class RateLimitExceededError(Exception):
@@ -58,7 +58,7 @@ class RateLimiter:
     max_requests: int
     window_seconds: float
     clock: Callable[[], float] = time.monotonic
-    _requests: Dict[str, Deque[float]] = field(
+    _requests: dict[str, deque[float]] = field(
         default_factory=lambda: defaultdict(deque), repr=False
     )
 
@@ -70,7 +70,7 @@ class RateLimiter:
                 f"window_seconds must be > 0, got {self.window_seconds!r}"
             )
 
-    def _prune(self, key: str, now: float) -> Deque[float]:
+    def _prune(self, key: str, now: float) -> deque[float]:
         window = self._requests[key]
         cutoff = now - self.window_seconds
         while window and window[0] <= cutoff:

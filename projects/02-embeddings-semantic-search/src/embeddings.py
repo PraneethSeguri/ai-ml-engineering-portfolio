@@ -70,7 +70,7 @@ class SentenceEmbedder:
         self._svd = TruncatedSVD(n_components=n_components, random_state=random_state)
         self._is_fitted = False
 
-    def fit(self, corpus: list[str]) -> "SentenceEmbedder":
+    def fit(self, corpus: list[str]) -> SentenceEmbedder:
         if len(corpus) == 0:
             raise ValueError("corpus must contain at least one sentence")
         max_components = min(len(corpus) - 1, self._vocab_upper_bound(corpus))

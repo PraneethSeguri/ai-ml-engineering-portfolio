@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 12 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 13 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,229 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-09 (PM) — Milestone 13: CI-style local check (lint + tests + secret scan)
+
+**Milestone:** #13 on `ROADMAP.md` — "CI-style local check: a script
+(`scripts/check.sh` or similar) that runs lint + tests + a basic
+security/secret-scan, runnable locally even without GitHub Actions connected
+yet."
+
+**Toolchain finding, documented honestly (same discipline as every prior
+substitution):** checked first whether `ruff`, `flake8`, `black`, and
+`bandit` were already installed:
+```
+$ which flake8 ruff black
+/root/.local/bin/flake8
+/root/.local/bin/ruff
+/root/.local/bin/black
+$ python3 -m pip show bandit
+WARNING: Package(s) not found: bandit
+```
+`ruff`, `flake8`, and `black` are all genuinely installed and working in this
+environment (a real difference from most prior milestones' toolchain checks,
+where almost nothing beyond the scikit-learn stack was pre-installed).
+`bandit` — the standard Python *security* linter, and the natural fit for
+this milestone's "basic security/secret-scan" requirement — is not
+installed and (same root cause as every prior substitution) not
+installable: this account's network allowlist doesn't reach PyPI for
+packages not already present. Used `ruff` for lint (it subsumes
+flake8/pyflakes/pycodestyle plus import-sorting and pyupgrade checks) and
+`ruff`'s `S` rule set — a real, maintained reimplementation of `bandit`'s own
+checks — for the security half, documented plainly as a reimplementation,
+not a claim that it's identical to the original. On top of that, built a
+second, hand-rolled regex-based secret scanner (`scripts/secret_scan.py`)
+specifically for the credential *shapes* ruff's `S` rules don't cover (a
+`.env`-style `API_KEY=...` line, a pasted PEM private-key block, an AWS
+access key ID in a comment) — `detect-secrets`/`gitleaks` were also checked
+and are equally uninstallable here, so this is a real, tested, from-scratch
+substitute, not a description of what a real tool would do.
+
+**What was built:**
+- `pyproject.toml` (repo root, new) — a single shared `ruff` lint config
+  (`select = ["E", "F", "I", "S", "UP"]`, `E501` ignored since no
+  auto-formatter runs as part of this check, `S101` ignored inside `tests/`
+  since bare `assert` is pytest's own idiom) used by every project under
+  `projects/*/` and by `scripts/` itself — one source of truth instead of
+  five copy-pasted configs.
+- `scripts/secret_scan.py` — a dependency-free regex scanner: `scan_repo()`
+  walks every file `git ls-files --cached --others --exclude-standard`
+  reports (so it respects `.gitignore` automatically and still catches a
+  secret in a brand-new, not-yet-`git add`ed file), skips binary/non-text
+  files, and checks each text line against patterns for AWS access key IDs
+  (`AKIA.../ASIA...`), PEM private-key blocks, GitHub/Slack tokens, and
+  generic `api_key`/`secret_key`/`password`-shaped assignments — with a
+  placeholder-value filter (`_looks_like_placeholder`) so documented
+  example values like `password = "changeme"` or `<your-password>` aren't
+  flagged.
+- `scripts/ci_check.py` — the orchestrator: auto-discovers every
+  `projects/*/` directory containing a `tests/` folder (so a future new
+  project is checked automatically, no hardcoded project list to maintain),
+  runs `ruff check .` and `python3 -m pytest tests/ -q` for each as real
+  subprocesses, runs the secret scan once over the whole repo, prints a
+  summary table, and exits 1 if anything failed.
+- `scripts/check.sh` — the actual "`scripts/check.sh` or similar" entrypoint
+  the milestone asked for: a thin, executable bash wrapper that `cd`s to the
+  repo root and execs `ci_check.py`.
+- `scripts/tests/test_secret_scan.py` — 12 tests: the scanner fires on
+  realistic fake AWS keys, PEM blocks, GitHub tokens, Slack tokens, generic
+  API keys, and real-looking passwords; does *not* fire on placeholder
+  values, ordinary code, or a plain hex-looking commit hash; reports
+  multiple findings in one file and the correct line number for each; and —
+  the one that matters most — `test_scanning_the_real_repo_is_clean` runs
+  `scan_repo()` against this actual, real repository on disk (not a mock)
+  and asserts zero findings, so "the scanner isn't currently crying wolf" is
+  a tested fact, not an assumption.
+
+**Real lint findings the new check surfaced across the 5 existing
+projects, and what was done about each (not swept under the rug):**
+- 53 purely mechanical, autofixed issues (`ruff check --fix`): unsorted/
+  unmerged import blocks (`I001`) and unused imports (`F401`) across all 5
+  projects — re-ran every project's full test suite after applying these
+  (222/222 tests still passing, confirmed below) since even a "mechanical"
+  fix deserves a real re-run, not an assumption it's safe.
+- 1 genuine dead-code bug (`F841`, unused local variable), **not** merely
+  reformatted away: `src/pipeline.py` computed `X_val =
+  features_mod.transform(scaler, splits["X_val"])` and then never used
+  `X_val` anywhere (only `splits["X_val"]`'s *length* was read, for the
+  report's `val_size` field) — an earlier milestone's refactor left this
+  dead. Removed the line and documented why in a code comment rather than
+  silently deleting it.
+- 6 real findings that were legitimate code, not bugs, each resolved with a
+  targeted `# noqa` *and* a one-line justification comment at the call site
+  (not a blanket rule-wide ignore): `S104` (binding `0.0.0.0` in
+  `service/wsgi.py` — intentional, it's the Docker container entrypoint,
+  contrasted with `app.py`'s own `127.0.0.1` dev entrypoint in the module
+  docstring); `S607` (starting `git`/`git ls-files` via a bare executable
+  name in `experiment_tracking.py` and `secret_scan.py` — a hardcoded
+  literal argument list, no shell, no untrusted input, matching how every
+  script in this repo already invokes git); and 4x `S324` (`hashlib.md5`
+  flagged as an "insecure hash function" in the S3/GCS emulator tests — it's
+  being used for real S3/GCS content-integrity ETags, not password/signature
+  hashing, which is exactly the false-positive case bandit's own docs
+  describe for this rule).
+
+**Real test output — the new check's own test suite**
+(`python3 -m pytest scripts/tests/ -v`):
+```
+scripts/tests/test_secret_scan.py::test_detects_a_fake_aws_access_key_id PASSED
+scripts/tests/test_secret_scan.py::test_detects_a_fake_private_key_block PASSED
+scripts/tests/test_secret_scan.py::test_detects_a_fake_github_token PASSED
+scripts/tests/test_secret_scan.py::test_detects_a_fake_slack_token PASSED
+scripts/tests/test_secret_scan.py::test_detects_a_generic_api_key_assignment PASSED
+scripts/tests/test_secret_scan.py::test_detects_a_real_looking_password_assignment PASSED
+scripts/tests/test_secret_scan.py::test_ignores_placeholder_passwords PASSED
+scripts/tests/test_secret_scan.py::test_ignores_ordinary_code_with_no_credential_shaped_strings PASSED
+scripts/tests/test_secret_scan.py::test_does_not_flag_a_short_hex_hash_as_a_credential PASSED
+scripts/tests/test_secret_scan.py::test_multiple_findings_in_one_file_are_all_reported PASSED
+scripts/tests/test_secret_scan.py::test_finding_records_correct_line_number PASSED
+scripts/tests/test_secret_scan.py::test_scanning_the_real_repo_is_clean PASSED
+
+12 passed in 0.06s
+```
+
+**Real test output — every pre-existing project, re-run after the lint
+fixes to confirm zero regressions** (`python3 -m pytest tests/ -q` from each
+project directory):
+```
+01-classical-ml-pipeline:        87 passed in 19.42s
+02-embeddings-semantic-search:   12 passed in 1.00s
+03-semantic-search-engine:       21 passed in 1.20s
+04-aws-s3-storage-workflow:      47 passed in 6.52s
+05-gcp-storage-workflow:         55 passed in 9.26s
+```
+222/222 passing — identical pass counts to every prior milestone's own
+recorded numbers, confirming the lint fixes changed nothing about behavior.
+
+**Real end-to-end run of the finished check** (`./scripts/check.sh`):
+```
+Running CI-style checks over 5 project(s)...
+
+========================================================================
+SUMMARY
+========================================================================
+[PASS] 01-classical-ml-pipeline: lint           ( 0.01s)  clean
+[PASS] 01-classical-ml-pipeline: tests          (19.42s)  87 passed in 19.42s
+[PASS] 02-embeddings-semantic-search: lint      ( 0.01s)  clean
+[PASS] 02-embeddings-semantic-search: tests     ( 1.00s)  12 passed in 1.00s
+[PASS] 03-semantic-search-engine: lint          ( 0.01s)  clean
+[PASS] 03-semantic-search-engine: tests         ( 1.20s)  21 passed in 1.20s
+[PASS] 04-aws-s3-storage-workflow: lint         ( 0.01s)  clean
+[PASS] 04-aws-s3-storage-workflow: tests        ( 6.52s)  47 passed in 6.52s
+[PASS] 05-gcp-storage-workflow: lint            ( 0.01s)  clean
+[PASS] 05-gcp-storage-workflow: tests           ( 9.26s)  55 passed in 9.26s
+[PASS] repo: secret scan                        ( 0.04s)  clean -- no credential-shaped strings found
+
+ci_check: all checks passed.
+```
+
+**Proof the check actually catches real problems (not a rubber stamp) —
+deliberately planted, then reverted:** added a genuinely unused `import os`
+to `02-embeddings-semantic-search/src/embeddings.py` and a throwaway file
+`_demo_leaked_secret.py` containing `AWS_KEY_DEMO = "AKIA-DEMO-FAKE-KEY-NOT-REAL"`,
+re-ran `./scripts/check.sh`, and confirmed it failed loudly and specifically:
+```
+F401 `os` imported but unused  --> src/embeddings.py:138:8
+...
+[FAIL] repo: secret scan   FOUND 1 possible credential(s)
+projects/02-embeddings-semantic-search/src/_demo_leaked_secret.py:1: [aws_access_key_id] ...
+    AWS_KEY_DEMO = "AKIA-DEMO-FAKE-KEY-NOT-REAL"
+
+ci_check: FAILED -- see output above for the failing step(s).
+```
+(exit code 1). Then deleted the demo file and `git checkout`-reverted the
+demo import, re-ran `ruff check --fix` on that project to restore its real
+(already-committed-this-session) lint fix that the revert had also undone,
+and confirmed `./scripts/check.sh` was back to all-green before committing.
+
+**Skills covered:** structuring a CI-style check as a local script first so
+it can be wired into a real CI provider later with zero logic duplication;
+choosing a real, available tool (ruff's bandit-derived `S` rules) over
+describing an unavailable one (`bandit` itself) and being explicit about the
+difference; writing a security/secret scanner with a documented false-
+positive-reduction strategy (placeholder filtering) and a test that proves
+it on the real repository rather than only on synthetic fixtures; using
+targeted, justified `# noqa` comments instead of blanket rule-disabling when
+a lint/security rule is a real false positive for the actual code;
+distinguishing a true dead-code bug (`F841`) a linter surfaces from merely
+cosmetic findings, and fixing the former as a real bug fix rather than
+suppressing the warning; re-running an entire pre-existing test suite after
+an "obviously safe" automated fix instead of assuming it's safe; and
+proving a verification tool actually verifies something, with a deliberately
+planted-then-reverted failure, rather than only showing it passing on
+already-clean input.
+
+**Hands-on assignment for you (beginner-friendly, ~20 min):**
+1. From the repo root, run `./scripts/check.sh` — confirm you see the same
+   `ci_check: all checks passed.` with all 5 projects' lint and tests, plus
+   the secret scan, all `[PASS]`.
+2. Open `scripts/secret_scan.py` and find the `_PATTERNS` list. Pick any one
+   pattern (say, `github_token`) and, in a scratch Python file (don't commit
+   it!), write one line that *should* trigger it and one similar-looking line
+   that *shouldn't* (e.g. a GitHub token-shaped string vs. a random string of
+   similar length). Run `python3 -c "from scripts.secret_scan import
+   scan_text; print(scan_text(open('your_file.py').read(), 'your_file.py'))"`
+   from the repo root and confirm your prediction was right.
+3. Open `PROGRESS.md`'s "Real lint findings..." section above and find the
+   `F841` dead-code bug in `src/pipeline.py`. Open the file yourself and read
+   the comment left at that line. In your own words, why couldn't a *test*
+   have caught this the way the linter did — what would a test need to check
+   that it currently doesn't?
+
+Report back in chat what you found for #2 and #3 — that's what gets logged
+in `LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none — `ruff`, `flake8`,
+and `black` were already installed and no new package installs were needed;
+`bandit`/`detect-secrets`/`gitleaks` remain unavailable (same network
+constraint as every prior milestone), fully worked around as described
+above with no loss to this milestone's actual learning goal.
+
+**Tomorrow:** Milestone 14 — logging & observability basics: structured
+logging for the Milestone 3 service, tested for correct log output on
+success/failure paths.
+
+---
 
 ## 2026-12-09 (AM) — Milestone 12: API rate limiting & request-size validation middleware
 

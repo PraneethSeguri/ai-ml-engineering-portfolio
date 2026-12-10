@@ -10,7 +10,6 @@ from __future__ import annotations
 import math
 
 import pytest
-
 from service.app import create_app
 from service.schemas import RAW_FEATURE_NAMES
 from src import data as data_mod
