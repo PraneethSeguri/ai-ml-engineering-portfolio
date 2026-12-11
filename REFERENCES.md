@@ -264,3 +264,18 @@ work.
   alone, which informed treating a 422/429 as WARNING (an expected,
   correctly-handled client error) rather than ERROR (reserved for a genuine
   service-side failure like the model failing to load).
+- [Python docs — `sys.modules` and the import system](https://docs.python.org/3/reference/import.html#the-module-cache) —
+  consulted while debugging a real `ModuleNotFoundError`/package-shadowing
+  bug hit while building Milestone 15's capstone script: two sibling
+  projects (`projects/04-aws-s3-storage-workflow` and
+  `projects/05-gcp-storage-workflow`) each define their own top-level `src`
+  package, so importing both into one interpreter via `sys.path.insert`
+  tricks silently returns the first-imported project's `src` for both —
+  the module cache is keyed by dotted name, not by filesystem path. Fixed
+  by running each sibling project's own demo script as a real subprocess
+  instead of importing both packages in-process.
+- [Martin Fowler — "Integration Test"](https://martinfowler.com/bliki/IntegrationTest.html) —
+  background on the distinction this milestone's capstone tests are built
+  around: a passing unit-test suite per component does not imply the
+  components behave correctly when composed, because the composition
+  itself is untested surface area by definition.

@@ -133,9 +133,17 @@ Constraints for every milestone:
     asserting against real parsed JSON log output. See
     `projects/01-classical-ml-pipeline/service/logging_config.py` and
     `tests/test_logging.py`. *(Done — Day 7 AM)*
-15. [ ] Phase 1 capstone: tie Milestones 3–14 together into one coherent
+15. [x] Phase 1 capstone: tie Milestones 3–14 together into one coherent
     "productionized classical ML service" project with a top-level README tying the
-    pieces together.
+    pieces together. Built `scripts/run_capstone_pipeline.py` (a real 6-stage
+    end-to-end run: validated training -> tuned/tracked experiment -> live
+    service traffic through rate limiting + structured logging -> artifact
+    upload to both emulated S3 and GCS -> repo-wide CI gate) and 3 new
+    integration tests (`tests/test_capstone_integration.py`) proving the
+    *seams* between milestones, not just each milestone in isolation —
+    including a real packaging bug (sibling projects' `src` package name
+    collision) found and worked around while building it. 105/105 project
+    tests passing, all 5 projects + secret scan green. *(Done — Day 7 PM)*
 
 ## Phase 2 — Applied NLP, RAG & Vector Databases (Milestones 16–30, ~Days 8–15)
 16. [ ] Document ingestion & chunking pipeline (free local text data) with tests for

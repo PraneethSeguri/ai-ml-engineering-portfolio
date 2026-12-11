@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 14 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 15 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,186 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-10 (PM) — Milestone 15: Phase 1 capstone — tying Milestones 3–14 together
+
+**Milestone:** #15 on `ROADMAP.md` — "Phase 1 capstone: tie Milestones 3–14
+together into one coherent 'productionized classical ML service' project,
+with a top-level README tying the pieces together."
+
+**What "tying together" means here, concretely:** every milestone from 3
+through 14 already had its own passing test suite proving that piece works
+*in isolation* (the rate limiter is correct against a fake clock, the
+logger emits valid JSON, the S3/GCS emulators round-trip bytes, etc.).
+None of those suites proved the pieces still behave correctly when actually
+composed, in the order a real deployment uses them. This milestone's real
+work was building exactly that: one end-to-end execution script and a set
+of integration tests targeting the seams between milestones specifically.
+
+**What was built** (`projects/01-classical-ml-pipeline/`):
+- `scripts/run_capstone_pipeline.py` — a real, runnable 6-stage execution:
+  1. A real validated-training-and-evaluation pipeline run (M2, M6, M7).
+  2. A real `GridSearchCV` hyperparameter-tuning pass, logged as its own
+     tracked experiment (M6, M5).
+  3–4. The real Flask service — with Milestone 12's rate limiting/
+     body-size middleware and Milestone 14's structured JSON logging wired
+     in exactly as production would use them — started as a genuine HTTP
+     server on a real socket and driven with real traffic covering 200,
+     422, 429, and 413 outcomes, with every resulting structured log line
+     captured and parsed as real JSON.
+  5. The resulting model + report artifacts uploaded through *both*
+     sibling projects' own, already-tested demo scripts
+     (`projects/04-aws-s3-storage-workflow` and
+     `projects/05-gcp-storage-workflow`), run as real subprocesses, with
+     SHA-256 integrity verified on both.
+  6. The Milestone 13 repo-wide CI-style check (`scripts/ci_check.py`) as
+     the final gate.
+  Writes a consolidated `reports/capstone_report.json` with every stage's
+  real, measured result.
+- `tests/test_capstone_integration.py` — 3 new tests (105/105 total for
+  the project), each targeting a specific seam a unit test structurally
+  can't see:
+  - `test_validated_training_run_is_both_saved_and_tracked` — a real run
+    must produce **both** a loadable model file on disk **and** a matching
+    row in the experiment tracker (M2+M5+M7 together).
+  - `test_full_request_lifecycle_composes_middleware_and_structured_logging`
+    — a tight 2-request rate-limit budget, three real requests (valid,
+    invalid, over-budget), asserting the exact status sequence
+    (200/422/429), that each produced a correctly-leveled real parsed-JSON
+    log line, and that all three got distinct `request_id`s (M3+M12+M14).
+  - `test_cross_project_artifact_upload_round_trips_through_s3_and_gcs` —
+    this project's own real, just-produced artifacts round-trip through
+    both sibling projects' real emulated cloud-storage workflows, run as
+    subprocesses (M10+M11).
+- Project README's new "Milestone 15" section: a single unified Mermaid
+  diagram showing the whole Phase 1 system (data → validation → training →
+  tracking/tuning → serving/middleware/logging → both emulated cloud
+  backends → the CI gate), an implementation guide with the real design
+  trade-offs made, and a 5-question interview-prep section.
+- Top-level `README.md`: added a short "Projects so far" section linking
+  every Phase 1 project with a one-line pitch (the full portfolio-front-page
+  rewrite is scoped to Milestone 57, so this is a light-touch addition, not
+  that pass).
+
+**A real bug found and fixed while building this, worth recording
+honestly:** the first version of the capstone script tried to import
+`projects/04-aws-s3-storage-workflow`'s and
+`projects/05-gcp-storage-workflow`'s client code directly in-process via
+`sys.path.insert`. Both sibling projects define their own top-level `src`
+package, and Python's module cache is keyed by dotted name, not filesystem
+path — so importing both in the same interpreter raised a real
+`ModuleNotFoundError` (the second project's `src.s3_client`-shaped import
+resolved against the *first* project's already-cached `src` package
+instead). Fixed by running each sibling project's own independently-tested
+demo script as a real subprocess instead of reimplementing their upload
+logic a third time in-process — which is also a more honest integration
+test, since it exercises the real, independently-shipped artifacts rather
+than a copy that could silently drift out of sync with them.
+
+**Real test output — the new capstone integration suite**
+(`python3 -m pytest tests/test_capstone_integration.py -v`):
+```
+tests/test_capstone_integration.py::test_validated_training_run_is_both_saved_and_tracked PASSED
+tests/test_capstone_integration.py::test_full_request_lifecycle_composes_middleware_and_structured_logging PASSED
+tests/test_capstone_integration.py::test_cross_project_artifact_upload_round_trips_through_s3_and_gcs PASSED
+
+3 passed in 3.39s
+```
+
+**Real test output — full project suite, confirming zero regressions**
+(`python3 -m pytest tests/ -v`, 105 tests total — the pre-existing 102 plus
+3 new):
+```
+105 passed in 18.82s
+```
+
+**Real end-to-end repo-wide check** (`./scripts/check.sh` from the repo
+root, all 5 projects):
+```
+[PASS] 01-classical-ml-pipeline: lint           ( 0.01s)  clean
+[PASS] 01-classical-ml-pipeline: tests          (19.63s)  105 passed in 18.82s
+[PASS] 02-embeddings-semantic-search: lint      ( 0.01s)  clean
+[PASS] 02-embeddings-semantic-search: tests     ( 1.23s)  12 passed in 0.75s
+[PASS] 03-semantic-search-engine: lint          ( 0.01s)  clean
+[PASS] 03-semantic-search-engine: tests         ( 1.37s)  21 passed in 0.90s
+[PASS] 04-aws-s3-storage-workflow: lint         ( 0.01s)  clean
+[PASS] 04-aws-s3-storage-workflow: tests        ( 8.13s)  47 passed in 7.87s
+[PASS] 05-gcp-storage-workflow: lint            ( 0.01s)  clean
+[PASS] 05-gcp-storage-workflow: tests           (12.86s)  55 passed in 12.58s
+[PASS] repo: secret scan                        ( 0.04s)  clean -- no credential-shaped strings found
+
+ci_check: all checks passed.
+```
+
+**Real, full run of the capstone script itself**
+(`python3 scripts/run_capstone_pipeline.py`, see
+`projects/01-classical-ml-pipeline/reports/capstone_report.json` for the
+complete, current machine-readable output):
+```
+=== Stage 1: data validation + features + training + evaluation (M2, M6, M7) ===
+  best_model=logistic_regression  roc_auc=0.9977
+=== Stage 2: real grid-search hyperparameter tuning (M6), tracked (M5) ===
+  best_params={'clf__C': 0.1}  best_cv_roc_auc=0.9962
+=== Stage 3+4: real Flask service (M3) + middleware (M12) + logging (M14) ===
+    INFO    GET /health -> 200
+    INFO    POST /predict -> 200
+    WARNING POST /predict -> 422
+    WARNING POST /predict -> 429
+=== Stage 5: upload artifacts to emulated S3 (M10) + GCS (M11) ===
+PASS: all artifacts uploaded, listed, retrieved, and verified byte-for-byte.
+PASS: all artifacts uploaded, listed, downloaded, verified byte-for-byte, and the generation-increment behavior was confirmed.
+=== Stage 6: repo-wide CI-style check (M13) ===
+ci_check: all checks passed.
+
+"all_stages_passed": true
+```
+
+**Skills covered:** the structural difference between a unit test (proves
+one component correct in isolation) and an integration test (proves
+composed components stay correct together), and why a 100%-green suite of
+the former can still hide a real bug in the seams; a real Python packaging
+pitfall (two sibling packages both named `src`, module-cache name
+collision) hit and fixed by choice of process boundary rather than code
+gymnastics; designing a single end-to-end demonstration script that
+threads a trained model through tuning, tracked experimentation, live
+HTTP-served traffic under rate-limiting/logging middleware, and two
+independent emulated cloud-storage backends, with every stage's output
+backed by a real on-disk report rather than an assumption; and writing a
+capstone README section whose Mermaid diagram and interview-prep questions
+are about the *system*, not a repeat of any one milestone's own
+already-documented section.
+
+**Hands-on assignment for you (beginner-friendly, ~20 min):**
+1. From `projects/01-classical-ml-pipeline/`, run
+   `python3 scripts/run_capstone_pipeline.py` yourself (takes ~40-60s) and
+   open the resulting `reports/capstone_report.json`. Confirm
+   `"all_stages_passed": true` and look at `stage_3_4_service_traffic`'s
+   `traffic` list — why does the third `/predict` request come back `429`
+   even though the payload itself is perfectly valid?
+2. Run `python3 -m pytest tests/test_capstone_integration.py -v` — confirm
+   you see the same `3 passed`. Open
+   `test_cross_project_artifact_upload_round_trips_through_s3_and_gcs` and,
+   in your own words, explain why it runs each sibling project's upload
+   script with `subprocess.run` instead of importing their Python modules
+   directly — what real problem did that avoid?
+3. Open the new "Milestone 15" Mermaid diagram in
+   `projects/01-classical-ml-pipeline/README.md`. Pick any one arrow in
+   the diagram and trace it back to the specific function call in the
+   actual source code that it represents.
+
+Report back in chat what you found for #1 and #2 — that's what gets logged
+in `LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none — this milestone
+needed no new packages, external services, or credentials; it's pure
+integration of already-built, already-tested pieces.
+
+**Tomorrow (2026-12-11 AM):** Phase 2 begins — Milestone 16: document
+ingestion & chunking pipeline (free local text data) with tests for chunk
+boundaries and metadata preservation. This starts the RAG/vector-database
+phase of the program.
+
+---
 
 ## 2026-12-10 (AM) — Milestone 14: Logging & observability basics
 

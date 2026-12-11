@@ -1,0 +1,54 @@
+{
+  "stage_1_train_and_validate": {
+    "best_model": "logistic_regression",
+    "best_roc_auc": 0.9976851851851851
+  },
+  "stage_2_hyperparameter_search": {
+    "best_params": {
+      "clf__C": 0.1
+    },
+    "best_cv_roc_auc": 0.9962204081632653
+  },
+  "stage_3_4_service_traffic": {
+    "traffic": [
+      [
+        "health",
+        200
+      ],
+      [
+        "predict_ok",
+        200
+      ],
+      [
+        "predict_422",
+        422
+      ],
+      [
+        "predict_429",
+        429
+      ],
+      [
+        "predict_413",
+        413
+      ]
+    ],
+    "log_line_count": 5
+  },
+  "stage_5_cloud_upload": {
+    "s3": {
+      "exit_code": 0,
+      "all_integrity_ok": true,
+      "n_uploaded": 4
+    },
+    "gcs": {
+      "exit_code": 0,
+      "all_integrity_ok": true,
+      "n_uploaded": 4
+    }
+  },
+  "stage_6_ci_check": {
+    "exit_code": 0,
+    "passed": true
+  },
+  "all_stages_passed": true
+}

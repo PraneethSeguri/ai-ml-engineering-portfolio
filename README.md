@@ -19,6 +19,23 @@ work, and commits + pushes it here.
 - `pyproject.toml` — repo-wide `ruff` lint configuration (Milestone 13), shared by
   every project under `projects/*/` and by `scripts/` itself.
 
+## Projects so far (Phase 1, Milestones 1–15)
+
+- `projects/01-classical-ml-pipeline/` — the Phase 1 flagship: a trained
+  classical-ML model (breast-cancer classification) served behind a Flask
+  API with rate limiting, body-size limits, structured JSON logging,
+  experiment tracking, hyperparameter search, and data validation — see its
+  **Milestone 15 "Phase 1 capstone"** section for how all of those pieces
+  are tied together and integration-tested as one system.
+- `projects/02-embeddings-semantic-search/` — local sentence embeddings
+  (TF-IDF + SVD) with tested similarity properties.
+- `projects/03-semantic-search-engine/` — a from-scratch vector index +
+  semantic search engine built on Project 02's embeddings.
+- `projects/04-aws-s3-storage-workflow/` — an S3-shaped storage workflow
+  (emulated, boto3-style client) for Project 01's model artifacts.
+- `projects/05-gcp-storage-workflow/` — the GCS-shaped equivalent
+  (emulated, real generation-based versioning semantics).
+
 ## Status
 
 Restarted on 2026-12-04 with a clean, empty repository (no prior project files existed

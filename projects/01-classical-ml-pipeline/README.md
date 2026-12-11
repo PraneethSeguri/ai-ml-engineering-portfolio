@@ -1546,3 +1546,285 @@ reading it from a terminal or a test's `StringIO`; and (3) the separate,
 access-controlled audit log mentioned above, for the legitimate cases where
 someone really does need to see what was actually sent, with its own
 tighter access policy than the general operational log.
+
+---
+
+## Milestone 15 — Phase 1 capstone: the whole service, tied together
+
+### What it does (plain language)
+
+Milestones 2–14 each built and tested one real piece: a trained model, an
+API that serves it, a container that ships it, a tracker that records every
+run, a search that tunes it, a validator that guards its inputs, rate
+limiting and body-size limits that protect it under load, a CI-style check
+that keeps the whole repo honest, structured logging that makes it
+debuggable in production, and two emulated cloud-storage workflows (in
+sibling projects 04/05) that can hold its artifacts. Every one of those
+pieces already had its own tests proving it works *by itself*. This
+milestone is the capstone specifically because none of those tests proved
+the pieces still behave correctly **wired together, in the order a real
+deployment actually uses them** — so this milestone adds exactly that: a
+single real, runnable, end-to-end execution (`scripts/run_capstone_pipeline.py`)
+plus three new integration tests (`tests/test_capstone_integration.py`)
+that exercise the real seams between milestones, not just the milestones
+in isolation.
+
+### Architecture — the whole Phase 1 system in one diagram
+
+```mermaid
+flowchart TB
+    subgraph Data["Data in (M2, M7)"]
+        RAW["sklearn built-in\nbreast-cancer dataset"]
+        VAL["validate_raw_dataframe /\nvalidate_engineered_dataframe\n(src/data_validation.py)"]
+    end
+
+    subgraph Train["Training (M2, M6)"]
+        FEAT["add_engineered_features +\nfit_scaler (src/features.py)"]
+        SEARCH["GridSearchCV + StratifiedKFold\n(src/hyperparameter_search.py)"]
+        TRAINALL["train_all: LogReg + RandomForest\n(src/train.py)"]
+        EVAL["evaluate_model: accuracy, F1,\nROC-AUC (src/evaluate.py)"]
+    end
+
+    subgraph Track["Tracking (M5)"]
+        TRACKER["ExperimentTracker\n(SQLite + JSONL,\nsrc/experiment_tracking.py)"]
+    end
+
+    subgraph Serve["Serving (M3, M12, M14)"]
+        APP["Flask app (service/app.py)"]
+        MW["RateLimiter +\nMAX_CONTENT_LENGTH\n(service/middleware.py)"]
+        LOG["JSONFormatter structured logs\n(service/logging_config.py)"]
+        DOCKER["Dockerfile\n(M4 container)"]
+    end
+
+    subgraph Cloud["Emulated cloud storage (M10, M11 — sibling projects)"]
+        S3["S3-shaped emulator\n(projects/04)"]
+        GCS["GCS-shaped emulator\n(projects/05)"]
+    end
+
+    subgraph Gate["Quality gate (M13)"]
+        CI["scripts/check.sh:\nruff lint + pytest + secret scan\nacross every project"]
+    end
+
+    RAW --> VAL --> FEAT
+    FEAT --> SEARCH
+    FEAT --> TRAINALL --> EVAL --> TRACKER
+    SEARCH --> TRACKER
+    EVAL -->|"best model\n.joblib + results.json"| APP
+    APP --> MW --> LOG
+    APP -->|"docker build"| DOCKER
+    EVAL -->|"artifacts"| S3
+    EVAL -->|"artifacts"| GCS
+    Train -.-> CI
+    Serve -.-> CI
+    Cloud -.-> CI
+```
+
+### What's genuinely new in this milestone (not a rehash of M3–M14)
+
+- **`scripts/run_capstone_pipeline.py`** — one script that runs all six
+  stages above as real, in-order, dependency-respecting execution: (1) a
+  real validated-training-and-evaluation run, (2) a real grid-search tuning
+  pass logged as its own tracked experiment, (3)+(4) the real Flask service
+  — with rate limiting and structured JSON logging wired in exactly as
+  production would use them, not a stripped-down test double — started as
+  a genuine HTTP server and driven with real traffic covering 200, 422,
+  429, and 413 outcomes, (5) the resulting artifacts uploaded through
+  *both* sibling projects' real emulated-cloud-storage demo scripts with
+  SHA-256 integrity verified on each, and (6) the repo-wide M13 CI check as
+  the final gate. It writes `reports/capstone_report.json` — a single
+  file an interviewer (or a future session) can open to see every stage's
+  real, measured result in one place.
+- **`tests/test_capstone_integration.py`** (3 new tests, 105/105 total for
+  the project) — proves the *seams* between milestones, each one targeting
+  a specific way composed pieces could silently break even though every
+  individual milestone's own tests stayed green:
+  - a training run must be **both** saved to disk **and** tracked in the
+    experiment database with matching metrics (M2+M5+M7 together) — it's
+    possible for one to succeed while the other silently doesn't if the
+    wiring between `run_pipeline()` and `ExperimentTracker` ever drifted;
+  - a tight-budget rate limiter, structured logging, and request validation
+    must agree with each other request-by-request — a 422 must not itself
+    consume rate-limit budget differently than a 200 does, every outcome
+    (200/422/429) must appear as a correctly-leveled real parsed-JSON log
+    line, and every request must get its own distinct `request_id` even
+    under the same tight budget (M3+M12+M14 together);
+  - the artifacts this project's own training run just produced must
+    round-trip byte-for-byte through **both** sibling projects' real,
+    already-tested upload workflows (M10+M11), run as real subprocesses
+    rather than re-implemented in-process — because projects 04 and 05
+    each define their own top-level `src` package, importing both into one
+    interpreter via `sys.path` tricks would silently shadow one with the
+    other. That's a real Python packaging pitfall worth knowing about, not
+    just a test-authoring inconvenience, and it's the reason the capstone
+    script also shells out to each sibling project's own demo script
+    instead of reimplementing their upload logic a third time.
+
+### Real test output
+
+`tests/test_capstone_integration.py` (`python3 -m pytest tests/test_capstone_integration.py -v`):
+```
+tests/test_capstone_integration.py::test_validated_training_run_is_both_saved_and_tracked PASSED
+tests/test_capstone_integration.py::test_full_request_lifecycle_composes_middleware_and_structured_logging PASSED
+tests/test_capstone_integration.py::test_cross_project_artifact_upload_round_trips_through_s3_and_gcs PASSED
+
+3 passed in 3.39s
+```
+
+Full project suite, confirming zero regressions (`python3 -m pytest tests/ -v`):
+```
+105 passed in 18.82s
+```
+
+Repo-wide CI-style check (`./scripts/check.sh` from the repo root), all 5
+projects plus the secret scan, after adding this milestone's new files:
+```
+[PASS] 01-classical-ml-pipeline: lint           ( 0.01s)  clean
+[PASS] 01-classical-ml-pipeline: tests          (19.63s)  105 passed in 18.82s
+[PASS] 02-embeddings-semantic-search: lint      ( 0.01s)  clean
+[PASS] 02-embeddings-semantic-search: tests     ( 1.23s)  12 passed in 0.75s
+[PASS] 03-semantic-search-engine: lint          ( 0.01s)  clean
+[PASS] 03-semantic-search-engine: tests         ( 1.37s)  21 passed in 0.90s
+[PASS] 04-aws-s3-storage-workflow: lint         ( 0.01s)  clean
+[PASS] 04-aws-s3-storage-workflow: tests        ( 8.13s)  47 passed in 7.87s
+[PASS] 05-gcp-storage-workflow: lint            ( 0.01s)  clean
+[PASS] 05-gcp-storage-workflow: tests           (12.86s)  55 passed in 12.58s
+[PASS] repo: secret scan                        ( 0.04s)  clean -- no credential-shaped strings found
+
+ci_check: all checks passed.
+```
+
+Real end-to-end run of the capstone script itself
+(`python3 scripts/run_capstone_pipeline.py`, abbreviated — see
+`reports/capstone_report.json` for the full, current output):
+```
+=== Stage 1: data validation + features + training + evaluation (M2, M6, M7) ===
+  best_model=logistic_regression  roc_auc=0.9977
+=== Stage 2: real grid-search hyperparameter tuning (M6), tracked (M5) ===
+  best_params={'clf__C': 0.1}  best_cv_roc_auc=0.9962
+=== Stage 3+4: real Flask service (M3) + middleware (M12) + logging (M14) ===
+    INFO    GET /health -> 200
+    INFO    POST /predict -> 200
+    WARNING POST /predict -> 422
+    WARNING POST /predict -> 429
+=== Stage 5: upload artifacts to emulated S3 (M10) + GCS (M11) ===
+PASS: all artifacts uploaded, listed, retrieved, and verified byte-for-byte.
+PASS: all artifacts uploaded, listed, downloaded, verified byte-for-byte, and the generation-increment behavior was confirmed.
+=== Stage 6: repo-wide CI-style check (M13) ===
+ci_check: all checks passed.
+
+"all_stages_passed": true
+```
+
+### Implementation guide
+
+Run the whole capstone (from `projects/01-classical-ml-pipeline/`):
+```bash
+python3 scripts/run_capstone_pipeline.py   # full 6-stage real run, ~40-60s
+python3 -m pytest tests/ -v                # full project suite, 105 tests
+cd ../.. && ./scripts/check.sh             # repo-wide CI-style check
+```
+
+**Design decisions and trade-offs actually made:**
+- **Why shell out to the sibling projects' own scripts instead of
+  importing their client/workflow code directly?** Tried the in-process
+  import first; it fails for a real reason, not a style preference — both
+  `projects/04-aws-s3-storage-workflow` and `projects/05-gcp-storage-workflow`
+  define their own top-level `src` package, and Python's module cache keys
+  modules by name, so importing `projects/04`'s `src.s3_client` and then
+  `projects/05`'s `src.gcs_client` in the same interpreter silently returns
+  the *first* project's `src` package contents for both imports (or raises
+  `ModuleNotFoundError` depending on import order) — a real, reproducible
+  bug this milestone hit and fixed, not a hypothetical. Running each
+  sibling project's own already-tested demo script as a subprocess sidesteps
+  the collision entirely and is arguably more honest: it proves the real,
+  independently-shipped M10/M11 artifacts work end-to-end, rather than a
+  rewritten copy of their logic that could drift out of sync.
+- **Why a tight `rate_limit_max_requests=2` for the capstone's own traffic
+  demo, rather than the production default?** To reliably exercise a real
+  429 in a handful of requests without `time.sleep()`-based flakiness —
+  the same "make the interesting case happen on purpose, fast and
+  deterministically" principle Milestone 12's own fake-clock tests already
+  use, just applied here as a live, request-driven demonstration.
+- **Why is `capstone_report.json` a *new* file rather than folding into
+  `results.json`?** `results.json` is Milestone 2's contract (consumed by
+  the service at startup and by the experiment tracker); overloading it
+  with capstone-run metadata would change an existing file's meaning for
+  every other consumer. A separate report file keeps the capstone's own
+  multi-stage output self-contained and it's clear from the name alone
+  what produced it.
+- **What's still a real limitation, stated plainly:** the capstone script
+  is a real, repeatable *demonstration* run — it's not itself wired into
+  the Milestone 13 CI check as a required step (it takes ~40-60s and opens
+  real sockets, which is a worse fit for a fast local lint+test gate than
+  for an on-demand or scheduled end-to-end smoke test). The three new
+  `pytest` integration tests are what *is* wired into CI, and they cover
+  the same real seams faster and more narrowly.
+
+### Interview prep
+
+**Q: Every one of your milestones already had its own tests. Why did you
+need a separate "capstone" with more tests — wasn't the project already
+proven to work?**
+A: Each milestone's tests prove that one piece works in isolation — the
+rate limiter behaves correctly against a fake clock, the logger emits
+valid JSON, the S3 emulator round-trips bytes. None of them run the pieces
+*together*, in the order a real deployment actually exercises them. The
+capstone's integration tests caught exactly the kind of bug that isolated
+unit tests structurally can't see — for example, I found a real
+`ModuleNotFoundError`/package-shadowing bug the first time I tried to
+exercise the S3 and GCS workflows from the same Python process, which none
+of either project's own (perfectly passing) unit test suite would ever
+surface, because neither one imports the other.
+
+**Q: Walk me through one specific seam your integration tests check that a
+unit test couldn't.**
+A: `test_full_request_lifecycle_composes_middleware_and_structured_logging`
+sends three requests against a 2-request rate-limit budget and asserts the
+exact sequence of HTTP statuses (200, 422, 429) *and* that each one
+produced a correctly-leveled real parsed-JSON log line with its own unique
+request ID. Milestone 12's tests prove the rate limiter is correct in
+isolation; Milestone 14's tests prove the logger is correct in isolation.
+Neither proves that a 422 (an *application*-level rejection) interacts
+correctly with the rate limiter's budget accounting, or that the logger
+doesn't somehow double-log or mislabel a request that both the validator
+and the rate limiter touched. Only running them together, for real, checks
+that.
+
+**Q: If you had another day on this phase, what would you build next?**
+A: Wiring the capstone script's six stages into a proper CI pipeline stage
+(currently it's a manual/scheduled smoke test, not part of `scripts/check.sh`
+itself, precisely because it's slower and opens real sockets) with a time
+budget and retry policy, and adding a seventh stage that actually pulls the
+uploaded artifact back out of the S3/GCS emulator and re-serves it from a
+freshly started Flask process — proving the full "trained here, stored
+there, served from there" loop, not just "stored there and verified
+in-place."
+
+**Q: What's the single biggest thing this capstone taught you about
+testing that the individual milestones didn't?**
+A: That passing unit tests for every component is necessary but not
+sufficient — integration bugs live specifically in the gaps between
+components' own test suites, by definition, so they need their own
+dedicated tests that deliberately drive multiple real components at once
+rather than mocking the ones you're not "testing today."
+
+**Q: Why run the sibling projects' upload scripts as real subprocesses in
+a test, instead of mocking the HTTP calls?**
+A: Because the whole point of this milestone is proving real composition,
+and a mock of the S3/GCS emulator would just be testing that my mock
+behaves the way I assume it does — it wouldn't catch the actual
+`ModuleNotFoundError` packaging bug I hit, or a real regression in either
+sibling project's own emulator code. It's slower (each subprocess takes a
+few seconds), which is a real and acknowledged trade-off, but for three
+tests that run on every `./scripts/check.sh` invocation, that cost is
+worth the extra confidence of testing the real thing.
+
+**Q: How did you decide what belonged in the capstone script versus in
+the tests?**
+A: The tests assert correctness on a narrow set of seams and need to be
+fast and deterministic enough to run on every commit; the script is a
+broader, slower, more "show the whole story" demonstration meant to be run
+on demand or on a schedule and read by a human (or pasted into a progress
+log), not asserted against in milliseconds. Keeping them separate means
+neither has to compromise — the tests stay fast and focused, the script
+stays comprehensive and readable.
