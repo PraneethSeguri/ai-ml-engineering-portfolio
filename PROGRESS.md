@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 15 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 16 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,111 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-11 (AM) — Milestone 16: Document ingestion & chunking pipeline (Phase 2 start)
+
+**Milestone:** #16 on `ROADMAP.md` — "Document ingestion & chunking pipeline
+(free local text data) with tests for chunk boundaries and metadata
+preservation." This is the first Phase 2 milestone (Applied NLP, RAG &
+Vector Databases), following directly from the Phase 1 capstone
+(Milestone 15, completed 2026-12-10 PM).
+
+**What was built:**
+- `projects/06-document-ingestion-chunking/` — a new project, not a repaint
+  of an earlier one.
+- `data/corpus.py` — 5 original, free, local short documents (no download,
+  no API key, no scraping) covering real ML topics (overfitting,
+  train/val/test splits, embeddings, RAG, why chunking matters), written
+  specifically so Milestone 17 (vector DB) and 19 (full RAG) have a real
+  multi-document, multi-topic corpus to retrieve across.
+- `src/loader.py` — `Document` dataclass + `load_from_records` /
+  `load_from_directory` / `load_builtin_corpus`. Normalizes unicode (NFC)
+  and line endings before chunking so character offsets stay stable, and
+  rejects empty text / missing fields / duplicate `doc_id`s at ingestion
+  time rather than letting a bad input surface later as a confusing
+  chunking bug.
+- `src/chunker.py` — two strategies: `chunk_fixed_size` (character windows +
+  configurable overlap) and `chunk_by_sentences` (packs whole sentences up
+  to `max_chars`, sentence-granularity overlap, never splits a sentence
+  across chunks — a single oversized sentence is kept whole and flagged in
+  its chunk's metadata rather than truncated). Sentence splitting uses a
+  hand-rolled regex (`nltk`/`spacy` confirmed not installed and not
+  installable — no network access to PyPI, same root cause as every prior
+  milestone's substitutions), explicitly tested against the one real false
+  split case in this repo's own text (decimal numbers like "3.01s").
+- `scripts/run_ingestion.py` — runs both strategies over the full corpus,
+  prints a summary, writes `reports/chunking_report.json` with real figures.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/06-document-ingestion-chunking/`):
+
+```
+35 passed in 0.07s
+```
+
+Test coverage specifically targets this milestone's two required
+properties: **boundary correctness** (no chunk exceeds its configured size;
+consecutive chunks overlap by exactly the configured amount; the entire
+source text is covered with no gaps; the sentence-aware strategy never
+splits a sentence, verified by checking every real sentence appears intact
+in some chunk) and **metadata preservation** (every chunk's `doc_id`,
+`title`, `source` match its source document; `chunk_id`s are globally
+unique; `start_char:end_char` sliced from the original text reproduces the
+chunk's text exactly, byte for byte).
+
+**Real demonstration run** (`python3 scripts/run_ingestion.py`, full output
+and discussion of the one deliberately-not-a-bug anomaly — a sentence-aware
+chunk exceeding its nominal `max_chars` because an oversized single
+sentence is kept whole rather than truncated — in the project README):
+
+| Strategy | Chunks (5 docs) | Avg chars | Min | Max |
+|---|---|---|---|---|
+| fixed_size | 18 | 366.9 | 202 | 400 |
+| sentence_aware | 25 | 284.5 | 103 | 430 |
+
+**Repo-wide verification:** ran `bash scripts/check.sh -v` (Milestone 13's
+CI-style check) across all 6 projects after adding this one — lint clean,
+secret scan clean, and all project test suites green, including the 3
+pre-existing projects whose `reports/*.json`/`.db`/`.jsonl` files changed as
+a normal side effect of their own tests re-running (same documented pattern
+as Milestone 9's log):
+
+```
+01-classical-ml-pipeline: tests        105 passed in 20.93s
+02-embeddings-semantic-search: tests    12 passed in 1.06s
+03-semantic-search-engine: tests        21 passed in 1.01s
+04-aws-s3-storage-workflow: tests       47 passed in 6.38s
+05-gcp-storage-workflow: tests          55 passed in 11.12s
+06-document-ingestion-chunking: tests   35 passed in 0.03s
+repo: secret scan                       clean
+ci_check: all checks passed.
+```
+
+**Skills covered:** document ingestion/normalization, two real chunking
+strategies (fixed-size vs. sentence-aware) and their actual trade-offs,
+chunk-boundary testing methodology (coverage, overlap, no-mid-sentence-split
+invariants), metadata/provenance design for RAG citations, honest toolchain
+substitution when NLP libraries aren't installable.
+
+**Hands-on assignment for you (beginner-friendly, ~20 min):** see the
+"Hands-on assignment for you" section at the bottom of
+`projects/06-document-ingestion-chunking/README.md` — compare chunk counts
+for the longest document, test the oversized-sentence edge case by changing
+a test parameter, and verify a real 80-character overlap between two
+consecutive fixed-size chunks character-for-character.
+
+Report back in chat what you found — that's what gets logged in
+`LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today.
+
+**Tomorrow (PM session):** Milestone 17 — index this project's chunks in a
+vector database (FAISS/Chroma, or a local from-scratch substitute if those
+aren't installable, following the same pattern as Milestone 9's
+`VectorIndex`) and test retrieval relevance on known query/answer pairs
+against this real corpus.
+
+---
 
 ## 2026-12-10 (PM) — Milestone 15: Phase 1 capstone — tying Milestones 3–14 together
 

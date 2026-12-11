@@ -1,8 +1,8 @@
 {
   "bucket": "ml-pipeline-artifacts-gcs",
-  "started_at": 1796952081.6756358,
-  "finished_at": 1796952081.9983482,
-  "duration_seconds": 0.3227,
+  "started_at": 1796995044.7007997,
+  "finished_at": 1796995045.028208,
+  "duration_seconds": 0.3274,
   "all_integrity_ok": true,
   "uploads": [
     {
@@ -13,7 +13,7 @@
       "retrieved_sha256": "3d7826de8591ad5b8c40c7c23e955d3befe09855bd0a6433d229a20bcd87b47c",
       "integrity_ok": true,
       "md5_hash": "z04E/2/8aBYKyGbBcE/ceA==",
-      "generation": 9
+      "generation": 1
     },
     {
       "local_path": "/home/claude/ai-ml-engineering-portfolio/projects/01-classical-ml-pipeline/models/random_forest.joblib",
@@ -23,7 +23,7 @@
       "retrieved_sha256": "bad09c3565781765fda1630849260ae905e411d31bdf901f39517bec7dbff45b",
       "integrity_ok": true,
       "md5_hash": "PxiPhkitB9SVycqt/uxr/A==",
-      "generation": 5
+      "generation": 1
     },
     {
       "local_path": "/home/claude/ai-ml-engineering-portfolio/projects/01-classical-ml-pipeline/reports/results.json",
@@ -33,7 +33,7 @@
       "retrieved_sha256": "26f9d702c8ad8279fec55f0a515670d61c7593aad131ad4781d171c429ad4493",
       "integrity_ok": true,
       "md5_hash": "alUgzPJNyZS1/9nOC6X/lw==",
-      "generation": 5
+      "generation": 1
     },
     {
       "local_path": "/home/claude/ai-ml-engineering-portfolio/projects/01-classical-ml-pipeline/reports/hyperparameter_search.json",
@@ -43,13 +43,13 @@
       "retrieved_sha256": "c3fe5d4512f95f7e9ab0d6126b9936c21a886c68a21783822ab35d653a6830f2",
       "integrity_ok": true,
       "md5_hash": "or7HVTDDyqRhu2zIZUOKDA==",
-      "generation": 5
+      "generation": 1
     }
   ],
   "generation_check": {
     "blob_name": "project-01-artifacts/logistic_regression.joblib",
-    "first_generation": 9,
-    "second_generation": 10,
+    "first_generation": 1,
+    "second_generation": 2,
     "generation_increased": true,
     "second_upload_content_changed": true
   }

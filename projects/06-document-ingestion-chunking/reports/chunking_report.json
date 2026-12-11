@@ -1,0 +1,56 @@
+{
+  "documents": [
+    {
+      "doc_id": "doc-001",
+      "title": "What is Overfitting",
+      "char_count": 1028,
+      "fixed_size_chunks": 3,
+      "sentence_aware_chunks": 5
+    },
+    {
+      "doc_id": "doc-002",
+      "title": "Train/Validation/Test Splits",
+      "char_count": 887,
+      "fixed_size_chunks": 3,
+      "sentence_aware_chunks": 5
+    },
+    {
+      "doc_id": "doc-003",
+      "title": "Embeddings in Plain Language",
+      "char_count": 999,
+      "fixed_size_chunks": 3,
+      "sentence_aware_chunks": 3
+    },
+    {
+      "doc_id": "doc-004",
+      "title": "Retrieval-Augmented Generation (RAG)",
+      "char_count": 1489,
+      "fixed_size_chunks": 5,
+      "sentence_aware_chunks": 6
+    },
+    {
+      "doc_id": "doc-005",
+      "title": "Why Chunk Documents at All",
+      "char_count": 1162,
+      "fixed_size_chunks": 4,
+      "sentence_aware_chunks": 6
+    }
+  ],
+  "overall": {
+    "num_documents": 5,
+    "fixed_size": {
+      "strategy": "fixed_size",
+      "num_chunks": 18,
+      "avg_chunk_chars": 366.9,
+      "min_chunk_chars": 202,
+      "max_chunk_chars": 400
+    },
+    "sentence_aware": {
+      "strategy": "sentence_aware",
+      "num_chunks": 25,
+      "avg_chunk_chars": 284.5,
+      "min_chunk_chars": 103,
+      "max_chunk_chars": 430
+    }
+  }
+}

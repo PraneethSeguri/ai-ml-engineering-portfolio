@@ -146,8 +146,17 @@ Constraints for every milestone:
     tests passing, all 5 projects + secret scan green. *(Done — Day 7 PM)*
 
 ## Phase 2 — Applied NLP, RAG & Vector Databases (Milestones 16–30, ~Days 8–15)
-16. [ ] Document ingestion & chunking pipeline (free local text data) with tests for
-    chunk boundaries and metadata preservation.
+16. [x] Document ingestion & chunking pipeline (free local text data) with tests for
+    chunk boundaries and metadata preservation. Built two real strategies
+    (`chunk_fixed_size`, character windows + overlap; `chunk_by_sentences`,
+    whole-sentence packing that never splits a sentence, with a single
+    oversized sentence kept whole rather than truncated) over a 5-document
+    free local corpus written for this project. `nltk`/`spacy` unavailable
+    (no network access to install, same substitution discipline as every
+    prior milestone); built a regex-based sentence splitter instead,
+    tested against the one real false-split case in this repo's own text.
+    See `projects/06-document-ingestion-chunking/`, 35/35 tests passing.
+    *(Done — Day 8 AM)*
 17. [ ] Vector database project: index Milestone 16's chunks in Chroma or FAISS;
     test retrieval relevance on known query/answer pairs.
 18. [ ] Local/free-tier LLM integration (e.g. a small local model via `transformers`/

@@ -1,8 +1,8 @@
 {
   "bucket": "ml-pipeline-artifacts",
-  "started_at": 1796952080.74464,
-  "finished_at": 1796952080.7742772,
-  "duration_seconds": 0.0296,
+  "started_at": 1796995043.7848043,
+  "finished_at": 1796995043.8162005,
+  "duration_seconds": 0.0314,
   "all_integrity_ok": true,
   "uploads": [
     {

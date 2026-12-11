@@ -279,3 +279,25 @@ work.
   around: a passing unit-test suite per component does not imply the
   components behave correctly when composed, because the composition
   itself is untested surface area by definition.
+- [Pinecone — "Chunking Strategies for LLM Applications"](https://www.pinecone.io/learn/chunking-strategies/) —
+  background consulted while designing Milestone 16's two chunking
+  strategies: the fixed-size-vs-content-aware trade-off (hard size bound
+  vs. respecting semantic boundaries like sentences/paragraphs) and the
+  rationale for overlap between chunks, which this project implements for
+  both strategies (character-granularity for `chunk_fixed_size`,
+  sentence-granularity for `chunk_by_sentences`) and tests directly rather
+  than just asserting.
+- [LangChain docs — Text Splitters](https://python.langchain.com/docs/concepts/text_splitters/) —
+  background on how a mainstream RAG framework frames the same problem
+  (`RecursiveCharacterTextSplitter`'s "try larger semantic units first,
+  fall back to smaller ones" approach) — read for comparison, not copied;
+  Milestone 16 builds the hand-rolled equivalent first so the actual
+  mechanics are understood before Milestone 21 rebuilds this pipeline with
+  LangChain's own abstractions and the README there can compare them
+  honestly, the same "build it by hand first, then compare" discipline
+  Milestone 10's hand-rolled boto3-shaped client used for S3.
+- [Python docs — `re` module, lookahead/lookbehind assertions](https://docs.python.org/3/library/re.html#regular-expression-syntax) —
+  consulted while building `split_into_sentences`'s negative lookbehind
+  (`(?<!\d)`) so a decimal number like "3.01" is not mistaken for two
+  sentences — a real false-split case this repo's own text (test timing
+  output like "3.01s" elsewhere in the repo) would otherwise have hit.
