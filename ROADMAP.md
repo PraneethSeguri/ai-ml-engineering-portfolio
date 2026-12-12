@@ -171,8 +171,19 @@ Constraints for every milestone:
     hand-labeled query/answer pairs: hit_rate@1 = 0.9375, mean recall@3 =
     1.0, MRR = 0.9688. See `projects/07-vector-db-chunks/`, 50/50 tests
     passing. *(Done — Day 8 PM)*
-18. [ ] Local/free-tier LLM integration (e.g. a small local model via `transformers`/
+18. [x] Local/free-tier LLM integration (e.g. a small local model via `transformers`/
     `llama.cpp`, or a free-tier hosted API requiring no billing) for answer generation.
+    `transformers`/`torch`/`llama-cpp-python` unavailable and a live hosted-API call was
+    network-rejected (same substitution discipline as every prior milestone). Built a
+    real, from-scratch local generative language model (`src/ngram_lm.py`, word-level
+    n-gram with stupid-backoff smoothing, temperature sampling, perplexity evaluation)
+    to demonstrate real LLM-integration mechanics, plus a context-grounded extractive
+    answer generator (`src/answer_generator.py`) as the backend actually used for RAG
+    answers, both behind a shared `LLMClient` interface for a future real model to slot
+    into. grounded_and_relevant_rate = 1.0 over Milestone 17's 16 hand-labeled eval
+    queries; caught and fixed a real citation bug (provenance metadata used instead of
+    per-document identity) via a failing integration test. See
+    `projects/08-local-llm-generation/`, 33/33 tests passing. *(Done — Day 9 AM)*
 19. [ ] Full RAG pipeline: retrieval (M17) + generation (M18), end-to-end tested.
 20. [ ] RAG evaluation harness: retrieval precision/recall and basic answer-grounding
     checks (e.g. citation/source overlap) with a small labeled eval set.

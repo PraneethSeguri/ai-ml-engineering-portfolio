@@ -332,3 +332,34 @@ work.
   deliberately — `src/index_pipeline.py`'s module docstring explains
   precisely why importing Milestone 16's and Milestone 8's modules by flat
   name (not as `import src.whatever`) avoids repeating that earlier real bug.
+
+## 2026-12-12 (AM) — Project 08 (local LLM integration for RAG answer generation)
+
+- [Brants, Popat, Xu, Och, Dean — "Large Language Models in Machine
+  Translation" (2007)](https://aclanthology.org/D07-1090/) — the original
+  published source for **stupid backoff** smoothing, the technique
+  `src/ngram_lm.py`'s `next_token_distribution` implements (back off to a
+  shorter context discounted by a fixed `alpha=0.4` rather than redistribute
+  a Kneser-Ney-style discounted probability mass) — read to confirm this is
+  a real, still-practically-used engineering trade-off and not an invented
+  simplification.
+- [Jurafsky & Martin, *Speech and Language Processing* — Ch. 3, N-gram
+  Language Models](https://web.stanford.edu/~jurafsky/slp3/3.pdf) —
+  background on n-gram counting, backoff vs. interpolation, and perplexity
+  as the standard intrinsic evaluation metric for a language model
+  (`exp(-mean log P(token))`), which `NgramLanguageModel.perplexity()`
+  implements from scratch.
+- [Hugging Face — "How to generate text: using different decoding methods
+  for language generation"](https://huggingface.co/blog/how-to-generate) —
+  read for the standard temperature-scaling formula
+  (`p_i ** (1/T)`, renormalized) `NgramLanguageModel.generate()` uses, so
+  this project's decoding control surface matches what a real transformer's
+  `generate()` call exposes, even though the underlying distribution here
+  comes from n-gram counts rather than a neural forward pass.
+- [Pinecone — "Retrieval Augmented Generation"](https://www.pinecone.io/learn/retrieval-augmented-generation/) —
+  background on extractive vs. generative answer synthesis as two real,
+  legitimate RAG answer-generation strategies (not "real LLM" vs. "fallback
+  hack"), read while deciding and then documenting in this project's README
+  why `answer_generator.py`'s context-grounded extractive approach, not the
+  n-gram model, is the backend actually used for RAG answers at this
+  project's scale.

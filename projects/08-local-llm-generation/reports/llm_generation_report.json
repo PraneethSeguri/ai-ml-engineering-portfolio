@@ -1,0 +1,226 @@
+{
+  "ngram_lm": {
+    "order": 3,
+    "vocab_size": 339,
+    "n_train_sentences": 22,
+    "n_held_out_sentences": 5,
+    "mean_perplexity_train": 1.69,
+    "mean_perplexity_held_out": 3215.8,
+    "mean_perplexity_shuffled_control": 5223.94,
+    "sample_generations": {
+      "temperature=0.3": "both have a maximum input length a context window, so that similar things end up with similar vectors.",
+      "temperature=1.0": "are usually neural third, those retrieved, even when a model classical fallback is too simple to capture the real pattern at all,",
+      "temperature=1.5": "and test that generalizes <s> retrieval augmented once similar both training embedded with its confidently data language retrieved trees svd, which is why a"
+    }
+  },
+  "rag_generation": {
+    "n_results_per_query": 3,
+    "num_eval_queries": 16,
+    "grounded_and_relevant_rate": 1.0,
+    "per_query": [
+      {
+        "query": "What is overfitting in machine learning?",
+        "relevant_doc_ids": [
+          "doc-001"
+        ],
+        "retrieved_doc_ids": [
+          "doc-001"
+        ],
+        "grounded": true,
+        "answer": "Overfitting happens when a model learns the noise and idiosyncrasies of its training data instead of the underlying pattern that generalizes to new data. A classic sign of overfitting is a model that scores very highly on training data but much worse on held-out validation or test data. Common ways to reduce overfitting include: gathering more training data, simplifying the model (fewer parameters, shallower trees, stronger regularization such as L1/L2 penalties), using cross-validation to pick hyperparameters instead of the test set, and techniques like dropout for neural networks. [What is Overfitting]",
+        "grounded_and_relevant": true
+      },
+      {
+        "query": "How can I reduce a model memorizing its training data instead of generalizing?",
+        "relevant_doc_ids": [
+          "doc-001"
+        ],
+        "retrieved_doc_ids": [
+          "doc-001",
+          "doc-004"
+        ],
+        "grounded": true,
+        "answer": "Overfitting happens when a model learns the noise and idiosyncrasies of its training data instead of the underlying pattern that generalizes to new data. A classic sign of overfitting is a model that scores very highly on training data but much worse on held-out validation or test data. Common ways to reduce overfitting include: gathering more training data, simplifying the model (fewer parameters, shallower trees, stronger regularization such as L1/L2 penalties), using cross-validation to pick hyperparameters instead of the test set, and techniques like dropout for neural networks. [What is Overfitting]",
+        "grounded_and_relevant": true
+      },
+      {
+        "query": "What's the difference between underfitting and overfitting?",
+        "relevant_doc_ids": [
+          "doc-001"
+        ],
+        "retrieved_doc_ids": [
+          "doc-001"
+        ],
+        "grounded": true,
+        "answer": "Overfitting happens when a model learns the noise and idiosyncrasies of its training data instead of the underlying pattern that generalizes to new data. A classic sign of overfitting is a model that scores very highly on training data but much worse on held-out validation or test data. The opposite failure mode, underfitting, happens when a model is too simple to capture the real pattern at all, and shows up as poor performance on both training and validation data. [What is Overfitting]",
+        "grounded_and_relevant": true
+      },
+      {
+        "query": "Why do we split data into training, validation, and test sets?",
+        "relevant_doc_ids": [
+          "doc-002"
+        ],
+        "retrieved_doc_ids": [
+          "doc-001",
+          "doc-002"
+        ],
+        "grounded": true,
+        "answer": "Splitting a dataset into training, validation, and test sets is how a model's ability to generalize is measured honestly. A classic sign of overfitting is a model that scores very highly on training data but much worse on held-out validation or test data. Overfitting happens when a model learns the noise and idiosyncrasies of its training data instead of the underlying pattern that generalizes to new data. [Train/Validation/Test Splits, What is Overfitting]",
+        "grounded_and_relevant": true
+      },
+      {
+        "query": "What is data leakage between train and test sets and why is it a problem?",
+        "relevant_doc_ids": [
+          "doc-002"
+        ],
+        "retrieved_doc_ids": [
+          "doc-001",
+          "doc-002"
+        ],
+        "grounded": true,
+        "answer": "A common mistake is 'leakage' between these splits, for example fitting a feature scaler on the combined train+test data, which lets information from the test set leak into training and makes the final test score look better than it really is. A classic sign of overfitting is a model that scores very highly on training data but much worse on held-out validation or test data. Overfitting happens when a model learns the noise and idiosyncrasies of its training data instead of the underlying pattern that generalizes to new data. [Train/Validation/Test Splits, What is Overfitting]",
+        "grounded_and_relevant": true
+      },
+      {
+        "query": "When during model development should the test set actually be used?",
+        "relevant_doc_ids": [
+          "doc-002"
+        ],
+        "retrieved_doc_ids": [
+          "doc-002"
+        ],
+        "grounded": true,
+        "answer": "The validation set is used to make decisions during development, such as which hyperparameters to use or when to stop training. The training set is what the model's parameters are fit on. A common mistake is 'leakage' between these splits, for example fitting a feature scaler on the combined train+test data, which lets information from the test set leak into training and makes the final test score look better than it really is. [Train/Validation/Test Splits]",
+        "grounded_and_relevant": true
+      },
+      {
+        "query": "What is a text embedding and what does it represent?",
+        "relevant_doc_ids": [
+          "doc-003"
+        ],
+        "retrieved_doc_ids": [
+          "doc-003",
+          "doc-004"
+        ],
+        "grounded": true,
+        "answer": "An embedding is a list of numbers (a vector) that represents a piece of text, image, or other data in a way that captures its meaning, so that similar things end up with similar vectors. Second, at query time, the user's question is embedded with the same embedding model and the most similar chunks are retrieved from the index. Third, those retrieved chunks are inserted into a prompt given to a language model, which generates an answer grounded in that retrieved text rather than purely from its own parameters. [Embeddings in Plain Language, Retrieval-Augmented Generation (RAG)]",
+        "grounded_and_relevant": true
+      },
+      {
+        "query": "How is similarity between two embedding vectors usually measured?",
+        "relevant_doc_ids": [
+          "doc-003"
+        ],
+        "retrieved_doc_ids": [
+          "doc-003",
+          "doc-005"
+        ],
+        "grounded": true,
+        "answer": "Modern embedding models are usually neural networks (often transformer based) trained so that semantically similar inputs land near each other in the vector space, typically measured with cosine similarity. Two practical constraints force this: embedding models and language models both have a maximum input length (a context window), so a very long document simply cannot be embedded or fed to a model in one piece; and even when it could fit, a smaller, focused chunk produces a more precise embedding and a more precise retrieval match than one embedding representing an entire multi-topic document. An embedding is a list of numbers (a vector) that represents a piece of text, image, or other data in a way that captures its meaning, so that similar things end up with similar vectors. [Embeddings in Plain Language, Why Chunk Documents at All]",
+        "grounded_and_relevant": true
+      },
+      {
+        "query": "What can be used for sentence embeddings if a real transformer model isn't available?",
+        "relevant_doc_ids": [
+          "doc-003"
+        ],
+        "retrieved_doc_ids": [
+          "doc-002",
+          "doc-003",
+          "doc-005"
+        ],
+        "grounded": true,
+        "answer": "When a real embedding model isn't available (for example, no network access to install sentence-transformers), a classical fallback is TF-IDF followed by dimensionality reduction such as truncated SVD, which this repository actually had to fall back to for Milestone 8, with its retrieval accuracy measured against a labeled evaluation set rather than assumed. Chunk size is a real trade-off. Very small chunks (a single sentence) retrieve with high precision but can lose context that spans sentences, for example a pronoun whose referent is in the previous sentence. [Embeddings in Plain Language, Why Chunk Documents at All]",
+        "grounded_and_relevant": true
+      },
+      {
+        "query": "What is Retrieval-Augmented Generation and what are its three stages?",
+        "relevant_doc_ids": [
+          "doc-004"
+        ],
+        "retrieved_doc_ids": [
+          "doc-004"
+        ],
+        "grounded": true,
+        "answer": "Retrieval-Augmented Generation, or RAG, is a pattern for building systems that answer questions using a large language model plus an external knowledge source, instead of relying only on what the model memorized during training. The quality of a RAG system depends heavily on the quality of its chunking and retrieval step: if the wrong chunks are retrieved, even a perfect language model will generate a confidently wrong answer, which is why a RAG evaluation harness that measures retrieval precision and recall separately from generation quality (planned for Milestone 20 in this repository's roadmap) matters so much in practice. [Retrieval-Augmented Generation (RAG)]",
+        "grounded_and_relevant": true
+      },
+      {
+        "query": "Why would an engineering team use RAG instead of just fine-tuning or retraining a model?",
+        "relevant_doc_ids": [
+          "doc-004"
+        ],
+        "retrieved_doc_ids": [
+          "doc-002",
+          "doc-004"
+        ],
+        "grounded": true,
+        "answer": "RAG is popular in real engineering teams because it lets a system answer questions about private, changing, or very recent data without retraining the underlying language model, and because the retrieved chunks can be shown to the user as citations, which makes the answer's provenance checkable instead of a black box. Retrieval-Augmented Generation, or RAG, is a pattern for building systems that answer questions using a large language model plus an external knowledge source, instead of relying only on what the model memorized during training. The training set is what the model's parameters are fit on. [Retrieval-Augmented Generation (RAG), Train/Validation/Test Splits]",
+        "grounded_and_relevant": true
+      },
+      {
+        "query": "Why do RAG system citations make an answer's source checkable?",
+        "relevant_doc_ids": [
+          "doc-004"
+        ],
+        "retrieved_doc_ids": [
+          "doc-004"
+        ],
+        "grounded": true,
+        "answer": "RAG is popular in real engineering teams because it lets a system answer questions about private, changing, or very recent data without retraining the underlying language model, and because the retrieved chunks can be shown to the user as citations, which makes the answer's provenance checkable instead of a black box. The quality of a RAG system depends heavily on the quality of its chunking and retrieval step: if the wrong chunks are retrieved, even a perfect language model will generate a confidently wrong answer, which is why a RAG evaluation harness that measures retrieval precision and recall separately from generation quality (planned for Milestone 20 in this repository's roadmap) matters so much in practice. Retrieval-Augmented Generation, or RAG, is a pattern for building systems that answer questions using a large language model plus an external knowledge source, instead of relying only on what the model memorized during training. [Retrieval-Augmented Generation (RAG)]",
+        "grounded_and_relevant": true
+      },
+      {
+        "query": "Why can't a very long document just be embedded all at once?",
+        "relevant_doc_ids": [
+          "doc-005"
+        ],
+        "retrieved_doc_ids": [
+          "doc-004",
+          "doc-005"
+        ],
+        "grounded": true,
+        "answer": "Two practical constraints force this: embedding models and language models both have a maximum input length (a context window), so a very long document simply cannot be embedded or fed to a model in one piece; and even when it could fit, a smaller, focused chunk produces a more precise embedding and a more precise retrieval match than one embedding representing an entire multi-topic document. Chunking is the step of splitting a long document into smaller pieces before embedding and indexing it. Second, at query time, the user's question is embedded with the same embedding model and the most similar chunks are retrieved from the index. [Why Chunk Documents at All, Retrieval-Augmented Generation (RAG)]",
+        "grounded_and_relevant": true
+      },
+      {
+        "query": "What's the trade-off between very small and very large chunk sizes?",
+        "relevant_doc_ids": [
+          "doc-005"
+        ],
+        "retrieved_doc_ids": [
+          "doc-005"
+        ],
+        "grounded": true,
+        "answer": "Chunk size is a real trade-off. Very large chunks preserve more context but dilute the embedding, mixing multiple ideas into one vector, which hurts retrieval precision when only part of the chunk is actually relevant to a query. Very small chunks (a single sentence) retrieve with high precision but can lose context that spans sentences, for example a pronoun whose referent is in the previous sentence. [Why Chunk Documents at All]",
+        "grounded_and_relevant": true
+      },
+      {
+        "query": "How does chunking relate to a retrieval system that finds relevant text for a question?",
+        "relevant_doc_ids": [
+          "doc-004",
+          "doc-005"
+        ],
+        "retrieved_doc_ids": [
+          "doc-004",
+          "doc-005"
+        ],
+        "grounded": true,
+        "answer": "The quality of a RAG system depends heavily on the quality of its chunking and retrieval step: if the wrong chunks are retrieved, even a perfect language model will generate a confidently wrong answer, which is why a RAG evaluation harness that measures retrieval precision and recall separately from generation quality (planned for Milestone 20 in this repository's roadmap) matters so much in practice. Very large chunks preserve more context but dilute the embedding, mixing multiple ideas into one vector, which hurts retrieval precision when only part of the chunk is actually relevant to a query. Second, at query time, the user's question is embedded with the same embedding model and the most similar chunks are retrieved from the index. [Retrieval-Augmented Generation (RAG), Why Chunk Documents at All]",
+        "grounded_and_relevant": true
+      },
+      {
+        "query": "How does overlap between chunks help preserve context?",
+        "relevant_doc_ids": [
+          "doc-005"
+        ],
+        "retrieved_doc_ids": [
+          "doc-005"
+        ],
+        "grounded": true,
+        "answer": "Overlap between consecutive chunks is a common mitigation: by letting chunks share a small amount of text at their boundary, a sentence that would otherwise be split across two chunks and lose context is more likely to appear intact in at least one chunk. Very large chunks preserve more context but dilute the embedding, mixing multiple ideas into one vector, which hurts retrieval precision when only part of the chunk is actually relevant to a query. Very small chunks (a single sentence) retrieve with high precision but can lose context that spans sentences, for example a pronoun whose referent is in the previous sentence. [Why Chunk Documents at All]",
+        "grounded_and_relevant": true
+      }
+    ]
+  }
+}

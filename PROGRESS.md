@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 17 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 18 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,170 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-12 (AM) — Milestone 18: Local LLM integration for RAG answer generation
+
+**Milestone:** #18 on `ROADMAP.md` — "Local/free-tier LLM integration (e.g.
+a small local model via `transformers`/`llama.cpp`, or a free-tier hosted
+API requiring no billing) for answer generation." Third Phase 2 milestone,
+building the generation half of RAG on top of this week's Milestone 17
+(retrieval).
+
+**Toolchain finding, documented honestly (same discipline as every prior
+substitution) — checked all three roadmap-named options directly:**
+```
+$ python3 -c "import transformers"      -> ModuleNotFoundError
+$ python3 -c "import llama_cpp"         -> ModuleNotFoundError
+$ python3 -c "import torch"             -> ModuleNotFoundError
+$ pip install --dry-run transformers    -> ERROR: no PyPI access
+$ curl https://api.openai.com           -> agent-proxy: connect_rejected, HTTP 403
+```
+None of `transformers`/`llama-cpp-python`/`torch` is installed, PyPI is
+unreachable from this account's Bash, and a live attempt to reach a hosted
+LLM API was actively rejected by this session's network allowlist (verified
+via a real connection attempt, not assumed). A real pretrained transformer
+needs either an installable package or network access to weights/an API;
+neither is available.
+
+**What was built** (`projects/08-local-llm-generation/`, a new project):
+- `src/ngram_lm.py` — a real, from-scratch local generative language model:
+  word-level tokenization, n-gram counting up to a configurable order,
+  **stupid backoff** smoothing (Brants et al. 2007 — a real published
+  technique, not an invented simplification), temperature-controlled
+  autoregressive sampling, and perplexity evaluation computed from scratch.
+  Standard library only (`collections`, `random`, `math`, `re`).
+- `src/answer_generator.py` — the backend actually used for RAG answers:
+  scores every sentence in retrieved context against the question with
+  bag-of-words cosine similarity, returns the real top-matching sentences
+  verbatim (never synthesized text) with a citation, explicitly documented
+  as the honest choice over free-generating with the n-gram model, which
+  would produce locally-plausible-but-incoherent text with no mechanism to
+  stay grounded in retrieved facts.
+- `src/llm_client.py` — a shared `LLMClient` interface with two real
+  implementations (`NgramLLMClient`, `ExtractiveLLMClient`), so a real
+  hosted/pretrained model can be added later as one new class without
+  touching the RAG pipeline around it.
+- `src/rag_pipeline.py` — wires Milestone 17's real vector store +
+  Milestone 8's real embedder to this milestone's extractive generator for
+  a real (if minimal) retrieve-then-generate call, reusing the same
+  flat-module-name cross-project import convention Milestone 17's
+  `index_pipeline.py` already documents.
+- `scripts/run_llm_demo.py` — real, runnable demonstration: trains the
+  n-gram LM on an 80/20 train/held-out split of Milestone 16's corpus
+  sentences, measures real perplexity on train vs. held-out vs. a
+  word-shuffled control, generates sample text at 3 temperatures, then
+  builds the real vector index and runs the real extractive generator
+  against all 16 of Milestone 17's hand-labeled eval queries, writing
+  `reports/llm_generation_report.json`.
+
+**Real measured results** (`python3 scripts/run_llm_demo.py`):
+
+| Text set | Mean perplexity |
+|---|---|
+| Training sentences (seen) | 1.69 |
+| Held-out sentences (unseen) | 3215.80 |
+| Held-out sentences, words shuffled | 5223.94 |
+
+Held-out perplexity meaningfully below the shuffled-control perplexity is
+the real signal the model learned actual local word-order structure, not
+just vocabulary frequency — while honestly far above training perplexity,
+reflecting a small model on a small corpus (sample generations at
+temperature 0.3/1.0/1.5 are in the project README, and are locally
+plausible but not coherent multi-sentence text, exactly as documented).
+
+Extractive RAG generation against Milestone 17's 16 hand-labeled eval
+queries: **grounded_and_relevant_rate = 1.0** (every generated answer cited
+a source document hand-labeled relevant to its question) — consistent with,
+not suspiciously better than, Milestone 17's own finding that real
+recall@3 = 1.0 for the same query set.
+
+**Real bug found and fixed via a failing test:** the first version of
+`rag_pipeline.retrieve()` cited each chunk's Milestone 16 `source` metadata
+field (e.g. `"internal-notes"`, shared by all 5 built-in documents) as its
+per-answer citation, rather than something that actually identifies *which*
+document the chunk came from.
+`test_answer_question_full_stack_grounds_answer_in_real_retrieved_text`
+asserted the cited source traced back to the correct document and failed
+immediately on a real run, not a contrived scenario. Fixed to cite the
+document's `title` metadata field instead (unique per document); the
+original failure mode is now a permanent regression test.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/08-local-llm-generation/`):
+```
+33 passed in 0.93s
+```
+Coverage: 17 tests on the n-gram LM (tokenization, order/alpha validation,
+backoff correctness on unseen contexts, seeded-RNG determinism,
+temperature's effect on output variety, perplexity sanity bounds), 8 on the
+extractive generator (no-context and no-match cases, verbatim-substring
+grounding, citation, deduplication, multi-source citation), 4 on the shared
+`LLMClient` interface, and 4 real end-to-end integration tests against
+Milestone 16/17's real corpus, embedder, and vector store — including the
+`0.85`-floor groundedness quality-bar test described above.
+
+**Repo-wide verification:** `bash scripts/check.sh -v` across all 8
+projects (305 tests total) — lint clean (added one inline `# noqa: S311`
+each for 3 legitimate non-cryptographic `random.Random()` uses, plus a
+repo-wide `pyproject.toml` per-file-ignore extending the existing test-file
+`S101` exception to also cover `S311` for seeded reproducibility in tests),
+secret scan clean, every project's test suite green:
+```
+01-classical-ml-pipeline: tests          105 passed
+02-embeddings-semantic-search: tests      12 passed
+03-semantic-search-engine: tests          21 passed
+04-aws-s3-storage-workflow: tests         47 passed
+05-gcp-storage-workflow: tests            55 passed
+06-document-ingestion-chunking: tests     35 passed
+07-vector-db-chunks: tests                50 passed
+08-local-llm-generation: tests            33 passed
+repo: secret scan                         clean
+ci_check: all checks passed.
+```
+
+**Skills covered:** building a real generative language model from scratch
+(tokenization, n-gram counting, stupid-backoff smoothing as a real
+published scaling technique, temperature-controlled autoregressive
+sampling, perplexity as an intrinsic evaluation metric computed without a
+library); designing an `LLMClient` interface so a concrete backend is
+swappable without touching the surrounding pipeline; making and
+documenting a deliberate, honest architectural choice (extractive over
+generative) based on a real limitation of the available local model rather
+than presenting weak generative output as the finished deliverable;
+evaluating generation quality against retrieval ground truth a prior
+milestone already established (groundedness, not just fluency); and finding
+a real citation/provenance bug via a failing integration test rather than
+by inspection.
+
+**Hands-on assignment for you (beginner-friendly, ~20 min):** see the
+"Hands-on assignment for you" section at the bottom of
+`projects/08-local-llm-generation/README.md` — explain why higher
+temperature produces more varied but less coherent text, trace the
+stupid-backoff chain by hand for a never-seen context, and explain why the
+groundedness check only requires overlap (not an exact match) with the
+hand-labeled relevant document set.
+
+Report back in chat what you found — that's what gets logged in
+`LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today. The
+recurring network/package-install constraint (no `transformers`/`torch`/
+`llama-cpp-python`, no PyPI, no reachable hosted LLM API) is confirmed again
+and will keep recurring for Milestones 19 (full RAG pipeline — can reuse
+this milestone's real components unchanged) and 21 (LangChain, which also
+isn't installed) unless the account's network settings are changed to allow
+package installs or a specific hosted-API host is allowlisted. No
+functionality is blocked by this today — the extractive generator is a
+genuinely complete, tested answer-generation stage for Milestone 19 to build
+on.
+
+**Tomorrow (PM session):** Milestone 19 — full RAG pipeline: wire
+Milestone 17's retrieval and this milestone's generation into one coherent,
+end-to-end-tested pipeline (likely promoting `rag_pipeline.py`'s current
+minimal wiring into its own dedicated project with a proper API-shaped
+entry point, per the roadmap's "end-to-end tested" requirement).
+
+---
 
 ## 2026-12-11 (PM) — Milestone 17: Vector database — indexing & retrieving Milestone 16's chunks
 

@@ -27,5 +27,13 @@ ignore = ["E501"]
 # S101 (use of `assert`) is pytest's own idiom for making test failures
 # readable — every test file in this repo uses bare `assert`, by design, and
 # bandit/ruff's own docs name test files as the standard exception.
-"tests/*" = ["S101"]
-"*/tests/*" = ["S101"]
+# S311 (standard pseudo-random generators unsuitable for cryptographic use) —
+# added Milestone 18: tests seed `random.Random(n)` to make language-model
+# sampling/generation reproducible for assertions, never for anything
+# security-sensitive. Non-test production uses of `random` (e.g.
+# `ngram_lm.py`'s default, un-seeded sampling RNG) are annotated individually
+# with an inline `# noqa: S311` and a one-line justification instead of a
+# blanket ignore, since those aren't an established repo-wide pattern the
+# way test-seeding is.
+"tests/*" = ["S101", "S311"]
+"*/tests/*" = ["S101", "S311"]
