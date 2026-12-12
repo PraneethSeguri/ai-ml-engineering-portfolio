@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 16 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 17 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,173 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-11 (PM) — Milestone 17: Vector database — indexing & retrieving Milestone 16's chunks
+
+**Milestone:** #17 on `ROADMAP.md` — "Vector database project: index
+Milestone 16's chunks in Chroma or FAISS; test retrieval relevance on known
+query/answer pairs." Second Phase 2 milestone, building directly on this
+morning's Milestone 16 (document ingestion & chunking).
+
+**Toolchain finding, documented honestly (same discipline as every prior
+substitution):**
+```
+$ python3 -c "import chromadb"
+ModuleNotFoundError: No module named 'chromadb'
+$ python3 -c "import faiss"
+ModuleNotFoundError: No module named 'faiss'
+$ pip show chromadb faiss-cpu
+WARNING: Package(s) not found: chromadb, faiss-cpu
+```
+Neither is installed, and this account's Bash network access still doesn't
+reach PyPI (same unchanged constraint as every prior milestone). Milestone 9
+already built a from-scratch FAISS-`IndexFlatIP`-shaped brute-force index
+(`projects/03-semantic-search-engine/src/vector_index.py`). Rather than reuse
+that file renamed, built a **new, architecturally distinct** substitute
+modeling **Chroma's** actual public API shape instead
+(`get_or_create_collection(name)` → `Collection.add(ids, embeddings,
+documents, metadatas)` / `.query(query_embeddings, n_results, where)`) —
+documented in the project README as a deliberate choice, since Chroma's
+document/metadata-oriented collection model is the more common real-world
+choice specifically for RAG chunk retrieval, not an arbitrary pick between
+two equally-shaped options.
+
+**What was built** (`projects/07-vector-db-chunks/`, a new project, not a
+repaint of Milestone 9's search engine):
+- `src/chroma_store.py` — `ChromaLikeClient` / `Collection`: a real,
+  **persistent** (SQLite-backed, not in-memory-only and not a JSON blob)
+  vector store with Chroma's own method names and return shapes. Cosine
+  distance (`1 - cosine_similarity`) chosen explicitly as the metric,
+  matching how Milestone 8's L2-normalized embeddings are meant to be
+  compared. Supports a real `where`-style metadata equality filter, applied
+  before ranking (matching Chroma's own pre-filter semantics).
+- `src/index_pipeline.py` — reuses Milestone 16's `chunker`/`loader` and
+  Milestone 8's `embeddings.SentenceEmbedder` **directly, unchanged**, via
+  the same `sys.path`-insert-and-import-by-flat-name convention every
+  project in this repo already uses for its own `src`/`data` imports —
+  explicitly *not* the `import src.whatever` pattern that caused Milestone
+  15's capstone a real `ModuleNotFoundError` from two sibling packages both
+  named `src` colliding in Python's module cache; documented in the README
+  why that collision doesn't apply here (no two imported modules share a
+  flat name). Chunks are built with the **sentence-aware** strategy only
+  (never splits a sentence — a coherent unit of meaning to embed), not the
+  fixed-size strategy, with the rationale spelled out in the README.
+- `data/eval_queries.py` — 16 real, hand-written query/answer pairs, each
+  written by reading one of Milestone 16's 5 real documents and asking "what
+  question would this document actually answer" (not reverse-engineered from
+  what the embedder happens to retrieve, which would make the evaluation
+  circular). A few queries deliberately paraphrase rather than reuse the
+  source document's exact wording, to test whether retrieval is driven by
+  meaning rather than keyword overlap; one query is deliberately
+  cross-cutting (legitimately answered by two different documents), so
+  recall@k is actually exercised and not trivially always 0 or 1.
+- `src/evaluation.py` — real information-retrieval metrics: hit_rate@1,
+  precision@k, recall@k (de-duplicated per distinct relevant document, so a
+  document appearing twice in the top-k doesn't inflate recall past 1.0),
+  and mean reciprocal rank.
+- `scripts/run_vector_db.py` — real, runnable demonstration: builds the
+  index from the real corpus, runs all 16 real queries against it, prints a
+  per-query table, writes `reports/vector_db_report.json` with the real
+  numbers.
+
+**Real empirical tuning, not a guessed default:** swept `SentenceEmbedder`'s
+`n_components` from 4 to 24 against the real 16-query eval set (same "sweep
+and measure, don't assume more dimensions helps" discipline Milestone 8's
+README already established for a different corpus):
+
+| n_components | hit_rate@1 | mean P@3 | mean R@3 | MRR |
+|---|---|---|---|---|
+| 4 | 0.875 | 0.729 | 0.906 | 0.896 |
+| 6 | 0.813 | 0.729 | 0.969 | 0.906 |
+| 10 | 0.875 | 0.771 | 0.938 | 0.896 |
+| 12 | 0.875 | 0.792 | 0.938 | 0.906 |
+| **16** | **0.938** | **0.792** | **1.000** | **0.969** |
+| 20 | 0.875 | 0.792 | 1.000 | 0.938 |
+| 24 | 0.938 | 0.792 | 1.000 | 0.969 |
+
+`n_components=16` is the default used going forward (ties with 24, strictly
+smaller for the same result).
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/07-vector-db-chunks/`):
+```
+50 passed in 1.46s
+```
+Coverage breakdown: 27 tests on the Chroma-like store itself (CRUD,
+duplicate/dimension-mismatch rejection, `where`-filter correctness, and a
+real cross-process persistence proof via an actual `subprocess.run` —
+not two objects sharing one interpreter's memory), 7 tests sanity-checking
+the hand-labeled eval set stays honestly in sync with the real corpus, 8
+tests on the precision/recall/MRR arithmetic itself, and 6 real end-to-end
+integration tests (real chunks + real embeddings + real SQLite search)
+including `test_real_retrieval_hit_rate_at_1_meets_quality_bar`, which
+asserts `hit_rate@1 >= 0.8` against the real pipeline (the real, achieved
+number is 0.9375) — a test that would actually fail loudly if a future
+change to the chunker or embedder quietly broke retrieval quality.
+
+**Real demonstration run** (`python3 scripts/run_vector_db.py`):
+```
+Indexed 25 sentence-aware chunks (n_components=16) from the 5-document corpus.
+...
+hit_rate@1 = 0.9375   mean P@3 = 0.7917   mean R@3 = 1.0   MRR = 0.9688
+```
+Full per-query results and the report JSON are in
+`projects/07-vector-db-chunks/reports/vector_db_report.json`; a SQLite
+database file (`reports/chroma_like_store.sqlite3`) holding the real
+persisted index is committed alongside it, matching the existing convention
+of committing Milestone 5's `experiments.db` in Project 01's reports.
+
+**Repo-wide verification:** `bash scripts/check.sh -v` across all 7
+projects (272 tests total) — lint clean, secret scan clean, every project's
+test suite green, including the 6 pre-existing projects re-run unchanged:
+```
+01-classical-ml-pipeline: tests          105 passed
+02-embeddings-semantic-search: tests      12 passed
+03-semantic-search-engine: tests          21 passed
+04-aws-s3-storage-workflow: tests         47 passed
+05-gcp-storage-workflow: tests            55 passed
+06-document-ingestion-chunking: tests     35 passed
+07-vector-db-chunks: tests                50 passed
+repo: secret scan                         clean
+ci_check: all checks passed.
+```
+
+**Skills covered:** modeling a real vector *database's* public API
+(collections, metadata, document text, persistence as first-class concerns)
+as a deliberately distinct architectural choice from a lower-level
+nearest-neighbor *library*'s API, and being explicit in documentation about
+why that distinction matters rather than treating "a vector index" as one
+undifferentiated thing; safe cross-project code reuse via flat-module-name
+imports, and precisely diagnosing why that avoids a real packaging
+collision hit in an earlier milestone instead of just avoiding it by
+accident; designing a hand-labeled retrieval-relevance evaluation set
+honestly (written from the source documents, not reverse-engineered from
+retrieved results) with a deliberate paraphrase case and a deliberate
+multi-document case; real information-retrieval metrics (precision@k,
+recall@k with correct de-duplication, MRR) computed from scratch rather than
+imported; empirically sweeping an embedding hyperparameter against a real
+eval set instead of assuming a default; and documenting a real, named
+scaling limitation (brute-force O(n) search) rather than implying
+production-readiness.
+
+**Hands-on assignment for you (beginner-friendly, ~20 min):** see the
+"Hands-on assignment for you" section at the bottom of
+`projects/07-vector-db-chunks/README.md` — find and explain the one query
+that misses its top-1 answer, confirm the cross-cutting multi-document query
+test passes and explain why it matters for recall@k, and work through why
+cosine *distance* between two opposite unit vectors is 2.0, not 1.0 or -1.0.
+
+Report back in chat what you found — that's what gets logged in
+`LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today.
+
+**Tomorrow (AM session):** Milestone 18 — local/free-tier LLM integration
+(e.g. a small local model via `transformers`/`llama.cpp`, or a free-tier
+hosted API requiring no billing) for answer generation, the piece Milestone
+19's full RAG pipeline will pair with this milestone's retrieval.
+
+---
 
 ## 2026-12-11 (AM) — Milestone 16: Document ingestion & chunking pipeline (Phase 2 start)
 

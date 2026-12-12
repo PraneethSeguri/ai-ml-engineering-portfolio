@@ -301,3 +301,34 @@ work.
   (`(?<!\d)`) so a decimal number like "3.01" is not mistaken for two
   sentences — a real false-split case this repo's own text (test timing
   output like "3.01s" elsewhere in the repo) would otherwise have hit.
+
+## 2026-12-11 (PM) — Project 07 (vector database on Milestone 16's chunks)
+
+- [Chroma docs — Collections](https://docs.trychroma.com/docs/collections/manage-collections) and
+  [Chroma docs — Querying Collections](https://docs.trychroma.com/docs/querying-collections/query-and-get) —
+  the real public API shape (`get_or_create_collection`,
+  `add(ids, embeddings, documents, metadatas)`, `query(query_embeddings,
+  n_results, where)`) `src/chroma_store.py` models, read for its interface
+  design (ids/embeddings/documents/metadatas as parallel arrays, batched
+  query results) since `chromadb` itself isn't installable in this
+  environment (see this project's README "Toolchain substitution" section).
+- [Chroma docs — Distance functions (`hnsw:space`)](https://docs.trychroma.com/docs/collections/configure) —
+  background on why Chroma's distance metric is a configurable per-collection
+  choice (L2, cosine, or inner product), which is why this project documents
+  explicitly *choosing* cosine rather than treating it as Chroma's only
+  option.
+- [Facebook Research — FAISS wiki, "Getting started"](https://github.com/facebookresearch/faiss/wiki/Getting-started) —
+  read for comparison while deciding Chroma's API shape was the better fit
+  for this specific milestone (a document/metadata-oriented store, not a
+  lower-level flat vector index, which Milestone 9's own `VectorIndex`
+  already demonstrates).
+- [Pinecone — "Precision and Recall at K in Search and Recommendation Systems"](https://www.pinecone.io/learn/offline-evaluation/) —
+  background on precision@k/recall@k/MRR, the three metrics
+  `src/evaluation.py` implements from scratch and
+  `scripts/run_vector_db.py` reports real numbers for.
+- Internal note, not an external link: the "two sibling packages named `src`"
+  packaging lesson from Milestone 15's capstone (see its own `REFERENCES.md`
+  entry citing Martin Fowler's "Integration Test") was re-applied here
+  deliberately — `src/index_pipeline.py`'s module docstring explains
+  precisely why importing Milestone 16's and Milestone 8's modules by flat
+  name (not as `import src.whatever`) avoids repeating that earlier real bug.

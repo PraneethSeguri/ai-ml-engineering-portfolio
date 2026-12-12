@@ -10,6 +10,7 @@ until the owner has engaged with it directly.
 |------|---------------|---------------------|-------|
 | 2026-12-04 | (program restarted) | N/A | No entries yet — nothing to carry forward. |
 | 2026-12-11 | Milestone 16: chunking strategies & boundary trade-offs | Not yet | Hands-on assignment posted in chat and in `projects/06-document-ingestion-chunking/README.md` ("Hands-on assignment for you"); awaiting the owner's findings on chunk-count comparison, the oversized-sentence test edge case, and the real 80-char overlap check before this row can be marked verified. |
+| 2026-12-11 | Milestone 17: vector DB retrieval relevance & cosine distance | Not yet | Hands-on assignment posted in chat and in `projects/07-vector-db-chunks/README.md` ("Hands-on assignment for you"); awaiting the owner's findings on the one missed top-1 query, why the cross-cutting multi-document eval query matters for recall@k, and the cosine-distance-of-opposite-vectors reasoning before this row can be marked verified. |
 
 Each daily task should append a row only when there is real evidence the owner did the
 assignment (a message from them, a question that shows they engaged, etc.) — never mark

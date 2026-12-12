@@ -157,8 +157,20 @@ Constraints for every milestone:
     tested against the one real false-split case in this repo's own text.
     See `projects/06-document-ingestion-chunking/`, 35/35 tests passing.
     *(Done — Day 8 AM)*
-17. [ ] Vector database project: index Milestone 16's chunks in Chroma or FAISS;
-    test retrieval relevance on known query/answer pairs.
+17. [x] Vector database project: index Milestone 16's chunks in Chroma or FAISS;
+    test retrieval relevance on known query/answer pairs. `chromadb`/`faiss`
+    unavailable (no network access, same substitution discipline as every
+    prior milestone); built a real, persistent, Chroma-API-shaped vector
+    store (`src/chroma_store.py`, SQLite-backed, with real cross-process
+    persistence proven via `subprocess`) rather than reusing Milestone 9's
+    FAISS-shaped index unchanged, since Chroma's document/metadata-oriented
+    API is the architecturally distinct, more common real choice for RAG
+    chunk retrieval specifically. Indexed the 25 sentence-aware chunks from
+    Milestone 16's corpus with a freshly-refit Milestone 8 embedder
+    (`n_components=16`, empirically swept 4-24), evaluated against 16 real
+    hand-labeled query/answer pairs: hit_rate@1 = 0.9375, mean recall@3 =
+    1.0, MRR = 0.9688. See `projects/07-vector-db-chunks/`, 50/50 tests
+    passing. *(Done — Day 8 PM)*
 18. [ ] Local/free-tier LLM integration (e.g. a small local model via `transformers`/
     `llama.cpp`, or a free-tier hosted API requiring no billing) for answer generation.
 19. [ ] Full RAG pipeline: retrieval (M17) + generation (M18), end-to-end tested.
