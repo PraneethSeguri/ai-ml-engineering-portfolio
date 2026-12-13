@@ -389,3 +389,24 @@ work.
   specifically referenced while writing this project's README section on
   why swapping in a real generative backend later would require no changes
   to the retrieval or API layers.
+
+## 2026-12-13 (AM) — Project 09 (Milestone 20, RAG evaluation harness)
+
+- [Pinecone — "Evaluation Measures in Information Retrieval"](https://www.pinecone.io/learn/offline-evaluation/) —
+  reference for the conceptual distinction between retrieval metrics
+  (precision@k, recall@k, MRR — already built in Milestone 17) and
+  generation/answer-quality metrics, which directly informed keeping
+  `rag_eval_harness.py`'s retrieval and answer-grounding scores as two
+  separate reported families rather than one blended number.
+- [Hugging Face — "RAG Evaluation"](https://huggingface.co/learn/cookbook/rag_evaluation) —
+  read for how a real RAG evaluation harness typically separates
+  "faithfulness" (is the answer actually grounded in retrieved context,
+  what this project calls groundedness) from "relevance"/citation quality;
+  informed the decision to independently re-verify groundedness in
+  `evaluate_answer()` rather than trusting the generator's own
+  self-reported flag alone.
+- [scikit-learn — "Precision, recall and F-measures"](https://scikit-learn.org/stable/modules/model_evaluation.html#precision-recall-f-measure-metrics) —
+  the standard precision/recall definitions this milestone's citation
+  precision/citation recall metrics are a direct, document-level
+  application of (treating "cited documents" and "relevant documents" as
+  the predicted-positive and actual-positive sets, respectively).

@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 19 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 20 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,165 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-13 (AM) — Milestone 20: RAG evaluation harness
+
+**Milestone:** #20 on `ROADMAP.md` — "RAG evaluation harness: retrieval
+precision/recall and basic answer-grounding checks (e.g. citation/source
+overlap) with a small labeled eval set." Continuing directly from
+yesterday's Milestone 19 (full RAG pipeline), per that entry's own
+"Tomorrow (AM session)" note.
+
+**What was built** (`projects/09-rag-pipeline/`, extending Milestone 19's
+project rather than a new one — this harness evaluates *that* project's
+pipeline directly):
+- `src/rag_eval_harness.py` — a small, reusable evaluation harness with two
+  deliberately separate metric families, not one blended score:
+  1. **Retrieval quality** — Milestone 17's own `evaluate_query`/
+     `aggregate` functions (`projects/07-vector-db-chunks/src/
+     evaluation.py`), imported and reused **unchanged**, not
+     reimplemented under a new name.
+  2. **Answer-grounding / citation quality** — new this milestone:
+     `evaluate_answer()` scores a real `RagAnswer` against a hand-labeled
+     `EvalQuery`, computing citation precision (of what the answer cited,
+     how much was genuinely relevant), citation recall (of what was
+     genuinely relevant, how much got cited), and an independently
+     re-verified groundedness check (every supporting sentence must be a
+     verbatim substring of the real retrieved context — not just trusted
+     from the generator's own self-reported `grounded` flag).
+  `run_harness(pipeline, eval_queries)` calls the pipeline's real `ask()`
+  exactly once per query and scores both metric families from that same
+  call, so retrieval and answer-grounding are always measured against the
+  identical real retrieval result, never a second, separately-run query.
+  Citations are resolved from the document *title* the generator actually
+  cites back to the `doc_id` Milestone 17's eval set labels relevance by,
+  via a `TITLE_TO_DOC_ID` map built from Milestone 16's real corpus —
+  deliberately without a defensive `.get(title, title)` fallback, so an
+  unresolved title raises a loud `KeyError` during development instead of
+  silently under-counting a citation.
+- `scripts/run_rag_evaluation.py` — real, runnable demonstration: builds a
+  fresh `RagPipeline`, runs the harness against all 16 of Milestone 17's
+  real hand-labeled eval queries, prints a summary table plus full
+  per-query citation precision/recall, and writes
+  `reports/rag_evaluation_report.json`.
+- `tests/test_rag_eval_harness.py` — 19 new tests.
+- Extended `projects/09-rag-pipeline/README.md` with a full new "Milestone
+  20" section: beginner-friendly explanation, its own Mermaid diagram,
+  implementation guide with the design trade-offs actually made, real
+  measured results, and a 5-question interview-prep section — the existing
+  Milestone 19 content (including its own interview-prep section) is left
+  intact above it, not rewritten.
+
+**Real measured results** (`python3 scripts/run_rag_evaluation.py`, against
+Milestone 17's real 16-question hand-labeled eval set):
+
+```
+=== Retrieval quality (Milestone 17's metrics, reused) ===
+  hit_rate@1          = 0.9375
+  mean precision@k    = 0.7917
+  mean recall@k       = 1.0000
+  mean reciprocal rank = 0.9688
+
+=== Answer-grounding / citation quality (new, Milestone 20) ===
+  mean citation precision = 0.7812
+  mean citation recall    = 1.0000
+  citation hit rate       = 1.0000
+  grounded rate           = 1.0000
+  non-empty answer rate   = 1.0000
+```
+
+Citation precision (0.7812) honestly comes in a shade below retrieval
+precision@k (0.7917) — close but not identical, which is itself a sign the
+harness is measuring something real: retrieval precision@k is computed per
+retrieved chunk, citation precision per distinct cited document after the
+generator's own selection/de-duplication. Full per-query detail (7 of the
+16 queries had the generator cite one relevant and one irrelevant document,
+landing those at 0.5 citation precision each) is in
+`reports/rag_evaluation_report.json` and the project README.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/09-rag-pipeline/`):
+```
+39 passed in 1.47s
+```
+Coverage: 3 tests sanity-checking the `TITLE_TO_DOC_ID` map stays correct
+and complete against the real corpus and eval set (including that an
+unrecognized title raises `KeyError` rather than silently mis-scoring), 6
+synthetic hand-computed cases for `evaluate_answer` (perfect citation,
+partial/mixed citation, all-irrelevant citation, uncited/empty answer, a
+cross-cutting two-relevant-document query, and a deliberately injected
+hallucinated supporting sentence that must fail groundedness even with
+`grounded=True` set upstream), 2 tests on `aggregate_answers` arithmetic,
+and 6 real end-to-end integration tests running the actual harness against
+the actual `RagPipeline` (full query coverage, the real measured quality
+bar — grounded_rate/citation_hit_rate/mean_citation_recall all `>= 0.8`,
+non_empty_answer_rate `== 1.0` — determinism across repeated runs, a custom
+query-subset call, and JSON-serializability of the report).
+
+**Repo-wide verification:** `bash scripts/check.sh -v` across all 9
+projects — lint clean (one real import-sort fix applied in
+`src/rag_eval_harness.py` before this was green, same `ruff`/`isort`-style
+finding every prior milestone has occasionally hit), secret scan clean,
+every project's test suite green:
+```
+01-classical-ml-pipeline: tests          105 passed
+02-embeddings-semantic-search: tests      12 passed
+03-semantic-search-engine: tests          21 passed
+04-aws-s3-storage-workflow: tests         47 passed
+05-gcp-storage-workflow: tests            55 passed
+06-document-ingestion-chunking: tests     35 passed
+07-vector-db-chunks: tests                50 passed
+08-local-llm-generation: tests            33 passed
+09-rag-pipeline: tests                    39 passed
+repo: secret scan                         clean
+ci_check: all checks passed.
+```
+
+**Skills covered:** designing a small, reusable evaluation harness that
+composes with an existing one (Milestone 17's retrieval metrics) instead of
+duplicating it; the practical distinction between retrieval quality and
+generation/citation quality in a real RAG system, and why reporting them
+separately (rather than one blended score) is the actually useful design;
+citation precision/recall as a concrete, computable proxy for "is this
+answer's sourcing trustworthy"; independently re-verifying a component's
+self-reported correctness flag (`RagAnswer.grounded`) instead of trusting
+it, with a test that proves the independent check actually catches what
+the trusted flag alone would miss; resolving between two different
+identifier spaces (document title vs. `doc_id`) deliberately without a
+silent fallback, so a real data-sync bug fails loudly in CI instead of
+quietly underscoring a metric; and scoring two metric families from one
+real pipeline call instead of two separate calls, to guarantee they're
+measuring the same underlying retrieval.
+
+**Hands-on assignment for you (beginner-friendly, ~20 min):** see the
+"Hands-on assignment for Milestone 20" section at the bottom of
+`projects/09-rag-pipeline/README.md` — find the real query with the lowest
+citation precision in the generated report and explain why the extra
+document got cited, trace why the harness independently re-checks
+groundedness rather than trusting the generator's own flag, and observe how
+citation precision/recall respond to a deliberately ambiguous query.
+
+Report back in chat what you found — that's what gets logged in
+`LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today. No new
+dependency was needed for this milestone (as anticipated in yesterday's
+entry) — the harness is pure Python plus `numpy`, both already available.
+The same recurring network/package-install constraint (no `langchain`, no
+PyPI access) is confirmed again and will recur for Milestone 21 (LangChain
+rebuild) unless the account's network settings are changed to allow package
+installs.
+
+**Tomorrow (PM session):** Milestone 21 — LangChain project: rebuild or
+extend Milestone 19's RAG pipeline using LangChain's abstractions, compared
+against the hand-rolled version in the project README. `langchain` is not
+currently installed and this account's Bash network access doesn't reach
+PyPI (same constraint as every prior milestone); will re-check directly at
+the start of that session and document honestly whatever substitution, if
+any, turns out to be necessary, following the same discipline as every
+other toolchain gap in this program so far.
+
+---
 
 ## 2026-12-12 (PM) — Milestone 19: Full RAG pipeline (retrieval + generation, end to end)
 

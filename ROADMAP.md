@@ -185,8 +185,18 @@ Constraints for every milestone:
     per-document identity) via a failing integration test. See
     `projects/08-local-llm-generation/`, 33/33 tests passing. *(Done — Day 9 AM)*
 19. [x] Full RAG pipeline: retrieval (M17) + generation (M18), end-to-end tested.
-20. [ ] RAG evaluation harness: retrieval precision/recall and basic answer-grounding
-    checks (e.g. citation/source overlap) with a small labeled eval set.
+20. [x] RAG evaluation harness: retrieval precision/recall and basic answer-grounding
+    checks (e.g. citation/source overlap) with a small labeled eval set. Built
+    `projects/09-rag-pipeline/src/rag_eval_harness.py`: reuses Milestone 17's
+    retrieval metrics (hit_rate@1, precision@k, recall@k, MRR) unchanged, plus
+    new citation-precision/citation-recall/groundedness checks scored against
+    one real `RagPipeline.ask()` call per query (not a second, separate
+    retrieve-only call). Designed as a small, generic, reusable module future
+    RAG projects (M21, M23) can depend on directly. Real results over
+    Milestone 17's 16 hand-labeled queries: hit_rate@1 = 0.9375, mean citation
+    precision = 0.7812, mean citation recall = 1.0, grounded_rate = 1.0. See
+    `projects/09-rag-pipeline/README.md`'s "Milestone 20" section, 39/39
+    project tests passing. *(Done — Day 9 AM)*
 21. [ ] LangChain project: rebuild or extend the Milestone 19 RAG pipeline using
     LangChain's abstractions; compare trade-offs vs. the hand-rolled version in the
     project README.

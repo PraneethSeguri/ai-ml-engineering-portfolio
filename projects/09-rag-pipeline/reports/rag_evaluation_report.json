@@ -1,0 +1,481 @@
+{
+  "milestone": 20,
+  "description": "RAG evaluation harness: retrieval precision/recall/MRR (reusing Milestone 17's metrics unchanged) plus new answer-grounding and citation-overlap checks against Milestone 17's 16 hand-labeled query/relevant-doc_id pairs.",
+  "retrieval": {
+    "num_queries": 16,
+    "hit_rate_at_1": 0.9375,
+    "mean_precision_at_k": 0.7916666666666666,
+    "mean_recall_at_k": 1.0,
+    "mean_reciprocal_rank": 0.96875,
+    "per_query": [
+      {
+        "query": "What is overfitting in machine learning?",
+        "relevant_doc_ids": [
+          "doc-001"
+        ],
+        "retrieved_doc_ids": [
+          "doc-001",
+          "doc-001",
+          "doc-001"
+        ],
+        "hit_at_1": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0
+      },
+      {
+        "query": "How can I reduce a model memorizing its training data instead of generalizing?",
+        "relevant_doc_ids": [
+          "doc-001"
+        ],
+        "retrieved_doc_ids": [
+          "doc-001",
+          "doc-001",
+          "doc-004"
+        ],
+        "hit_at_1": true,
+        "precision_at_k": 0.6666666666666666,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0
+      },
+      {
+        "query": "What's the difference between underfitting and overfitting?",
+        "relevant_doc_ids": [
+          "doc-001"
+        ],
+        "retrieved_doc_ids": [
+          "doc-001",
+          "doc-001",
+          "doc-001"
+        ],
+        "hit_at_1": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0
+      },
+      {
+        "query": "Why do we split data into training, validation, and test sets?",
+        "relevant_doc_ids": [
+          "doc-002"
+        ],
+        "retrieved_doc_ids": [
+          "doc-001",
+          "doc-002",
+          "doc-002"
+        ],
+        "hit_at_1": false,
+        "precision_at_k": 0.6666666666666666,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 0.5
+      },
+      {
+        "query": "What is data leakage between train and test sets and why is it a problem?",
+        "relevant_doc_ids": [
+          "doc-002"
+        ],
+        "retrieved_doc_ids": [
+          "doc-002",
+          "doc-002",
+          "doc-001"
+        ],
+        "hit_at_1": true,
+        "precision_at_k": 0.6666666666666666,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0
+      },
+      {
+        "query": "When during model development should the test set actually be used?",
+        "relevant_doc_ids": [
+          "doc-002"
+        ],
+        "retrieved_doc_ids": [
+          "doc-002",
+          "doc-002",
+          "doc-002"
+        ],
+        "hit_at_1": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0
+      },
+      {
+        "query": "What is a text embedding and what does it represent?",
+        "relevant_doc_ids": [
+          "doc-003"
+        ],
+        "retrieved_doc_ids": [
+          "doc-003",
+          "doc-004",
+          "doc-004"
+        ],
+        "hit_at_1": true,
+        "precision_at_k": 0.3333333333333333,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0
+      },
+      {
+        "query": "How is similarity between two embedding vectors usually measured?",
+        "relevant_doc_ids": [
+          "doc-003"
+        ],
+        "retrieved_doc_ids": [
+          "doc-003",
+          "doc-005",
+          "doc-003"
+        ],
+        "hit_at_1": true,
+        "precision_at_k": 0.6666666666666666,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0
+      },
+      {
+        "query": "What can be used for sentence embeddings if a real transformer model isn't available?",
+        "relevant_doc_ids": [
+          "doc-003"
+        ],
+        "retrieved_doc_ids": [
+          "doc-003",
+          "doc-005",
+          "doc-002"
+        ],
+        "hit_at_1": true,
+        "precision_at_k": 0.3333333333333333,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0
+      },
+      {
+        "query": "What is Retrieval-Augmented Generation and what are its three stages?",
+        "relevant_doc_ids": [
+          "doc-004"
+        ],
+        "retrieved_doc_ids": [
+          "doc-004",
+          "doc-004",
+          "doc-004"
+        ],
+        "hit_at_1": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0
+      },
+      {
+        "query": "Why would an engineering team use RAG instead of just fine-tuning or retraining a model?",
+        "relevant_doc_ids": [
+          "doc-004"
+        ],
+        "retrieved_doc_ids": [
+          "doc-004",
+          "doc-004",
+          "doc-002"
+        ],
+        "hit_at_1": true,
+        "precision_at_k": 0.6666666666666666,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0
+      },
+      {
+        "query": "Why do RAG system citations make an answer's source checkable?",
+        "relevant_doc_ids": [
+          "doc-004"
+        ],
+        "retrieved_doc_ids": [
+          "doc-004",
+          "doc-004",
+          "doc-004"
+        ],
+        "hit_at_1": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0
+      },
+      {
+        "query": "Why can't a very long document just be embedded all at once?",
+        "relevant_doc_ids": [
+          "doc-005"
+        ],
+        "retrieved_doc_ids": [
+          "doc-005",
+          "doc-005",
+          "doc-004"
+        ],
+        "hit_at_1": true,
+        "precision_at_k": 0.6666666666666666,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0
+      },
+      {
+        "query": "What's the trade-off between very small and very large chunk sizes?",
+        "relevant_doc_ids": [
+          "doc-005"
+        ],
+        "retrieved_doc_ids": [
+          "doc-005",
+          "doc-005",
+          "doc-005"
+        ],
+        "hit_at_1": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0
+      },
+      {
+        "query": "How does chunking relate to a retrieval system that finds relevant text for a question?",
+        "relevant_doc_ids": [
+          "doc-004",
+          "doc-005"
+        ],
+        "retrieved_doc_ids": [
+          "doc-005",
+          "doc-004",
+          "doc-004"
+        ],
+        "hit_at_1": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0
+      },
+      {
+        "query": "How does overlap between chunks help preserve context?",
+        "relevant_doc_ids": [
+          "doc-005"
+        ],
+        "retrieved_doc_ids": [
+          "doc-005",
+          "doc-005",
+          "doc-005"
+        ],
+        "hit_at_1": true,
+        "precision_at_k": 1.0,
+        "recall_at_k": 1.0,
+        "reciprocal_rank": 1.0
+      }
+    ]
+  },
+  "answers": {
+    "num_queries": 16,
+    "mean_citation_precision": 0.78125,
+    "mean_citation_recall": 1.0,
+    "citation_hit_rate": 1.0,
+    "grounded_rate": 1.0,
+    "non_empty_answer_rate": 1.0,
+    "per_query": [
+      {
+        "query": "What is overfitting in machine learning?",
+        "relevant_doc_ids": [
+          "doc-001"
+        ],
+        "cited_doc_ids": [
+          "doc-001"
+        ],
+        "citation_precision": 1.0,
+        "citation_recall": 1.0,
+        "fully_grounded": true,
+        "non_empty_answer": true
+      },
+      {
+        "query": "How can I reduce a model memorizing its training data instead of generalizing?",
+        "relevant_doc_ids": [
+          "doc-001"
+        ],
+        "cited_doc_ids": [
+          "doc-001"
+        ],
+        "citation_precision": 1.0,
+        "citation_recall": 1.0,
+        "fully_grounded": true,
+        "non_empty_answer": true
+      },
+      {
+        "query": "What's the difference between underfitting and overfitting?",
+        "relevant_doc_ids": [
+          "doc-001"
+        ],
+        "cited_doc_ids": [
+          "doc-001"
+        ],
+        "citation_precision": 1.0,
+        "citation_recall": 1.0,
+        "fully_grounded": true,
+        "non_empty_answer": true
+      },
+      {
+        "query": "Why do we split data into training, validation, and test sets?",
+        "relevant_doc_ids": [
+          "doc-002"
+        ],
+        "cited_doc_ids": [
+          "doc-001",
+          "doc-002"
+        ],
+        "citation_precision": 0.5,
+        "citation_recall": 1.0,
+        "fully_grounded": true,
+        "non_empty_answer": true
+      },
+      {
+        "query": "What is data leakage between train and test sets and why is it a problem?",
+        "relevant_doc_ids": [
+          "doc-002"
+        ],
+        "cited_doc_ids": [
+          "doc-001",
+          "doc-002"
+        ],
+        "citation_precision": 0.5,
+        "citation_recall": 1.0,
+        "fully_grounded": true,
+        "non_empty_answer": true
+      },
+      {
+        "query": "When during model development should the test set actually be used?",
+        "relevant_doc_ids": [
+          "doc-002"
+        ],
+        "cited_doc_ids": [
+          "doc-002"
+        ],
+        "citation_precision": 1.0,
+        "citation_recall": 1.0,
+        "fully_grounded": true,
+        "non_empty_answer": true
+      },
+      {
+        "query": "What is a text embedding and what does it represent?",
+        "relevant_doc_ids": [
+          "doc-003"
+        ],
+        "cited_doc_ids": [
+          "doc-003",
+          "doc-004"
+        ],
+        "citation_precision": 0.5,
+        "citation_recall": 1.0,
+        "fully_grounded": true,
+        "non_empty_answer": true
+      },
+      {
+        "query": "How is similarity between two embedding vectors usually measured?",
+        "relevant_doc_ids": [
+          "doc-003"
+        ],
+        "cited_doc_ids": [
+          "doc-003",
+          "doc-005"
+        ],
+        "citation_precision": 0.5,
+        "citation_recall": 1.0,
+        "fully_grounded": true,
+        "non_empty_answer": true
+      },
+      {
+        "query": "What can be used for sentence embeddings if a real transformer model isn't available?",
+        "relevant_doc_ids": [
+          "doc-003"
+        ],
+        "cited_doc_ids": [
+          "doc-003",
+          "doc-005"
+        ],
+        "citation_precision": 0.5,
+        "citation_recall": 1.0,
+        "fully_grounded": true,
+        "non_empty_answer": true
+      },
+      {
+        "query": "What is Retrieval-Augmented Generation and what are its three stages?",
+        "relevant_doc_ids": [
+          "doc-004"
+        ],
+        "cited_doc_ids": [
+          "doc-004"
+        ],
+        "citation_precision": 1.0,
+        "citation_recall": 1.0,
+        "fully_grounded": true,
+        "non_empty_answer": true
+      },
+      {
+        "query": "Why would an engineering team use RAG instead of just fine-tuning or retraining a model?",
+        "relevant_doc_ids": [
+          "doc-004"
+        ],
+        "cited_doc_ids": [
+          "doc-002",
+          "doc-004"
+        ],
+        "citation_precision": 0.5,
+        "citation_recall": 1.0,
+        "fully_grounded": true,
+        "non_empty_answer": true
+      },
+      {
+        "query": "Why do RAG system citations make an answer's source checkable?",
+        "relevant_doc_ids": [
+          "doc-004"
+        ],
+        "cited_doc_ids": [
+          "doc-004"
+        ],
+        "citation_precision": 1.0,
+        "citation_recall": 1.0,
+        "fully_grounded": true,
+        "non_empty_answer": true
+      },
+      {
+        "query": "Why can't a very long document just be embedded all at once?",
+        "relevant_doc_ids": [
+          "doc-005"
+        ],
+        "cited_doc_ids": [
+          "doc-004",
+          "doc-005"
+        ],
+        "citation_precision": 0.5,
+        "citation_recall": 1.0,
+        "fully_grounded": true,
+        "non_empty_answer": true
+      },
+      {
+        "query": "What's the trade-off between very small and very large chunk sizes?",
+        "relevant_doc_ids": [
+          "doc-005"
+        ],
+        "cited_doc_ids": [
+          "doc-005"
+        ],
+        "citation_precision": 1.0,
+        "citation_recall": 1.0,
+        "fully_grounded": true,
+        "non_empty_answer": true
+      },
+      {
+        "query": "How does chunking relate to a retrieval system that finds relevant text for a question?",
+        "relevant_doc_ids": [
+          "doc-004",
+          "doc-005"
+        ],
+        "cited_doc_ids": [
+          "doc-004",
+          "doc-005"
+        ],
+        "citation_precision": 1.0,
+        "citation_recall": 1.0,
+        "fully_grounded": true,
+        "non_empty_answer": true
+      },
+      {
+        "query": "How does overlap between chunks help preserve context?",
+        "relevant_doc_ids": [
+          "doc-005"
+        ],
+        "cited_doc_ids": [
+          "doc-005"
+        ],
+        "citation_precision": 1.0,
+        "citation_recall": 1.0,
+        "fully_grounded": true,
+        "non_empty_answer": true
+      }
+    ]
+  }
+}
