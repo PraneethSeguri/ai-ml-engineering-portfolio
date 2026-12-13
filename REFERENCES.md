@@ -363,3 +363,29 @@ work.
   why `answer_generator.py`'s context-grounded extractive approach, not the
   n-gram model, is the backend actually used for RAG answers at this
   project's scale.
+
+## 2026-12-12 (PM) — Project 09 (full RAG pipeline, retrieval + generation)
+
+- [Flask — Testing Flask Applications](https://flask.palletsprojects.com/en/stable/testing/) —
+  official docs for `app.test_client()`, used in `tests/test_app.py` for
+  real request/response-cycle tests through actual routing rather than
+  calling view functions directly; the same approach Milestone 3's own
+  `tests/test_service.py` already used, confirmed here as the documented,
+  intended way to test a Flask app rather than an ad hoc pattern.
+- [Pydantic — Validators](https://docs.pydantic.dev/latest/concepts/validators/) —
+  reference for `field_validator`, used in `src/schemas.py` to reject a
+  whitespace-only question that would otherwise pass Pydantic's plain
+  `min_length=1` check (a string of only spaces has length > 0).
+- [LangChain — Retrieval-Augmented Generation (RAG) concepts](https://python.langchain.com/docs/concepts/rag/) —
+  read for how a standard RAG framework structures the retrieve-then-
+  generate call as one composed "chain," informing `RagPipeline`'s own
+  single-object design here (build once, call `.ask()` repeatedly) even
+  though this project doesn't use LangChain itself (Milestone 21 is where
+  this repo's roadmap plans a direct LangChain-based rebuild/comparison).
+- [Martin Fowler — "Dependency Inversion Principle"](https://martinfowler.com/articles/dipInTheWild.html) —
+  the underlying design principle behind Milestone 18's `LLMClient`
+  interface and this project's injectable `RagPipeline` (the Flask app
+  takes a `pipeline` parameter rather than always building its own),
+  specifically referenced while writing this project's README section on
+  why swapping in a real generative backend later would require no changes
+  to the retrieval or API layers.

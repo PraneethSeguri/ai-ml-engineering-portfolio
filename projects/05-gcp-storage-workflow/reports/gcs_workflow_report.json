@@ -1,8 +1,8 @@
 {
   "bucket": "ml-pipeline-artifacts-gcs",
-  "started_at": 1797081935.1001303,
-  "finished_at": 1797081935.4415722,
-  "duration_seconds": 0.3414,
+  "started_at": 1797124949.5573967,
+  "finished_at": 1797124949.9551415,
+  "duration_seconds": 0.3977,
   "all_integrity_ok": true,
   "uploads": [
     {

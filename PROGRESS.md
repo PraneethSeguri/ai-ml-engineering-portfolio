@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 18 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 19 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,139 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-12 (PM) — Milestone 19: Full RAG pipeline (retrieval + generation, end to end)
+
+**Milestone:** #19 on `ROADMAP.md` — "Full RAG pipeline: retrieval (M17) +
+generation (M18), end-to-end tested." Continuing directly from this
+morning's Milestone 18 entry (below), as planned there.
+
+**What was built** (`projects/09-rag-pipeline/`, a new, dedicated project —
+not a repaint of Milestone 18's minimal `rag_pipeline.py` wiring):
+- `src/pipeline.py` — `RagPipeline`: a stateful object wrapping Milestone
+  17's real persistent Chroma-like vector store and Milestone 18's real
+  extractive answer generator behind one `ask(question)` call.
+  `RagPipeline.build_default()` is the single, documented "cold start" path
+  every caller (tests, the demo script, the Flask app) uses: load +
+  sentence-chunk Milestone 16's built-in corpus, fit a Milestone 8 embedder
+  on the chunks (`n_components=16`, reusing Milestone 17's own empirically
+  tuned value rather than re-guessing it), populate a Milestone 17
+  collection, and wrap it with a Milestone 18 `ExtractiveAnswerGenerator`.
+  Supports context-manager usage and an `is_ready` property for health
+  checks.
+- `src/schemas.py` / `src/app.py` — the "proper API-shaped entry point"
+  committed to in this morning's Milestone 18 entry: a small Flask service
+  (`GET /health`, `POST /query`) with Pydantic request validation (question
+  length/blankness, `n_results` range), the same Flask-instead-of-FastAPI
+  substitution Milestone 3 already established and documented (this
+  account's network access still doesn't reach PyPI to install FastAPI;
+  Flask + Pydantic are already installed). Rate limiting, structured
+  per-request logging, and payload-size limits are explicitly left to
+  Milestone 25 ("RAG API service") — documented in both this project's
+  README and inline in the code as a deliberate scope boundary, not an
+  oversight, so this milestone stays about pipeline *correctness*.
+- `scripts/run_rag_pipeline_demo.py` — real, runnable demonstration: builds
+  the pipeline with its index persisted to
+  `reports/rag_pipeline_store.sqlite3` (matching Milestone 17's own
+  convention of committing its SQLite index), runs all 16 of Milestone 17's
+  real hand-labeled eval queries through the *full* pipeline (retrieval and
+  generation together, not retrieval alone), exercises the real Flask API
+  via Flask's test client for a valid call, a blank-question call, and a
+  health check, and writes `reports/rag_pipeline_report.json` with the real
+  numbers.
+
+**Real measured results** (`python3 scripts/run_rag_pipeline_demo.py`):
+
+```
+grounded_in_relevant_doc_rate = 1.0000 (16/16)
+```
+
+Every one of the 16 real, independently hand-labeled questions produced an
+answer grounded in a chunk from a document actually labeled relevant to
+that question — consistent with, not suspiciously better than, Milestone
+17's own retrieval-only `recall@3 = 1.0` on the same query set. That
+consistency is itself the honest signal: this milestone didn't change
+retrieval or generation quality, it verified the two already-good pieces
+still agree once wired together end to end.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/09-rag-pipeline/`):
+```
+23 passed in 1.23s
+```
+Coverage: 12 tests on `RagPipeline` itself (build-time validation, empty-
+question rejection, retrieval shape and the Milestone-18-citation-bug
+regression check, a no-hallucination verbatim-substring assertion on every
+generated answer, an irrelevant-question honesty check, a real quality-bar
+test against a sample of Milestone 17's hand-labeled queries requiring
+`>=0.8` relevant-document grounding, idempotent `close()`, and context-
+manager support), and 11 tests on the Flask API via `test_client()` (health
+check, a real valid query end to end, `n_results` override, and 422/400
+rejection of a missing/blank/oversized question, an out-of-range
+`n_results`, a non-JSON body, and a JSON array body — plus a real, not
+mocked, not-ready health-check path by actually emptying a collection
+rather than monkeypatching the pipeline).
+
+**Repo-wide verification:** `bash scripts/check.sh -v` across all 9
+projects (381 tests total) — lint clean (one real import-sort fix applied
+in `src/app.py` before this was green), secret scan clean, every project's
+test suite green:
+```
+01-classical-ml-pipeline: tests          105 passed
+02-embeddings-semantic-search: tests      12 passed
+03-semantic-search-engine: tests          21 passed
+04-aws-s3-storage-workflow: tests         47 passed
+05-gcp-storage-workflow: tests            55 passed
+06-document-ingestion-chunking: tests     35 passed
+07-vector-db-chunks: tests                50 passed
+08-local-llm-generation: tests            33 passed
+09-rag-pipeline: tests                    23 passed
+repo: secret scan                         clean
+ci_check: all checks passed.
+```
+
+**Skills covered:** composing two independently built, independently
+tested pipeline stages (a vector database and a grounded answer generator)
+into one coherent, stateful service object rather than leaving the wiring
+as an ad hoc demo script; designing a minimal but real "cold start" build
+path with exactly one way to assemble a working pipeline; building a real,
+tested Flask + Pydantic API as the delivery mechanism for an ML pipeline
+(the same production pattern Milestone 3 established for a classical-ML
+model, now applied to a RAG pipeline); making and documenting a deliberate
+scope boundary (what's in this milestone's API vs. deferred to Milestone
+25) instead of either over-building or silently shipping something thinner
+than the roadmap implies; and re-verifying a prior milestone's retrieval-
+quality finding holds at the fully-composed-pipeline level, not just
+assuming it carries over.
+
+**Hands-on assignment for you (beginner-friendly, ~20 min):** see the
+"Hands-on assignment for you" section at the bottom of
+`projects/09-rag-pipeline/README.md` — inspect a real per-query answer in
+the generated report, predict (then verify) which test would fail if
+`MAX_QUESTION_LENGTH` were drastically lowered, and try the live API with a
+question completely outside the corpus's topics to see how it honestly
+handles not finding anything relevant.
+
+Report back in chat what you found — that's what gets logged in
+`LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today. The same
+recurring network/package-install constraint (no `transformers`/`torch`,
+no PyPI, no reachable hosted LLM API, no `langchain`) is confirmed again
+and will keep recurring for Milestone 20 (RAG evaluation harness — no new
+dependency needed, can build directly on this project) and Milestone 21
+(LangChain, not installed) unless the account's network settings are
+changed to allow package installs or a specific host is allowlisted. No
+functionality is blocked by this today.
+
+**Tomorrow (AM session):** Milestone 20 — RAG evaluation harness: formalize
+retrieval precision/recall and basic answer-grounding checks (citation/
+source overlap) with this project's and Milestone 17's eval set, likely as
+a small reusable module this project's and future RAG-related projects'
+tests can both depend on, per the roadmap's own description of this
+milestone.
+
+---
 
 ## 2026-12-12 (AM) — Milestone 18: Local LLM integration for RAG answer generation
 

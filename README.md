@@ -36,6 +36,24 @@ work, and commits + pushes it here.
 - `projects/05-gcp-storage-workflow/` — the GCS-shaped equivalent
   (emulated, real generation-based versioning semantics).
 
+## Projects so far (Phase 2, Applied NLP / RAG / Vector DBs, Milestones 16–19)
+
+- `projects/06-document-ingestion-chunking/` — a real, original 5-document
+  corpus plus a document loader and two chunking strategies (fixed-size and
+  sentence-aware), tested for boundary correctness and metadata
+  preservation.
+- `projects/07-vector-db-chunks/` — a persistent, Chroma-shaped vector
+  database (SQLite-backed) indexing Milestone 16's chunks, with a real
+  16-query hand-labeled evaluation set and real precision/recall/MRR
+  metrics.
+- `projects/08-local-llm-generation/` — a from-scratch n-gram language
+  model plus a context-grounded extractive answer generator (the backend
+  actually used for RAG answers, with the generative/extractive trade-off
+  documented honestly), behind a swappable `LLMClient` interface.
+- `projects/09-rag-pipeline/` — Milestone 19: wires Milestones 17 and 18
+  into one stateful, end-to-end-tested `RagPipeline`, served behind a real
+  Flask API (`/health`, `/query`).
+
 ## Status
 
 Restarted on 2026-12-04 with a clean, empty repository (no prior project files existed

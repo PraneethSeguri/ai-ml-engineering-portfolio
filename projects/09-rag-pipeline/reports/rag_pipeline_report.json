@@ -1,0 +1,269 @@
+{
+  "milestone": 19,
+  "description": "Full RAG pipeline: Milestone 17 retrieval + Milestone 18 generation wired end to end, served behind a real Flask API.",
+  "eval": {
+    "n_queries": 16,
+    "grounded_in_relevant_doc_count": 16,
+    "grounded_in_relevant_doc_rate": 1.0,
+    "per_query": [
+      {
+        "query": "What is overfitting in machine learning?",
+        "relevant_doc_ids": [
+          "doc-001"
+        ],
+        "retrieved_doc_ids": [
+          "doc-001"
+        ],
+        "grounded_in_relevant_doc": true,
+        "answer_grounded": true,
+        "answer_preview": "Overfitting happens when a model learns the noise and idiosyncrasies of its training data instead of the underlying pattern that generalizes to new data. A clas",
+        "latency_ms": 1.289
+      },
+      {
+        "query": "How can I reduce a model memorizing its training data instead of generalizing?",
+        "relevant_doc_ids": [
+          "doc-001"
+        ],
+        "retrieved_doc_ids": [
+          "doc-001",
+          "doc-004"
+        ],
+        "grounded_in_relevant_doc": true,
+        "answer_grounded": true,
+        "answer_preview": "Overfitting happens when a model learns the noise and idiosyncrasies of its training data instead of the underlying pattern that generalizes to new data. A clas",
+        "latency_ms": 0.976
+      },
+      {
+        "query": "What's the difference between underfitting and overfitting?",
+        "relevant_doc_ids": [
+          "doc-001"
+        ],
+        "retrieved_doc_ids": [
+          "doc-001"
+        ],
+        "grounded_in_relevant_doc": true,
+        "answer_grounded": true,
+        "answer_preview": "Overfitting happens when a model learns the noise and idiosyncrasies of its training data instead of the underlying pattern that generalizes to new data. A clas",
+        "latency_ms": 1.097
+      },
+      {
+        "query": "Why do we split data into training, validation, and test sets?",
+        "relevant_doc_ids": [
+          "doc-002"
+        ],
+        "retrieved_doc_ids": [
+          "doc-001",
+          "doc-002"
+        ],
+        "grounded_in_relevant_doc": true,
+        "answer_grounded": true,
+        "answer_preview": "Splitting a dataset into training, validation, and test sets is how a model's ability to generalize is measured honestly. A classic sign of overfitting is a mod",
+        "latency_ms": 0.96
+      },
+      {
+        "query": "What is data leakage between train and test sets and why is it a problem?",
+        "relevant_doc_ids": [
+          "doc-002"
+        ],
+        "retrieved_doc_ids": [
+          "doc-001",
+          "doc-002"
+        ],
+        "grounded_in_relevant_doc": true,
+        "answer_grounded": true,
+        "answer_preview": "A common mistake is 'leakage' between these splits, for example fitting a feature scaler on the combined train+test data, which lets information from the test s",
+        "latency_ms": 1.022
+      },
+      {
+        "query": "When during model development should the test set actually be used?",
+        "relevant_doc_ids": [
+          "doc-002"
+        ],
+        "retrieved_doc_ids": [
+          "doc-002"
+        ],
+        "grounded_in_relevant_doc": true,
+        "answer_grounded": true,
+        "answer_preview": "The validation set is used to make decisions during development, such as which hyperparameters to use or when to stop training. The training set is what the mod",
+        "latency_ms": 0.938
+      },
+      {
+        "query": "What is a text embedding and what does it represent?",
+        "relevant_doc_ids": [
+          "doc-003"
+        ],
+        "retrieved_doc_ids": [
+          "doc-003",
+          "doc-004"
+        ],
+        "grounded_in_relevant_doc": true,
+        "answer_grounded": true,
+        "answer_preview": "An embedding is a list of numbers (a vector) that represents a piece of text, image, or other data in a way that captures its meaning, so that similar things en",
+        "latency_ms": 0.822
+      },
+      {
+        "query": "How is similarity between two embedding vectors usually measured?",
+        "relevant_doc_ids": [
+          "doc-003"
+        ],
+        "retrieved_doc_ids": [
+          "doc-003",
+          "doc-005"
+        ],
+        "grounded_in_relevant_doc": true,
+        "answer_grounded": true,
+        "answer_preview": "Modern embedding models are usually neural networks (often transformer based) trained so that semantically similar inputs land near each other in the vector spa",
+        "latency_ms": 0.93
+      },
+      {
+        "query": "What can be used for sentence embeddings if a real transformer model isn't available?",
+        "relevant_doc_ids": [
+          "doc-003"
+        ],
+        "retrieved_doc_ids": [
+          "doc-002",
+          "doc-003",
+          "doc-005"
+        ],
+        "grounded_in_relevant_doc": true,
+        "answer_grounded": true,
+        "answer_preview": "When a real embedding model isn't available (for example, no network access to install sentence-transformers), a classical fallback is TF-IDF followed by dimens",
+        "latency_ms": 0.837
+      },
+      {
+        "query": "What is Retrieval-Augmented Generation and what are its three stages?",
+        "relevant_doc_ids": [
+          "doc-004"
+        ],
+        "retrieved_doc_ids": [
+          "doc-004"
+        ],
+        "grounded_in_relevant_doc": true,
+        "answer_grounded": true,
+        "answer_preview": "Retrieval-Augmented Generation, or RAG, is a pattern for building systems that answer questions using a large language model plus an external knowledge source, ",
+        "latency_ms": 0.859
+      },
+      {
+        "query": "Why would an engineering team use RAG instead of just fine-tuning or retraining a model?",
+        "relevant_doc_ids": [
+          "doc-004"
+        ],
+        "retrieved_doc_ids": [
+          "doc-002",
+          "doc-004"
+        ],
+        "grounded_in_relevant_doc": true,
+        "answer_grounded": true,
+        "answer_preview": "RAG is popular in real engineering teams because it lets a system answer questions about private, changing, or very recent data without retraining the underlyin",
+        "latency_ms": 0.802
+      },
+      {
+        "query": "Why do RAG system citations make an answer's source checkable?",
+        "relevant_doc_ids": [
+          "doc-004"
+        ],
+        "retrieved_doc_ids": [
+          "doc-004"
+        ],
+        "grounded_in_relevant_doc": true,
+        "answer_grounded": true,
+        "answer_preview": "RAG is popular in real engineering teams because it lets a system answer questions about private, changing, or very recent data without retraining the underlyin",
+        "latency_ms": 0.812
+      },
+      {
+        "query": "Why can't a very long document just be embedded all at once?",
+        "relevant_doc_ids": [
+          "doc-005"
+        ],
+        "retrieved_doc_ids": [
+          "doc-004",
+          "doc-005"
+        ],
+        "grounded_in_relevant_doc": true,
+        "answer_grounded": true,
+        "answer_preview": "Two practical constraints force this: embedding models and language models both have a maximum input length (a context window), so a very long document simply c",
+        "latency_ms": 0.854
+      },
+      {
+        "query": "What's the trade-off between very small and very large chunk sizes?",
+        "relevant_doc_ids": [
+          "doc-005"
+        ],
+        "retrieved_doc_ids": [
+          "doc-005"
+        ],
+        "grounded_in_relevant_doc": true,
+        "answer_grounded": true,
+        "answer_preview": "Chunk size is a real trade-off. Very large chunks preserve more context but dilute the embedding, mixing multiple ideas into one vector, which hurts retrieval p",
+        "latency_ms": 0.79
+      },
+      {
+        "query": "How does chunking relate to a retrieval system that finds relevant text for a question?",
+        "relevant_doc_ids": [
+          "doc-004",
+          "doc-005"
+        ],
+        "retrieved_doc_ids": [
+          "doc-004",
+          "doc-005"
+        ],
+        "grounded_in_relevant_doc": true,
+        "answer_grounded": true,
+        "answer_preview": "The quality of a RAG system depends heavily on the quality of its chunking and retrieval step: if the wrong chunks are retrieved, even a perfect language model ",
+        "latency_ms": 0.815
+      },
+      {
+        "query": "How does overlap between chunks help preserve context?",
+        "relevant_doc_ids": [
+          "doc-005"
+        ],
+        "retrieved_doc_ids": [
+          "doc-005"
+        ],
+        "grounded_in_relevant_doc": true,
+        "answer_grounded": true,
+        "answer_preview": "Overlap between consecutive chunks is a common mitigation: by letting chunks share a small amount of text at their boundary, a sentence that would otherwise be ",
+        "latency_ms": 0.912
+      }
+    ]
+  },
+  "api_smoke_checks": [
+    {
+      "call": "GET /health",
+      "status_code": 200,
+      "body": {
+        "status": "ok"
+      }
+    },
+    {
+      "call": "POST /query (valid question)",
+      "status_code": 200,
+      "body": {
+        "answer": "Retrieval-Augmented Generation, or RAG, is a pattern for building systems that answer questions using a large language model plus an external knowledge source, instead of relying only on what the model memorized during training. The quality of a RAG system depends heavily on the quality of its chunking and retrieval step: if the wrong chunks are retrieved, even a perfect language model will generate a confidently wrong answer, which is why a RAG evaluation harness that measures retrieval precision and recall separately from generation quality (planned for Milestone 20 in this repository's roadmap) matters so much in practice. [Retrieval-Augmented Generation (RAG)]",
+        "backend": "extractive_tfidf",
+        "grounded": true,
+        "question": "What is retrieval-augmented generation?",
+        "sources": [
+          "Retrieval-Augmented Generation (RAG)"
+        ],
+        "supporting_sentences": [
+          "Retrieval-Augmented Generation, or RAG, is a pattern for building systems that answer questions using a large language model plus an external knowledge source, instead of relying only on what the model memorized during training.",
+          "The quality of a RAG system depends heavily on the quality of its chunking and retrieval step: if the wrong chunks are retrieved, even a perfect language model will generate a confidently wrong answer, which is why a RAG evaluation harness that measures retrieval precision and recall separately from generation quality (planned for Milestone 20 in this repository's roadmap) matters so much in practice."
+        ]
+      }
+    },
+    {
+      "call": "POST /query (blank question -> expect 422)",
+      "status_code": 422,
+      "body": {
+        "details": [
+          {
+            "field": "question",
+            "message": "Value error, question must not be blank or whitespace-only"
+          }
+        ],
+        "error": "validation failed"
+      }
+    }
+  ]
+}

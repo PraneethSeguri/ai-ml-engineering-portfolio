@@ -184,7 +184,7 @@ Constraints for every milestone:
     queries; caught and fixed a real citation bug (provenance metadata used instead of
     per-document identity) via a failing integration test. See
     `projects/08-local-llm-generation/`, 33/33 tests passing. *(Done — Day 9 AM)*
-19. [ ] Full RAG pipeline: retrieval (M17) + generation (M18), end-to-end tested.
+19. [x] Full RAG pipeline: retrieval (M17) + generation (M18), end-to-end tested.
 20. [ ] RAG evaluation harness: retrieval precision/recall and basic answer-grounding
     checks (e.g. citation/source overlap) with a small labeled eval set.
 21. [ ] LangChain project: rebuild or extend the Milestone 19 RAG pipeline using
