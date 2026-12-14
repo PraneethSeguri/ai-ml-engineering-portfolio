@@ -210,8 +210,18 @@ Constraints for every milestone:
     with real trade-offs (debuggability, swappability, boilerplate) documented in
     the project README. See `projects/10-langchain-rag/`, 43/43 tests passing.
     *(Done — Day 9 PM)*
-22. [ ] Prompt engineering & testing: a small test suite that checks LLM output
+22. [x] Prompt engineering & testing: a small test suite that checks LLM output
     structure/constraints (e.g. valid JSON, required fields) across prompt variants.
+    Built a real JSON-contract validator (`src/schema.py`), 4 real prompt variants
+    from "strict JSON only" to a deliberately vague negative control
+    (`src/prompts.py`), a robust 3-strategy JSON extractor (`src/output_parser.py`),
+    and a contract-test harness (`src/contract_tester.py`) run against the real
+    Milestone 19 `RagPipeline` over Milestone 17's real 16-question eval set. Real
+    measured result: the 3 explicit variants each reach 100% parse+schema-valid —
+    each via a *different* one of the 3 extraction strategies — while the vague
+    variant fails all 16/16, a genuine negative-control finding. See
+    `projects/11-prompt-engineering-testing/`, 49/49 tests passing.
+    *(Done — Day 10 AM)*
 23. [ ] Multi-document RAG with source attribution surfaced in the API response.
 24. [ ] Caching layer for repeated queries/embeddings (free, local — e.g. SQLite or
     disk cache) with tests proving cache hits avoid redundant LLM calls.

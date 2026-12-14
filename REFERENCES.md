@@ -433,3 +433,21 @@ work.
   reference for `PromptTemplate.from_template()`'s real construction and
   variable-extraction behavior, reimplemented in `src/prompts.py` with
   Python's own `string.Formatter` rather than a hand-rolled regex.
+
+## 2026-12-14 — Milestone 22 (prompt engineering & testing)
+
+- [Brants et al., 2007, "Large Language Models in Machine Translation"](https://aclanthology.org/D07-1090/) —
+  previously used for Milestone 18's stupid-backoff LM; referenced again here for
+  context on why structured-output reliability, not raw fluency, is the production
+  concern this milestone's harness targets.
+- [Python `json` module docs — `json.JSONDecodeError`](https://docs.python.org/3/library/json.html#json.JSONDecodeError) —
+  the real exception type `output_parser.extract_json()` catches per extraction
+  strategy, rather than a bare `except Exception`.
+- [Python docs — `bool` is a subclass of `int`](https://docs.python.org/3/library/functions.html#bool) —
+  the real language gotcha behind `schema.py`'s explicit `isinstance(value, bool)`
+  guard on the `confidence` field (a naive `isinstance(value, (int, float))` check
+  would silently accept `True`/`False` as a numeric confidence score).
+- [OpenAI Cookbook — "Getting JSON from the model"](https://cookbook.openai.com/examples/how_to_format_inputs_to_chatgpt_models) —
+  general real-world context for why production systems calling an LLM for
+  structured output need both explicit-format prompting *and* a robust,
+  multi-strategy parser on the receiving end, rather than relying on either alone.

@@ -1,0 +1,140 @@
+{
+  "num_questions": 16,
+  "variants": [
+    {
+      "variant_name": "strict_json_only",
+      "total": 16,
+      "parse_rate": 1.0,
+      "schema_valid_rate": 1.0,
+      "strategies_used": [
+        "direct"
+      ],
+      "failures": []
+    },
+    {
+      "variant_name": "json_code_block",
+      "total": 16,
+      "parse_rate": 1.0,
+      "schema_valid_rate": 1.0,
+      "strategies_used": [
+        "fenced"
+      ],
+      "failures": []
+    },
+    {
+      "variant_name": "json_with_preamble",
+      "total": 16,
+      "parse_rate": 1.0,
+      "schema_valid_rate": 1.0,
+      "strategies_used": [
+        "brace_span"
+      ],
+      "failures": []
+    },
+    {
+      "variant_name": "loose_natural_language",
+      "total": 16,
+      "parse_rate": 0.0,
+      "schema_valid_rate": 0.0,
+      "strategies_used": [],
+      "failures": [
+        {
+          "question": "What is overfitting in machine learning?",
+          "parse_ok": false,
+          "parse_error": "no JSON object found in text",
+          "schema_errors": []
+        },
+        {
+          "question": "How can I reduce a model memorizing its training data instead of generalizing?",
+          "parse_ok": false,
+          "parse_error": "no JSON object found in text",
+          "schema_errors": []
+        },
+        {
+          "question": "What's the difference between underfitting and overfitting?",
+          "parse_ok": false,
+          "parse_error": "no JSON object found in text",
+          "schema_errors": []
+        },
+        {
+          "question": "Why do we split data into training, validation, and test sets?",
+          "parse_ok": false,
+          "parse_error": "no JSON object found in text",
+          "schema_errors": []
+        },
+        {
+          "question": "What is data leakage between train and test sets and why is it a problem?",
+          "parse_ok": false,
+          "parse_error": "no JSON object found in text",
+          "schema_errors": []
+        },
+        {
+          "question": "When during model development should the test set actually be used?",
+          "parse_ok": false,
+          "parse_error": "no JSON object found in text",
+          "schema_errors": []
+        },
+        {
+          "question": "What is a text embedding and what does it represent?",
+          "parse_ok": false,
+          "parse_error": "no JSON object found in text",
+          "schema_errors": []
+        },
+        {
+          "question": "How is similarity between two embedding vectors usually measured?",
+          "parse_ok": false,
+          "parse_error": "no JSON object found in text",
+          "schema_errors": []
+        },
+        {
+          "question": "What can be used for sentence embeddings if a real transformer model isn't available?",
+          "parse_ok": false,
+          "parse_error": "no JSON object found in text",
+          "schema_errors": []
+        },
+        {
+          "question": "What is Retrieval-Augmented Generation and what are its three stages?",
+          "parse_ok": false,
+          "parse_error": "no JSON object found in text",
+          "schema_errors": []
+        },
+        {
+          "question": "Why would an engineering team use RAG instead of just fine-tuning or retraining a model?",
+          "parse_ok": false,
+          "parse_error": "no JSON object found in text",
+          "schema_errors": []
+        },
+        {
+          "question": "Why do RAG system citations make an answer's source checkable?",
+          "parse_ok": false,
+          "parse_error": "no JSON object found in text",
+          "schema_errors": []
+        },
+        {
+          "question": "Why can't a very long document just be embedded all at once?",
+          "parse_ok": false,
+          "parse_error": "no JSON object found in text",
+          "schema_errors": []
+        },
+        {
+          "question": "What's the trade-off between very small and very large chunk sizes?",
+          "parse_ok": false,
+          "parse_error": "no JSON object found in text",
+          "schema_errors": []
+        },
+        {
+          "question": "How does chunking relate to a retrieval system that finds relevant text for a question?",
+          "parse_ok": false,
+          "parse_error": "no JSON object found in text",
+          "schema_errors": []
+        },
+        {
+          "question": "How does overlap between chunks help preserve context?",
+          "parse_ok": false,
+          "parse_error": "no JSON object found in text",
+          "schema_errors": []
+        }
+      ]
+    }
+  ]
+}

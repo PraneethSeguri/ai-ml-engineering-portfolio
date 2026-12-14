@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 21 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 22 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,166 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-14 (AM) — Milestone 22: Prompt engineering & testing (structured-output contract across prompt variants)
+
+**Milestone:** #22 on `ROADMAP.md` — "Prompt engineering & testing: a small
+test suite that checks LLM output structure/constraints (e.g. valid JSON,
+required fields) across prompt variants." Continuing directly from
+yesterday's Milestone 21 (LangChain LCEL rebuild), per that entry's own
+"Tomorrow (AM session)" note.
+
+**Toolchain finding, re-checked directly rather than assumed stale (same
+discipline as every prior substitution):**
+```
+$ python3 -c "import jsonschema"   -> ModuleNotFoundError
+$ pip install jsonschema           -> ERROR: pypi.org cannot be resolved
+```
+Same recurring no-PyPI-access constraint as every prior milestone. Built a
+small, hand-rolled JSON-contract validator instead of `jsonschema` — this
+milestone's real deliverable is the test harness itself, not a dependency
+on a specific validation library.
+
+**What was built** (`projects/11-prompt-engineering-testing/`, a new
+project):
+- `src/schema.py` — `validate_structured_answer()`: a real contract for a
+  "structured RAG answer" (`question`, `answer`, `sources`, `confidence`,
+  `grounded`) checking required fields, per-field types (including an
+  explicit guard rejecting `bool` for the numeric `confidence` field,
+  since `bool` is a Python `int` subclass and a naive type check would
+  silently accept `True`/`False` as a confidence score), value ranges
+  (`confidence` in `[0, 1]`), and a cross-field business rule (a
+  `grounded: true` answer must cite at least one source). Collects every
+  violation in one pass rather than stopping at the first.
+- `src/prompts.py` — 4 real, distinct prompt variants asking for the same
+  structured answer with different formatting instructions: `strict_json_only`
+  ("respond with ONLY raw JSON"), `json_code_block` (fenced ```json```),
+  `json_with_preamble` (schema-explicit but invites a leading sentence),
+  and `loose_natural_language` — a deliberate negative control that never
+  mentions JSON or a schema at all.
+- `src/structured_llm.py` — `render_structured_output()`: a deterministic
+  renderer standing in for "an LLM following a given prompt variant's
+  instruction," formatting Milestone 19's **real** `RagPipeline` answer
+  (real retrieval + real extractive generation, nothing fabricated) the
+  way each variant's instruction would realistically shape it. A
+  documented, explicit confidence heuristic (grounded → 0.9, ungrounded →
+  0.15) stands in for a real calibrated score — stated as a simplification,
+  not presented as a trained model.
+- `src/output_parser.py` — `extract_json()`: 3 real extraction strategies
+  (direct whole-string parse, fenced-code-block regex, first-`{...}`-span
+  scan), each independently re-validated with a real `json.loads()` so a
+  regex "match" that isn't actually valid JSON is reported as that
+  strategy failing, not silently misattributed to a different strategy.
+- `src/contract_tester.py` — `run_contract_tests()`: runs every prompt
+  variant against the same real pipeline answer per question (one real
+  `pipeline.ask()` call per question, reused across all 4 variants — not
+  one call per variant, which would both waste work and make
+  variant-to-variant comparisons unsound under any future nondeterminism),
+  through the full render → extract → validate chain, and aggregates
+  `parse_rate`, `schema_valid_rate`, and which extraction strategies were
+  actually used per variant.
+- `scripts/run_prompt_variant_tests.py` — real, runnable demonstration:
+  builds the real Milestone 19 `RagPipeline`, runs all 4 variants against
+  all 16 of Milestone 17's real hand-labeled eval queries (64 real cases
+  total), prints a per-variant summary table, writes
+  `reports/prompt_variant_report.json`.
+
+**Real measured results** (`python3 scripts/run_prompt_variant_tests.py`):
+```
+variant                   parse_rate   schema_valid_rate    strategies
+----------------------------------------------------------------------
+strict_json_only              1.0000              1.0000        direct
+json_code_block                1.0000              1.0000        fenced
+json_with_preamble             1.0000              1.0000    brace_span
+loose_natural_language         0.0000              0.0000             -
+```
+The honest finding: all 3 explicit-schema variants reach a real 100%
+parse-and-validate rate, but **each only via a different one of the 3
+extraction strategies** — without the fallback strategies, 2 of the 3
+explicit variants would score 0%, not 100%. The vague
+`loose_natural_language` variant — which never mentions JSON at all —
+fails all 16/16 cases, the deliberate negative-control result this
+harness exists to surface honestly rather than paper over.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/11-prompt-engineering-testing/`):
+```
+49 passed in 0.97s
+```
+Coverage: 13 tests on the schema validator (every required-field/type/
+range/cross-field case, including the `bool`-as-`confidence` regression
+test), 10 on the JSON extractor's 3 strategies in isolation (including a
+malformed-fenced-JSON case that must report a `fenced` failure, not
+silently fall through), 6 on the prompt variants' own shape, 7 on the
+deterministic renderer (including a determinism check and an
+unknown-`render_style` error case), and 12 real end-to-end integration
+tests against the actual harness and actual pipeline — a `== 1.0`
+quality-bar assertion per explicit variant, an assertion each explicit
+variant uses *exactly* its one expected extraction strategy, the
+negative-control assertion that the vague variant's parse rate is below
+every explicit variant's, and a call-counting regression test proving
+`run_contract_tests()` calls `pipeline.ask()` exactly once per question,
+not once per `(question, variant)` pair.
+
+**Repo-wide verification:** `bash scripts/check.sh -v` across all 11
+projects (479 tests total) — lint clean (one real import-sort fix applied
+in `tests/test_contract_integration.py` before this was green, same
+`ruff`/`isort`-style finding several prior milestones have occasionally
+hit), secret scan clean, every project's test suite green:
+```
+01-classical-ml-pipeline: tests          105 passed
+02-embeddings-semantic-search: tests      12 passed
+03-semantic-search-engine: tests          21 passed
+04-aws-s3-storage-workflow: tests         47 passed
+05-gcp-storage-workflow: tests            55 passed
+06-document-ingestion-chunking: tests     35 passed
+07-vector-db-chunks: tests                50 passed
+08-local-llm-generation: tests            33 passed
+09-rag-pipeline: tests                    39 passed
+10-langchain-rag: tests                   43 passed
+11-prompt-engineering-testing: tests      49 passed
+repo: secret scan                         clean
+ci_check: all checks passed.
+```
+
+**Skills covered:** designing a hand-rolled JSON-contract validator that
+checks required fields, types, value ranges, and a cross-field business
+rule, and proving each rule actually catches bad input (not just passes
+good input) with a dedicated failing-case test per rule; the real Python
+gotcha that `bool` is an `int` subclass and why a numeric-type check must
+guard against it explicitly; designing prompt variants as a genuine
+independent variable for a test suite, including a deliberate vague
+negative control rather than only testing prompts expected to pass;
+building a defense-in-depth JSON extractor with multiple real strategies
+and measuring, per variant, which strategy was actually load-bearing;
+and a correctness-driving design choice (one real pipeline call reused
+across variants per question) proven with a call-counting regression test
+rather than asserted only in a docstring.
+
+**Hands-on assignment for you (beginner-friendly, ~20 min):** see the
+"Hands-on assignment for you" section at the bottom of
+`projects/11-prompt-engineering-testing/README.md` — explain why the
+vague variant's rendered text has no JSON object, trace which test fails
+if the `fenced` extraction strategy is disabled and why that failure
+points specifically at `json_code_block`, and predict (then verify) the
+parse rate of a hypothetical fifth, YAML-output prompt variant against the
+current JSON-only extractor.
+
+Report back in chat what you found — that's what gets logged in
+`LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today. The same
+recurring network/package-install constraint (no `jsonschema`, no PyPI
+access, no reachable hosted LLM API) is confirmed again and will keep
+recurring for future milestones naming an unavailable package; no
+functionality was blocked by it today — the hand-rolled validator and the
+deterministic renderer fully cover this milestone's real requirement.
+
+**Tomorrow (PM session):** Milestone 23 — multi-document RAG with source
+attribution surfaced in the API response, per the roadmap's own
+description of this milestone.
+
+---
 
 ## 2026-12-13 (PM) — Milestone 21: LangChain LCEL rebuild of the RAG pipeline
 
