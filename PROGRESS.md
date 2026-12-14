@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 20 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 21 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,169 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-13 (PM) — Milestone 21: LangChain LCEL rebuild of the RAG pipeline
+
+**Milestone:** #21 on `ROADMAP.md` — "LangChain project: rebuild or extend
+the Milestone 19 RAG pipeline using LangChain's abstractions; compare
+trade-offs vs. the hand-rolled version in the project README." Continuing
+directly from this morning's Milestone 20 entry (below), per that entry's
+"Tomorrow (PM session)" note.
+
+**Toolchain finding, re-checked directly rather than assumed stale (same
+discipline as every prior substitution):**
+```
+$ python3 -c "import langchain"       -> ModuleNotFoundError
+$ python3 -c "import langchain_core"  -> ModuleNotFoundError
+$ pip install langchain               -> ERROR: pypi.org cannot be resolved
+```
+Neither package is installed and this account's network access still
+doesn't reach PyPI (the same unchanged root cause behind every prior
+substitution: Milestones 3, 5, 8-11, 13-14, 16-18). Rather than describe
+what a LangChain rebuild would look like, built a real, from-scratch
+reimplementation of LangChain's actual public LCEL API shape — the real
+class/method names (`Runnable.invoke()`, the `|` pipe operator with real
+LCEL's dict/callable auto-coercion rules, `RunnableParallel`,
+`RunnablePassthrough`, `RunnableLambda`, `PromptTemplate.from_template()`,
+`StrOutputParser`, `AIMessage.content`/`.additional_kwargs`) — so the
+milestone's own "compare trade-offs vs. the hand-rolled version"
+requirement is a comparison against real LCEL composition mechanics, not a
+guess.
+
+**What was built** (`projects/10-langchain-rag/`, a new project — not a
+repaint of Milestone 19's `RagPipeline`):
+- `src/runnables.py` — `Runnable` (abstract base), `RunnableSequence`
+  (flattening `|` composition), `RunnableLambda`, `RunnableParallel`
+  (dict-of-branches fan-out), `RunnablePassthrough`, and the real
+  `__or__`/`__ror__` operator overloads with LCEL's own auto-coercion rules
+  (a plain function becomes a `RunnableLambda`, a plain dict becomes a
+  `RunnableParallel`).
+- `src/prompts.py` — `PromptTemplate.from_template()` (variable extraction
+  via Python's own `string.Formatter`, matching real LangChain's default
+  mechanism rather than a hand-rolled regex), `.format()`, `.invoke()` ->
+  `StringPromptValue`.
+- `src/documents.py` — the real two-field `Document` shape
+  (`page_content`, `metadata`).
+- `src/retrievers.py` — `ChromaLikeRetriever`: a `BaseRetriever`-shaped
+  adapter (`get_relevant_documents()` / `invoke()`) wrapping Milestone 17's
+  real `ChromaLikeClient`/`Collection` and Milestone 8's embedder
+  **unchanged** — plus `format_docs()`, the same glue function name real
+  public LCEL RAG tutorials use.
+- `src/output_parsers.py` — `StrOutputParser`.
+- `src/llm.py` — `ExtractiveChatModel`: a `BaseChatModel`-shaped wrapper
+  around Milestone 18's real `ExtractiveAnswerGenerator`, returning a real
+  `AIMessage` (`.content` + `.additional_kwargs` for this backend's
+  sources/groundedness metadata — the same real field LangChain itself uses
+  for backend-specific extras, e.g. OpenAI tool calls).
+- `src/chain.py` — assembles the real chain with `|` exactly as a LangChain
+  user would write it:
+  `RunnableParallel({"context": retriever, "question": RunnablePassthrough()})
+  | RunnableLambda(_attach_prompt) | llm`, plus `build_default()` mirroring
+  Milestone 19's `RagPipeline.build_default()` field-for-field (same corpus,
+  same chunking, same empirically-tuned `n_components=16`, same generator
+  defaults) so any measured difference reflects composition style, not
+  silently-changed data.
+- `scripts/run_langchain_demo.py` — real, runnable demonstration: builds
+  *both* this project's LCEL chain and Milestone 19's real hand-rolled
+  `RagPipeline` over the same settings, runs all 16 of Milestone 17's real
+  hand-labeled eval queries through both, times both, and diffs every
+  answer and citation list query-by-query — not just comparing aggregate
+  scores, which could coincidentally match even if the two pipelines
+  disagreed per query. Writes `reports/langchain_rag_report.json`.
+
+**Real measured results** (`python3 scripts/run_langchain_demo.py`):
+```
+LangChain LCEL chain:    grounded_in_relevant_doc_rate = 1.0000  total = 0.017s
+Milestone 19 hand-rolled: grounded_in_relevant_doc_rate = 1.0000  total = 0.017s
+Answer-for-answer identical on 16/16 queries.
+```
+16/16 identical answers and citations is the real evidence both
+compositions are doing the same retrieve-then-generate work correctly, not
+merely producing similar-looking aggregate numbers. The ~millisecond-level
+timing difference between the two is noise, not a real architectural cost
+either way at this pipeline's size — documented honestly in the README's
+trade-offs table rather than oversold as a performance finding.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/10-langchain-rag/`):
+```
+43 passed in 1.54s
+```
+Coverage: 12 tests on the `Runnable`/LCEL mechanics in isolation (piping,
+dict/callable auto-coercion, sequence flattening so `a | b | c` stays one
+flat sequence rather than nesting, `RunnableParallel` fan-out, the real
+`TypeError` LCEL raises for an uncomposable right-hand side, exception
+propagation, and that `Runnable` itself is abstract), 6 on `PromptTemplate`,
+3 on `StrOutputParser`, 7 real end-to-end tests on `ChromaLikeRetriever`
+(real Milestone 17 store + Milestone 8 embedder, nothing mocked, including
+the Milestone 18 citation-field regression check), 5 on `ExtractiveChatModel`
+(including a no-hallucination verbatim-substring check and an honest
+"no relevant context" case), and 10 real end-to-end tests on the full
+assembled chain, including a `>=0.8` quality-bar test against Milestone
+17's real 16 hand-labeled eval queries (actual result: `1.0`) and a
+determinism check.
+
+**Repo-wide verification:** `bash scripts/check.sh -v` across all 10
+projects (430 tests total) — lint clean (one real `S101` bare-`assert`-
+outside-tests finding in `scripts/run_langchain_demo.py` fixed by raising a
+real `RuntimeError` instead, and one real `UP046` "use PEP 695 type
+parameters" finding on the `Runnable` base class deliberately suppressed
+with a documented `# noqa`, since real `langchain_core.runnables.Runnable`
+itself also subclasses `Generic[Input, Output]` rather than using PEP 695
+syntax — API-shape fidelity, not a lint shortcut), secret scan clean, every
+project's test suite green:
+```
+01-classical-ml-pipeline: tests          105 passed
+02-embeddings-semantic-search: tests      12 passed
+03-semantic-search-engine: tests          21 passed
+04-aws-s3-storage-workflow: tests         47 passed
+05-gcp-storage-workflow: tests            55 passed
+06-document-ingestion-chunking: tests     35 passed
+07-vector-db-chunks: tests                50 passed
+08-local-llm-generation: tests            33 passed
+09-rag-pipeline: tests                    39 passed
+10-langchain-rag: tests                   43 passed
+repo: secret scan                         clean
+ci_check: all checks passed.
+```
+
+**Skills covered:** the real mechanics behind LangChain's LCEL (`Runnable`
+interface, `|` pipe operator overloading and its dict/callable
+auto-coercion, `RunnableParallel` fan-out, `RunnableLambda` glue),
+reimplemented from scratch and proven correct rather than taken on faith;
+composing independently-tested small units into a declarative pipeline vs.
+one imperative method, and honestly comparing the two approaches with real
+measurements (timing, answer-for-answer diffing) rather than opinion;
+designing and documenting a deliberate, named deviation from a "pure" LCEL
+chat-model call (passing structured documents, not just a prompt string)
+when a backend's real constraints (extractive, not generative) require it;
+and stating a reimplementation's scope boundary explicitly (a small, named
+LCEL subset, not full parity with the real library's streaming/async/retry
+surface) rather than implying broader coverage than was built.
+
+**Hands-on assignment for you (beginner-friendly, ~20 min):** see the
+"Hands-on assignment for you" section at the bottom of
+`projects/10-langchain-rag/README.md` — trace one query's citation match in
+the generated report, explain why `_attach_prompt` passes through both the
+filled prompt string and the raw context documents, and confirm
+`RunnableParallel.invoke()` fires once per `rag_chain.invoke()` call.
+
+Report back in chat what you found — that's what gets logged in
+`LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today. The same
+recurring network/package-install constraint (no `langchain`, no PyPI
+access) is confirmed again and will recur for any future milestone that
+names an unavailable package; no functionality was blocked by it today —
+the real LCEL API shape was fully reimplementable and testable from
+scratch.
+
+**Tomorrow (AM session):** Milestone 22 — prompt engineering & testing: a
+small test suite that checks LLM output structure/constraints (e.g. valid
+JSON, required fields) across prompt variants, per the roadmap's own
+description of this milestone.
+
+---
 
 ## 2026-12-13 (AM) — Milestone 20: RAG evaluation harness
 

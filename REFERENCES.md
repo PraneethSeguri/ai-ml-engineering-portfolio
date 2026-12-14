@@ -410,3 +410,26 @@ work.
   precision/citation recall metrics are a direct, document-level
   application of (treating "cited documents" and "relevant documents" as
   the predicted-positive and actual-positive sets, respectively).
+
+## 2026-12-13 (PM) — Project 10 (Milestone 21, LangChain LCEL rebuild)
+
+- [LangChain docs — "LangChain Expression Language (LCEL)"](https://python.langchain.com/docs/concepts/lcel/) —
+  the real, authoritative source for the `Runnable` interface, the `\|` pipe
+  operator, and `RunnableParallel`/`RunnablePassthrough`/`RunnableLambda`'s
+  actual semantics, which `src/runnables.py` reimplements from scratch
+  (package not installable in this account; see this project's README
+  "Toolchain finding" section) rather than guessing at the API shape.
+- [LangChain docs — "Build a Retrieval Augmented Generation (RAG) app"](https://python.langchain.com/docs/tutorials/rag/) —
+  the real public tutorial whose `retriever | format_docs` /
+  `{"context": ..., "question": RunnablePassthrough()} \| prompt \| llm \|
+  StrOutputParser()` chain shape this project's `src/chain.py` directly
+  mirrors, including the `format_docs` helper name itself.
+- [LangChain API reference — `langchain_core.messages.AIMessage`](https://python.langchain.com/api_reference/core/messages/langchain_core.messages.ai.AIMessage.html) —
+  confirms the real `.content` / `.additional_kwargs` field split this
+  project's `AIMessage` reimplementation (`src/llm.py`) uses to carry this
+  backend's citations/groundedness metadata alongside the answer text,
+  rather than inventing new field names.
+- [LangChain docs — "How to: add a prompt template"](https://python.langchain.com/docs/how_to/prompt_composition/) —
+  reference for `PromptTemplate.from_template()`'s real construction and
+  variable-extraction behavior, reimplemented in `src/prompts.py` with
+  Python's own `string.Formatter` rather than a hand-rolled regex.

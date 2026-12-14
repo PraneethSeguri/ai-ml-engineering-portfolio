@@ -197,9 +197,19 @@ Constraints for every milestone:
     precision = 0.7812, mean citation recall = 1.0, grounded_rate = 1.0. See
     `projects/09-rag-pipeline/README.md`'s "Milestone 20" section, 39/39
     project tests passing. *(Done — Day 9 AM)*
-21. [ ] LangChain project: rebuild or extend the Milestone 19 RAG pipeline using
+21. [x] LangChain project: rebuild or extend the Milestone 19 RAG pipeline using
     LangChain's abstractions; compare trade-offs vs. the hand-rolled version in the
-    project README.
+    project README. `langchain`/`langchain_core` unavailable (no network access to
+    PyPI, same substitution discipline as every prior milestone); reimplemented the
+    real public LCEL API shape from scratch (`Runnable`, `\|` pipe composition,
+    `RunnableParallel`/`RunnablePassthrough`/`RunnableLambda`, `PromptTemplate`,
+    `StrOutputParser`, `AIMessage`) and rebuilt the Milestone 19 RAG pipeline as a
+    real piped chain over the *same* Milestone 17 vector store and Milestone 18
+    extractive generator. Measured 16/16 answer-for-answer identical results vs.
+    Milestone 19's hand-rolled pipeline over the same 16 hand-labeled eval queries,
+    with real trade-offs (debuggability, swappability, boilerplate) documented in
+    the project README. See `projects/10-langchain-rag/`, 43/43 tests passing.
+    *(Done — Day 9 PM)*
 22. [ ] Prompt engineering & testing: a small test suite that checks LLM output
     structure/constraints (e.g. valid JSON, required fields) across prompt variants.
 23. [ ] Multi-document RAG with source attribution surfaced in the API response.
