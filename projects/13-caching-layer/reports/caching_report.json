@@ -1,0 +1,41 @@
+{
+  "milestone": 24,
+  "title": "Caching layer for repeated queries/embeddings",
+  "query_cache_demo": {
+    "n_questions": 16,
+    "cold_pass_seconds": 0.041713,
+    "warm_pass_seconds": 0.000357,
+    "speedup_factor": 116.78,
+    "real_ask_calls_after_cold_pass": 16,
+    "real_ask_calls_after_warm_pass": 16,
+    "real_ask_calls_added_by_warm_pass": 0,
+    "cache_stats": {
+      "hits": 16,
+      "misses": 16,
+      "total": 32,
+      "hit_rate": 0.5
+    }
+  },
+  "persistence_demo": {
+    "question": "What is overfitting in machine learning?",
+    "real_ask_calls_against_fresh_process": 0,
+    "rows_found_on_disk_before_this_call": 16
+  },
+  "embedding_cache_demo": {
+    "n_sentences": 16,
+    "cold_pass_seconds": 0.001174,
+    "warm_pass_seconds": 0.000157,
+    "speedup_factor": 7.48,
+    "real_encode_calls_after_cold_pass": 1,
+    "real_encode_calls_after_warm_pass": 1,
+    "mixed_batch_seconds": 0.000936,
+    "real_encode_calls_after_mixed_batch": 2,
+    "real_sentences_encoded_total": 18,
+    "cache_stats": {
+      "hits": 24,
+      "misses": 18,
+      "total": 42,
+      "hit_rate": 0.5714
+    }
+  }
+}

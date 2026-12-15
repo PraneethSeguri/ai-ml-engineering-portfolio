@@ -473,3 +473,30 @@ work.
   `ZeroDivisionError` on an empty score list (this module guarantees a
   non-empty list per group by construction, but using the standard-library
   function keeps that invariant explicit rather than silently relied upon).
+
+## 2026-12-15 — Milestone 24 (caching layer for repeated queries/embeddings)
+
+- [Python docs — `sqlite3`](https://docs.python.org/3/library/sqlite3.html) —
+  the standard-library module `SqliteCache` is built on; specifically its
+  `INSERT ... ON CONFLICT ... DO UPDATE` ("upsert") support, used so
+  `SqliteCache.set()` can overwrite an existing key in one statement
+  instead of a separate check-then-insert/update (which would also be a
+  real race condition in any future multi-writer use).
+- [AWS — "Caching overview" (Amazon ElastiCache docs)](https://docs.aws.amazon.com/AmazonElastiCache/latest/red-ug/elasticache-use-cases.html) —
+  general real-world context for the write-through / read-through caching
+  patterns this project's `get_or_compute()` and the `CachingEmbedder`/
+  `CachingRagPipeline` wrappers follow at small scale; useful background
+  for discussing how the same local-SQLite pattern here would map onto a
+  managed, multi-instance cache in a real deployment.
+- [Martin Fowler — "Two Hard Things" (cache invalidation framing)](https://martinfowler.com/bliki/TwoHardThings.html) —
+  context for this project's honestly-documented limitation (no TTL or
+  invalidation hook tied to corpus changes) — a reminder that naming cache
+  invalidation as a known gap, rather than silently shipping a cache with
+  no invalidation story, is the realistic thing a real system does too.
+- [scikit-learn docs — `TruncatedSVD`](https://scikit-learn.org/stable/modules/generated/sklearn.decomposition.TruncatedSVD.html) —
+  consulted while debugging why two `SentenceEmbedder` instances fitted
+  with different `random_state` values on this project's tiny 6-sentence
+  test corpus produced numerically identical vectors (the randomized
+  solver can converge to the same singular vectors regardless of seed on a
+  small enough matrix) — the real finding documented in this project's
+  README and test file rather than silently worked around.

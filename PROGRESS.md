@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 23 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 24 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,136 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-15 (AM) — Milestone 24: Caching layer for repeated queries/embeddings
+
+**Milestone:** #24 on `ROADMAP.md` — "Caching layer for repeated
+queries/embeddings (free, local — e.g. SQLite or disk cache) with tests
+proving cache hits avoid redundant LLM calls." Fresh scheduled session;
+cloned the repo, confirmed Milestone 23 was the last real, verified work
+(`git log` showed `0fd29b3`), and confirmed no AM entry already existed
+for today before starting this as new work.
+
+**What was built:** `projects/13-caching-layer/`, a new, additive project
+(does not edit Milestones 08/16-23's own modules — only imports them, same
+discipline every prior milestone has used):
+
+- `src/sqlite_cache.py` — `SqliteCache`, a generic key/JSON-value cache
+  backed by the standard-library `sqlite3` module (no third-party
+  dependency at all, unlike almost every prior substitution in this repo —
+  nothing to substitute here since `sqlite3`/`json` ship with Python).
+  `db_path=":memory:"` by default (same convention as Milestone 17's
+  `ChromaLikeClient`/Milestone 19's `RagPipeline.build_default`), or a real
+  file path for genuine cross-process persistence. Tracks real hit/miss
+  counters (`CacheStats`) and exposes `get_or_compute()` for a plain
+  "skip the expensive function on a hit" pattern.
+- `src/cached_embedder.py` — `CachingEmbedder` wraps Milestone 8's
+  `SentenceEmbedder` (imported unchanged) with a **per-sentence** cache
+  (not per-batch — a partially-cached batch of sentences only sends the
+  genuinely new ones to the real embedder). Cache key includes a
+  fingerprint of the embedder's own fitted TF-IDF vocabulary +
+  `n_components` + `random_state`, so two differently-fitted embedders
+  never share a cache namespace or silently return stale vectors after a
+  re-fit.
+- `src/cached_pipeline.py` — `CachingRagPipeline` wraps Milestone 19's
+  `RagPipeline` (imported unchanged) with a full-`RagAnswer` cache keyed by
+  normalized question text + `n_results`. A repeated question skips
+  retrieval *and* generation entirely — the real "avoid redundant LLM
+  calls" requirement, since this repo's documented extractive generator
+  stands in for a real hosted LLM call (no network access to one — see
+  Milestone 18's README).
+- `src/pipeline_access.py` — the same flat-module `sys.path`-insert
+  cross-project import convention Milestones 19–23 already use, wiring in
+  Milestones 02/07/08/09's `src/`/`data/` directories.
+- `scripts/run_caching_demo.py` — real, runnable demo: runs Milestone 17's
+  16 hand-labeled eval questions through the real Milestone 19 pipeline
+  cold, then warm (repeated), measuring real wall-clock time and real
+  underlying-call counts for both; separately proves persistence by
+  opening a brand-new pipeline + cache pair against the same SQLite file;
+  separately demos the embedding cache (cold/warm/partially-new-batch).
+  Writes `reports/caching_report.json`.
+- 33 new pytest tests across `tests/test_sqlite_cache.py`,
+  `tests/test_cached_embedder.py`, `tests/test_cached_pipeline.py` — unit
+  tests against a tiny fake pipeline/embedder for fast, isolated coverage
+  of the caching logic itself, plus 2 integration tests against the real
+  `RagPipeline.build_default()`.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/13-caching-layer/`):
+
+```
+33 passed in 1.39s
+```
+
+Repo-wide check after adding this project (`bash scripts/check.sh` from
+the repo root): **all 13 projects' lint + tests green (569 total project
+tests passing across the repo), secret scan clean.**
+
+**Real measured results** (`python3 scripts/run_caching_demo.py`):
+
+| Pass | Real underlying `.ask()` calls | Wall-clock time |
+|---|---|---|
+| Cold (16 new questions) | 16 | 0.0417s |
+| Warm (same 16 questions repeated) | **0** | 0.00036s |
+
+116.8x wall-clock speedup on the warm pass, with the real proof being the
+call counter (`real_ask_calls_added_by_warm_pass: 0`), not the timing
+alone. A brand-new `RagPipeline` + `CachingRagPipeline` instance pointed at
+the same cache file answered the first eval question with **0** real
+`.ask()` calls, proving the cache is genuinely on disk, not an in-process
+dict. The embedding cache showed a real 7.48x speedup on a repeated batch
+and correctly sent only the 2 genuinely-new sentences (not the whole
+batch) to the real embedder on a partially-cached batch.
+
+**A real bug found and fixed while building this:** the first version of
+`run_persistence_demo()` in the demo script called `cache.count()` *after*
+`cache.close()`, which raised
+`sqlite3.ProgrammingError: Cannot operate on a closed database` the first
+time the script ran end-to-end (the unit tests didn't catch this because
+each test used its own fresh `SqliteCache` and never happened to exercise
+this exact close-then-query ordering). Fixed by reading the count before
+closing the connection; reran the demo and confirmed clean output. Noted
+explicitly in the project README as a real example of why running the
+actual demo/integration path matters, not just the unit tests.
+
+**A real, honestly-documented limitation found while writing tests:** on
+this project's tiny 6-sentence test corpus, `TruncatedSVD`'s randomized
+solver converged to the *same* singular vectors for two different
+`random_state` values at a fixed `n_components` — so "different random
+seed" alone didn't reliably prove two fitted embedders produce
+numerically different vectors. The cache-namespace-separation property
+(different fingerprints) still held and is directly asserted; the test
+that needs genuinely different-shaped vectors was changed to use two
+different `n_components` values instead. Documented in both the test file
+and the README's design-decisions section rather than silently working
+around it.
+
+**Skills covered:** cache design (key construction, hit/miss accounting,
+cache-invalidation-by-construction via fingerprinting fitted model state),
+SQLite as a zero-dependency persistent key/value store, the
+composition-over-inheritance wrapper pattern for adding a cross-cutting
+concern (caching) to an existing class without touching or re-testing its
+internals, writing tests that assert on a real call-counter rather than
+inferring "no redundant work happened" from equal return values alone or
+from timing.
+
+**Hands-on assignment for you (beginner-friendly, ~20-30 min):** posted in
+chat and in `projects/13-caching-layer/README.md` ("Hands-on assignment for
+you") — run the demo yourself and compare your own speedup numbers, break
+the case-insensitive cache-key test on purpose and explain why it's
+checking a real design choice, and reason about (then verify) whether two
+identically-configured `SentenceEmbedder` instances are guaranteed to
+produce the same fingerprint.
+
+**Blockers requiring the human owner's action:** none new today.
+
+**Tomorrow (PM session):** Milestone 25 — RAG API service: wrap the
+Milestone 19/21 pipeline in a FastAPI service with tests (FastAPI
+availability will be re-checked fresh; Flask + Pydantic substitution ready
+as a fallback per this repo's established discipline if FastAPI still
+isn't installable).
+
+---
 
 ## 2026-12-14 (PM) — Milestone 23: Multi-document RAG with source attribution surfaced in the API response
 

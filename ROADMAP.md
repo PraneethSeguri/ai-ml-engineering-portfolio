@@ -239,8 +239,18 @@ Constraints for every milestone:
     this project's higher `n_results`, a real, reported precision-vs-coverage
     trade-off. See `projects/12-multi-document-rag-attribution/`, 47/47 tests
     passing. *(Done — Day 10 PM)*
-24. [ ] Caching layer for repeated queries/embeddings (free, local — e.g. SQLite or
-    disk cache) with tests proving cache hits avoid redundant LLM calls.
+24. [x] Caching layer for repeated queries/embeddings (free, local — e.g. SQLite or
+    disk cache) with tests proving cache hits avoid redundant LLM calls. Built
+    `projects/13-caching-layer/`: a generic stdlib-only `SqliteCache` (real
+    disk persistence, proven via close+reopen), a `CachingEmbedder` wrapping
+    Milestone 8's embedder with per-sentence caching keyed by a fitted-embedder
+    fingerprint, and a `CachingRagPipeline` wrapping Milestone 19's `RagPipeline`
+    with full-answer caching keyed by normalized question + n_results. Real
+    demo: repeating all 16 Milestone 17 eval questions dropped real `.ask()`
+    calls from 16 to 0 (116.8x wall-clock speedup); a brand-new pipeline +
+    cache instance pointed at the same file answered the first question with
+    zero real calls, proving cross-process persistence. See
+    `projects/13-caching-layer/`, 33/33 tests passing. *(Done — Day 11 AM)*
 25. [ ] RAG API service: wrap Milestone 19/21 in a FastAPI service with tests.
 26. [ ] AWS project #2: free-tier-eligible or LocalStack-based storage/queue for the
     RAG pipeline's document ingestion (e.g. an SQS-style queue emulation).
