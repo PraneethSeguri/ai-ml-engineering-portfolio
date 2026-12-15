@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 22 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 23 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,164 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-14 (PM) — Milestone 23: Multi-document RAG with source attribution surfaced in the API response
+
+**Milestone:** #23 on `ROADMAP.md` — "Multi-document RAG with source
+attribution surfaced in the API response." Continuing directly from this
+morning's Milestone 22 (prompt-engineering/contract testing), per that
+entry's own "Tomorrow (PM session)" note.
+
+**The real gap identified before writing any code:** Milestone 18's
+`ExtractiveAnswerGenerator.generate()` already scores every sentence
+against the question and briefly knows `(score, sentence, source)` per
+candidate internally, but its public `ExtractiveAnswer` result flattens
+that into two separate, unlinked lists (`sentences`, `sources`).
+Milestone 19's `RagAnswer`/`/query` response inherits that same
+flattening. So even when retrieval already spanned more than one of
+Milestone 16's 5 source documents, the API response never said which
+specific sentence came from which document — that per-sentence,
+per-document attribution, surfaced as real structured JSON, is this
+milestone's actual deliverable, not "retrieval can span multiple
+documents" (which already worked trivially).
+
+**Why a new project, not an edit to Milestones 18/19:** Milestones 20, 21,
+and 22 all already depend on `RagPipeline`/`RagAnswer`'s exact current
+shape and are fully tested against it. Editing those modules risked a
+real regression in three already-complete milestones for a feature none
+of them asked for. Built `projects/12-multi-document-rag-attribution/`
+instead, as a new, additive layer on top.
+
+**What was built:**
+- `src/attribution.py` — `generate_attributed_answer()`: reuses
+  Milestone 18's exact scoring primitives (`_bow`, `_cosine_similarity`,
+  `_split_sentences`) **by import, not by copy**, so this project's
+  sentence ranking is provably identical to Milestone 18's rather than a
+  hand-copied duplicate that could silently drift. The new part: groups
+  selected sentences by `doc_id` (not by title — titles happen to be
+  unique in this 5-document corpus today, but `doc_id` is the actually
+  collision-proof key) into `SourceAttribution` objects (`doc_id`, `title`,
+  `sentences`, `top_relevance`, `mean_relevance`), sorted by each group's
+  own top relevance descending, wrapped in an `AttributedAnswer` with
+  `document_count`/`is_multi_document` and a JSON-ready `to_dict()`.
+- `src/multi_doc_pipeline.py` — `MultiDocRagPipeline`: wraps Milestone
+  19's `RagPipeline` for retrieval only (never calls its `.ask()`/
+  extractive generator), with a deliberately higher default `n_results=5`
+  (vs. Milestone 19's 3) specifically so cross-document questions have a
+  real chance to surface more than one contributing document.
+- `src/app.py` — a new Flask `/health` + `/query` API (same Flask +
+  Pydantic substitution Milestones 3/19 already established; no PyPI
+  access for FastAPI), whose `/query` response's `sources` field is a
+  list of structured per-document attribution objects instead of
+  Milestone 19's flattened source-name-string list, plus new top-level
+  `document_count`/`is_multi_document` fields.
+- `data/multi_doc_eval_queries.py` — 4 new, honestly hand-labeled
+  cross-document eval queries, each written by reading Milestone 16's
+  5-document corpus directly and picking genuinely different document
+  pairs than Milestone 17's one existing cross-cutting eval query
+  (doc-001+doc-002, doc-003+doc-004 ×2, doc-001+doc-005).
+- `scripts/run_multi_doc_demo.py` — real, runnable demonstration: builds
+  the real pipeline, runs it against all 4 new cross-document queries and
+  all 16 of Milestone 17's single-document queries, prints a per-query
+  attribution breakdown, writes `reports/multi_doc_attribution_report.json`.
+
+**Real measured results** (`python3 scripts/run_multi_doc_demo.py`):
+All 4 of this project's hand-labeled cross-document queries came back
+genuinely multi-document; 3 of 4 matched the labeled document pair
+exactly, 1 of 4 was an honest partial overlap (labeled `{doc-003,
+doc-004}`, actually attributed `{doc-004, doc-005}` — doc-004 overlapped
+as expected, doc-005 out-scored doc-003 for that question's specific
+wording, a real property of the TF-IDF-style retriever, documented
+plainly in the project README rather than glossed over). Separately,
+13 of Milestone 17's full 16-query eval set also came back
+`is_multi_document: true` at this project's higher `n_results=5` — a
+real, reported precision-vs-coverage trade-off: raising `n_results`
+enough to give genuinely cross-document questions a fair chance also
+makes most questions in this small, topically-adjacent 5-document corpus
+touch more than one document, so `is_multi_document` is an honest "more
+than one document contributed a sentence" signal, not a guarantee the
+question strictly required multiple documents — `top_relevance` per
+source is exposed specifically so a caller can judge contribution
+strength for themselves.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/12-multi-document-rag-attribution/`):
+```
+47 passed in 1.82s
+```
+Coverage: 12 unit tests on `generate_attributed_answer()` against small,
+fully controlled synthetic documents — including the core correctness
+property this whole feature depends on, proven with a dedicated test:
+every attributed sentence is verbatim-present in the text of the document
+it's claimed to come from, and no sentence is ever attributed to more
+than one document. 11 real end-to-end integration tests against the
+actual built pipeline (all 4 new cross-document eval queries with an
+overlap-not-exact-match assertion against the hand-labeled doc pairs, all
+of Milestone 17's single-document queries as a negative-control grounded-
+ness check, and a trace-back test confirming every attributed sentence in
+a real answer is literally present in a chunk actually retrieved for that
+`doc_id`). 12 Flask API tests exercising the real structured `sources[]`
+JSON shape end-to-end through Flask's own test client, plus the same
+validation/error-handling tests Milestone 19's API already has.
+
+**Repo-wide verification:** `bash scripts/check.sh -v` across all 12
+projects (536 tests total) — lint clean, secret scan clean, every
+project's test suite green:
+```
+01-classical-ml-pipeline: tests                105 passed
+02-embeddings-semantic-search: tests            12 passed
+03-semantic-search-engine: tests                21 passed
+04-aws-s3-storage-workflow: tests               47 passed
+05-gcp-storage-workflow: tests                  55 passed
+06-document-ingestion-chunking: tests           35 passed
+07-vector-db-chunks: tests                      50 passed
+08-local-llm-generation: tests                  33 passed
+09-rag-pipeline: tests                          39 passed
+10-langchain-rag: tests                         43 passed
+11-prompt-engineering-testing: tests            49 passed
+12-multi-document-rag-attribution: tests        47 passed
+repo: secret scan                               clean
+ci_check: all checks passed.
+```
+
+**Skills covered:** recognizing the real difference between "retrieval
+can span multiple documents" and "the API response attributes each part
+of the answer to a specific document" as two genuinely different
+capabilities; designing a new, additive project layer instead of editing
+already-complete, already-depended-upon modules, specifically to avoid
+regressing three other milestones; grouping by a collision-proof internal
+id (`doc_id`) rather than a human-readable display field (`title`) that
+only happens to be unique today; reusing another module's scoring
+primitives by import rather than by copy to prevent silent logic drift;
+and reporting an honest, sometimes-uncomfortable measured trade-off
+(raising retrieval depth to get genuine multi-document coverage also
+makes most answers "multi-document" in this corpus) instead of only
+reporting the clean, cherry-picked 4/4 success case.
+
+**Hands-on assignment for you (beginner-friendly, ~20 min):** see the
+"Hands-on assignment for you" section at the bottom of
+`projects/12-multi-document-rag-attribution/README.md` — explain in your
+own words why doc-003 and doc-004 are both genuinely relevant to the
+TF-IDF-fallback question, predict (then verify) whether a threshold test
+still passes at `min_similarity=0.0`, and write and test your own new
+cross-document question against a document pair this project hasn't
+already paired together.
+
+Report back in chat what you found — that's what gets logged in
+`LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today. The
+same recurring network/package-install constraint (no PyPI access, same
+Flask/Pydantic substitution for FastAPI already documented for Milestones
+3 and 19) is confirmed again and did not block any functionality this
+milestone required.
+
+**Tomorrow (AM session):** Milestone 24 — a caching layer for repeated
+queries/embeddings (free, local — e.g. SQLite or disk cache) with tests
+proving cache hits avoid redundant LLM calls, per the roadmap's own
+description of this milestone.
+
+---
 
 ## 2026-12-14 (AM) — Milestone 22: Prompt engineering & testing (structured-output contract across prompt variants)
 

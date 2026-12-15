@@ -222,7 +222,23 @@ Constraints for every milestone:
     variant fails all 16/16, a genuine negative-control finding. See
     `projects/11-prompt-engineering-testing/`, 49/49 tests passing.
     *(Done — Day 10 AM)*
-23. [ ] Multi-document RAG with source attribution surfaced in the API response.
+23. [x] Multi-document RAG with source attribution surfaced in the API response.
+    Built `projects/12-multi-document-rag-attribution/`: a new `attribution.py`
+    module that reuses Milestone 18's exact scoring primitives (by import, not
+    copy) but groups selected answer sentences by `doc_id` instead of
+    flattening them, a `MultiDocRagPipeline` wrapper (raises the default
+    `n_results` to 5 specifically to give cross-document questions a real
+    chance to surface >1 document), and a Flask `/query` API whose JSON
+    response carries structured per-document attribution (`sources[]` with
+    `doc_id`, `title`, `sentences`, `top_relevance`, `mean_relevance`,
+    plus top-level `document_count`/`is_multi_document`) instead of a
+    flattened source-name list. 4 new hand-labeled cross-document eval
+    queries all came back genuinely multi-document (3/4 exact doc-pair
+    match, 1/4 honest partial overlap, explained in the project README);
+    13/16 of Milestone 17's full eval set also came back multi-document at
+    this project's higher `n_results`, a real, reported precision-vs-coverage
+    trade-off. See `projects/12-multi-document-rag-attribution/`, 47/47 tests
+    passing. *(Done — Day 10 PM)*
 24. [ ] Caching layer for repeated queries/embeddings (free, local — e.g. SQLite or
     disk cache) with tests proving cache hits avoid redundant LLM calls.
 25. [ ] RAG API service: wrap Milestone 19/21 in a FastAPI service with tests.

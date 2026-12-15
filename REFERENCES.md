@@ -451,3 +451,25 @@ work.
   general real-world context for why production systems calling an LLM for
   structured output need both explicit-format prompting *and* a robust,
   multi-strategy parser on the receiving end, rather than relying on either alone.
+
+## 2026-12-14 — Milestone 23 (multi-document RAG source attribution)
+
+- [Lewis et al., 2020, "Retrieval-Augmented Generation for Knowledge-Intensive
+  NLP Tasks"](https://arxiv.org/abs/2005.11401) — the original RAG paper,
+  already referenced for Milestone 19; revisited here specifically for its
+  framing of retrieved-passage provenance as part of what makes a RAG
+  answer auditable, the same property this milestone's per-document
+  attribution is built to surface in the API response rather than just in
+  internal pipeline state.
+- [Anthropic — "Building effective agents: citations"](https://docs.claude.com/en/docs/build-with-claude/citations) —
+  general real-world context for why a production RAG-style system
+  surfacing *which specific source* backs *which specific part* of an
+  answer (not just an undifferentiated list of sources used somewhere in
+  the answer) is treated as a first-class API feature in real systems, not
+  an internal implementation detail to keep private.
+- [Python docs — `statistics.mean`](https://docs.python.org/3/library/statistics.html#statistics.mean) —
+  used for `attribution.py`'s `mean_relevance` per source, instead of a
+  hand-rolled `sum(x)/len(x)` that would raise an unguarded
+  `ZeroDivisionError` on an empty score list (this module guarantees a
+  non-empty list per group by construction, but using the standard-library
+  function keeps that invariant explicit rather than silently relied upon).

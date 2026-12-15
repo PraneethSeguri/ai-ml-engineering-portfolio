@@ -1,0 +1,256 @@
+{
+  "multi_doc_eval_set_results": [
+    {
+      "query": "How does using cross-validation to choose hyperparameters relate to both avoiding overfitting and still saving the test set for an honest final check?",
+      "expected_doc_ids": [
+        "doc-001",
+        "doc-002"
+      ],
+      "attributed_doc_ids": [
+        "doc-001",
+        "doc-002"
+      ],
+      "is_multi_document": true,
+      "document_count": 2,
+      "grounded": true
+    },
+    {
+      "query": "What is an embedding, and why does a retrieval-augmented generation pipeline need to embed both the documents and the user's question with the same model?",
+      "expected_doc_ids": [
+        "doc-003",
+        "doc-004"
+      ],
+      "attributed_doc_ids": [
+        "doc-004",
+        "doc-005"
+      ],
+      "is_multi_document": true,
+      "document_count": 2,
+      "grounded": true
+    },
+    {
+      "query": "If a classical TF-IDF fallback is used instead of a real transformer embedding model, why does that make a RAG evaluation harness that measures real retrieval accuracy more important, not less?",
+      "expected_doc_ids": [
+        "doc-003",
+        "doc-004"
+      ],
+      "attributed_doc_ids": [
+        "doc-003",
+        "doc-004"
+      ],
+      "is_multi_document": true,
+      "document_count": 2,
+      "grounded": true
+    },
+    {
+      "query": "Why would chunking a long document before indexing it change what a retrieval step can find, and how is that different from simplifying a model to avoid overfitting its training data?",
+      "expected_doc_ids": [
+        "doc-001",
+        "doc-005"
+      ],
+      "attributed_doc_ids": [
+        "doc-005",
+        "doc-001"
+      ],
+      "is_multi_document": true,
+      "document_count": 2,
+      "grounded": true
+    }
+  ],
+  "full_eval_set_results": [
+    {
+      "query": "What is overfitting in machine learning?",
+      "labeled_relevant_doc_ids": [
+        "doc-001"
+      ],
+      "attributed_doc_ids": [
+        "doc-001"
+      ],
+      "is_multi_document": false,
+      "grounded": true
+    },
+    {
+      "query": "How can I reduce a model memorizing its training data instead of generalizing?",
+      "labeled_relevant_doc_ids": [
+        "doc-001"
+      ],
+      "attributed_doc_ids": [
+        "doc-001",
+        "doc-004"
+      ],
+      "is_multi_document": true,
+      "grounded": true
+    },
+    {
+      "query": "What's the difference between underfitting and overfitting?",
+      "labeled_relevant_doc_ids": [
+        "doc-001"
+      ],
+      "attributed_doc_ids": [
+        "doc-002",
+        "doc-001"
+      ],
+      "is_multi_document": true,
+      "grounded": true
+    },
+    {
+      "query": "Why do we split data into training, validation, and test sets?",
+      "labeled_relevant_doc_ids": [
+        "doc-002"
+      ],
+      "attributed_doc_ids": [
+        "doc-002",
+        "doc-001"
+      ],
+      "is_multi_document": true,
+      "grounded": true
+    },
+    {
+      "query": "What is data leakage between train and test sets and why is it a problem?",
+      "labeled_relevant_doc_ids": [
+        "doc-002"
+      ],
+      "attributed_doc_ids": [
+        "doc-002",
+        "doc-001"
+      ],
+      "is_multi_document": true,
+      "grounded": true
+    },
+    {
+      "query": "When during model development should the test set actually be used?",
+      "labeled_relevant_doc_ids": [
+        "doc-002"
+      ],
+      "attributed_doc_ids": [
+        "doc-002"
+      ],
+      "is_multi_document": false,
+      "grounded": true
+    },
+    {
+      "query": "What is a text embedding and what does it represent?",
+      "labeled_relevant_doc_ids": [
+        "doc-003"
+      ],
+      "attributed_doc_ids": [
+        "doc-003",
+        "doc-005",
+        "doc-004"
+      ],
+      "is_multi_document": true,
+      "grounded": true
+    },
+    {
+      "query": "How is similarity between two embedding vectors usually measured?",
+      "labeled_relevant_doc_ids": [
+        "doc-003"
+      ],
+      "attributed_doc_ids": [
+        "doc-003",
+        "doc-005"
+      ],
+      "is_multi_document": true,
+      "grounded": true
+    },
+    {
+      "query": "What can be used for sentence embeddings if a real transformer model isn't available?",
+      "labeled_relevant_doc_ids": [
+        "doc-003"
+      ],
+      "attributed_doc_ids": [
+        "doc-003",
+        "doc-005",
+        "doc-001"
+      ],
+      "is_multi_document": true,
+      "grounded": true
+    },
+    {
+      "query": "What is Retrieval-Augmented Generation and what are its three stages?",
+      "labeled_relevant_doc_ids": [
+        "doc-004"
+      ],
+      "attributed_doc_ids": [
+        "doc-004",
+        "doc-005"
+      ],
+      "is_multi_document": true,
+      "grounded": true
+    },
+    {
+      "query": "Why would an engineering team use RAG instead of just fine-tuning or retraining a model?",
+      "labeled_relevant_doc_ids": [
+        "doc-004"
+      ],
+      "attributed_doc_ids": [
+        "doc-004",
+        "doc-002"
+      ],
+      "is_multi_document": true,
+      "grounded": true
+    },
+    {
+      "query": "Why do RAG system citations make an answer's source checkable?",
+      "labeled_relevant_doc_ids": [
+        "doc-004"
+      ],
+      "attributed_doc_ids": [
+        "doc-004",
+        "doc-002"
+      ],
+      "is_multi_document": true,
+      "grounded": true
+    },
+    {
+      "query": "Why can't a very long document just be embedded all at once?",
+      "labeled_relevant_doc_ids": [
+        "doc-005"
+      ],
+      "attributed_doc_ids": [
+        "doc-005",
+        "doc-004"
+      ],
+      "is_multi_document": true,
+      "grounded": true
+    },
+    {
+      "query": "What's the trade-off between very small and very large chunk sizes?",
+      "labeled_relevant_doc_ids": [
+        "doc-005"
+      ],
+      "attributed_doc_ids": [
+        "doc-005"
+      ],
+      "is_multi_document": false,
+      "grounded": true
+    },
+    {
+      "query": "How does chunking relate to a retrieval system that finds relevant text for a question?",
+      "labeled_relevant_doc_ids": [
+        "doc-004",
+        "doc-005"
+      ],
+      "attributed_doc_ids": [
+        "doc-004",
+        "doc-005"
+      ],
+      "is_multi_document": true,
+      "grounded": true
+    },
+    {
+      "query": "How does overlap between chunks help preserve context?",
+      "labeled_relevant_doc_ids": [
+        "doc-005"
+      ],
+      "attributed_doc_ids": [
+        "doc-005",
+        "doc-004"
+      ],
+      "is_multi_document": true,
+      "grounded": true
+    }
+  ],
+  "full_eval_set_multi_document_count": 13,
+  "full_eval_set_total": 16
+}
