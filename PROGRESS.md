@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 25 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 26 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,189 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-16 (AM) — Milestone 26: AWS project #2 — SQS-style ingestion queue
+
+**Milestone:** #26 on `ROADMAP.md` — "AWS project #2: free-tier-eligible or
+LocalStack-based storage/queue for the RAG pipeline's document ingestion
+(e.g. an SQS-style queue emulation)." Fresh scheduled session; cloned the
+repo (the clone again only had the `connectivity-test` branch checked out
+by default — `main` had to be fetched/checked-out/pulled explicitly, same
+as the last few sessions), confirmed `git log` showed `0efdac0`/Milestone 25
+as the latest real work with no entry yet for today, and confirmed this is
+the AM session (no AM entry existed for 2026-12-16 before starting).
+
+**Toolchain finding, re-checked directly (same discipline as every prior
+substitution):**
+```
+$ python3 -c "import boto3"       -> ModuleNotFoundError
+$ python3 -c "import localstack"  -> ModuleNotFoundError
+```
+Neither is installed and this account's network access still doesn't reach
+PyPI (same unchanged root cause as every prior substitution). Built a real,
+from-scratch SQS emulator instead, the same `s3_client.py`/`s3_emulator.py`
+pattern Milestone 10 already established for S3, applied here to queueing.
+
+**What was built:** `projects/15-aws-sqs-ingestion-queue/`, a new, additive
+project (imports Milestone 16's `chunker`/`loader`/`corpus` modules
+unchanged — no edits to any earlier milestone's files):
+
+- `src/sqs_storage.py` — `SqsBackend`/`SqsQueue`: the real queueing logic,
+  independent of any HTTP transport. Real SQS semantics modeled directly:
+  at-least-once delivery (a received message is hidden, not deleted, for a
+  configurable visibility timeout, and comes back if nobody deletes it in
+  time), receipt handles that change on every receive (deleting with a
+  stale handle is rejected), approximate visible/in-flight message counts,
+  and dead-letter redrive (a message that exceeds a queue's
+  `max_receive_count` is moved to a configured DLQ with its real original
+  body intact).
+- `src/sqs_emulator.py` — a Flask app exposing that logic as JSON REST
+  routes over a real HTTP server, the same role `s3_emulator.py` plays for
+  S3.
+- `src/sqs_client.py` — a boto3-shaped `SqsClient` (`QueueUrl=`,
+  `MessageBody=`, `ReceiptHandle=`), so swapping in real
+  `boto3.client("sqs", endpoint_url=...)` later is a one-line change at the
+  call site, same convention as `s3_client.py`.
+- `src/queue_access.py` — cross-project import wiring to Milestone 16's
+  modules, using the flat-module-name `sys.path`-insert convention
+  Milestone 17's `index_pipeline.py` established.
+- `src/ingestion_queue_workflow.py` — enqueue Milestone 16's real corpus as
+  one SQS message per document; a consumer pass that receives, parses,
+  validates, and chunks each message, deleting (acking) it on success and
+  deliberately leaving a failing ("poison") message alone so the queue's
+  own retry/redrive machinery handles it; and a drain loop that polls and
+  redrives until the queue is empty.
+- `scripts/run_queue_ingestion_demo.py` — real, runnable demonstration:
+  starts a real HTTP server on a real socket, enqueues the real 5-document
+  corpus plus 1 deliberately malformed record, drains the queue end to end
+  over real HTTP calls, and asserts (raising `RuntimeError`, not a bare
+  `assert`, per this repo's `S101` lint rule) that every real document was
+  ingested, the poison record landed in the DLQ with its real original
+  body, and the main queue ended fully drained. Writes
+  `reports/queue_ingestion_report.json`.
+- 45 new pytest tests across `tests/test_sqs_storage.py` (19: queue CRUD,
+  visibility-timeout expiry/redelivery, receipt-handle staleness rejection,
+  approximate counts, 5 dead-letter-queue cases), `tests/test_sqs_emulator.py`
+  (14: the Flask HTTP layer via `test_client()`), `tests/test_sqs_client.py`
+  (6: real HTTP-over-a-real-socket integration tests, including a real
+  wall-clock redelivery test and a real redrive-over-HTTP test), and
+  `tests/test_ingestion_queue_workflow.py` (6: the actual ingestion
+  workflow, including the poison-message-doesn't-block-good-documents DLQ
+  test and a cross-check that the queue-based chunk count matches
+  Milestone 16's own direct, no-queue chunk count exactly).
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/15-aws-sqs-ingestion-queue/`):
+```
+45 passed in ~6-8s
+```
+
+Repo-wide check after adding this project (`bash scripts/check.sh -v` from
+the repo root): **all 15 projects' lint + tests green (650 total project
+tests passing across the repo), secret scan clean.**
+
+**Real measured results** (`python3 scripts/run_queue_ingestion_demo.py`):
+
+| Metric | Real result |
+|---|---|
+| Documents enqueued | 6 (5 real + 1 simulated poison record) |
+| Documents ingested | all 5 real documents |
+| Chunks produced | 25 (matches Milestone 16's own direct count for the same config) |
+| Poison-message redelivery observations | 2 |
+| Messages dead-lettered | 1 (the poison record, after exactly 3 receives) |
+| Main queue fully drained at the end | yes |
+
+**Two real bugs found and fixed while building this, not shipped silently:**
+
+1. **Flat-module-name import collision, reproduced on purpose.** The first
+   draft of `queue_access.py` wrote `from src.chunker import
+   chunk_by_sentences` after inserting Milestone 16's project root onto
+   `sys.path`. Because this project's own package is also named `src`
+   (every project in this repo names its package `src`), and Python's
+   module cache is keyed by dotted name rather than filesystem path, the
+   `src` entry in `sys.modules` was already bound to *this* project's own
+   package by the time that import ran (pytest imports
+   `tests/test_ingestion_queue_workflow.py`, which imports
+   `src.ingestion_queue_workflow`, first). The cross-project
+   `src.chunker` lookup resolved inside this project's own (chunker-less)
+   `src` package instead, raising a real `ModuleNotFoundError`. This is
+   the exact collision Milestone 15's capstone README already documents in
+   the abstract; fixed the same way Milestone 17's `index_pipeline.py`
+   already does — add Milestone 16's `src`/`data` directories (not its
+   project root) to `sys.path`, import by flat module name
+   (`chunker`/`loader`/`corpus`), never prefixed with `src.`.
+2. **Redrive-ordering bug, found by running the real demo script, not
+   caught by the narrower unit tests.** `run_consumer_until_drained`
+   originally received messages, then checked for redrive, in that order,
+   within each pass. A message that had just reached `max_receive_count`
+   had also just had its visibility timeout reset by that same receive, so
+   the redrive check immediately after always saw it as "not yet due" —
+   and the *next* pass's receive grabbed it again before redrive got
+   another chance, looping forever and never reaching the DLQ. The unit
+   tests in `test_sqs_storage.py` used hand-advanced `now=` values and
+   didn't expose this; the workflow-level DLQ test happened to pass anyway
+   because it used a `visibility_timeout=0.0` queue, where the real
+   (if tiny) wall-clock gap between two Python statements was enough to
+   make the message "due" again by coincidence. Running
+   `run_queue_ingestion_demo.py` with a realistic, non-zero visibility
+   timeout (0.1s) surfaced the bug immediately — the poison message was
+   never dead-lettered. Fixed by running the redrive check **before**
+   receiving in each pass; documented inline with the full reasoning in
+   `ingestion_queue_workflow.py` and in the project README.
+
+**README additions for this milestone:** beginner-friendly explanation of
+why a queue (not a synchronous loop) is the right architecture for
+ingestion at scale, a Mermaid architecture diagram (producer → queue →
+consumer → delete-on-success / leave-on-failure → DLQ-on-redrive), an
+implementation guide covering both real bugs found above as named design
+decisions, and a 6-question interview-prep section — all in
+`projects/15-aws-sqs-ingestion-queue/README.md`.
+
+**Skills covered:** core AWS message-queue concepts (at-least-once
+delivery, visibility timeouts, receipt handles, dead-letter queues/redrive
+policies) modeled and tested from first principles; the concrete
+production problems a queue-based ingestion architecture solves that a
+synchronous loop can't (partial-failure isolation, crash recovery,
+horizontal scaling); designing idempotent consumers as the required
+counterpart to at-least-once delivery; a second, independently-hit real
+example of this repo's flat-module-name import-collision hazard; and a
+genuine retry/redrive ordering bug found specifically by running a
+realistic end-to-end demo rather than relying only on narrow unit tests
+with hand-advanced clocks.
+
+**Hands-on assignment for you (beginner-friendly, ~20-30 min):**
+1. `cd projects/15-aws-sqs-ingestion-queue && python3 -m pytest tests/ -v` —
+   confirm you see the same `45 passed`.
+2. Run `python3 scripts/run_queue_ingestion_demo.py` yourself and read the
+   printed summary plus `reports/queue_ingestion_report.json`. The
+   "poison-message retry observations" count can vary slightly run to run
+   since it depends on real wall-clock timing against a 0.1s visibility
+   timeout — why might that be?
+3. Open `src/ingestion_queue_workflow.py`'s `run_consumer_until_drained`
+   and find the comment explaining why redrive runs *before* receive in
+   each pass. Try swapping the order back and re-running the demo script
+   (not just the unit test, which uses a 0-second timeout that hides the
+   bug) — does the poison message still reach the DLQ?
+4. Open `tests/test_sqs_storage.py`'s
+   `test_receipt_handle_changes_on_each_receive` test. In your own words,
+   why would silently allowing a delete with a *stale* receipt handle be
+   dangerous for a real queue?
+
+Report back in chat what you found for #2 and #3 — that's what gets logged
+in `LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today. `boto3`/
+`localstack` remain uninstallable in this offline environment (re-checked
+this session); documented and substituted with a from-scratch SQS emulator,
+consistent with every prior AWS/GCP milestone's substitution discipline.
+
+**Tomorrow (PM session):** Milestone 27 — GCP project #2: an equivalent
+managed-ish component on GCP's free tier/emulator for the RAG pipeline
+(e.g. a free-tier Cloud Run-style deploy or local emulator), mirroring this
+milestone's AWS project the way Milestone 11 mirrored Milestone 10 for S3
+vs. GCS.
+
+---
 
 ## 2026-12-15 (PM) — Milestone 25: RAG API service (production hardening + Milestone 19/21 wrapper)
 

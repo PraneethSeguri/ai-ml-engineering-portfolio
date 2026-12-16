@@ -262,8 +262,19 @@ Constraints for every milestone:
     field, so both are reachable and comparable behind the same hardened
     surface. See `projects/14-rag-api-service/`, 36/36 new tests passing.
     *(Done — Day 11 PM)*
-26. [ ] AWS project #2: free-tier-eligible or LocalStack-based storage/queue for the
+26. [x] AWS project #2: free-tier-eligible or LocalStack-based storage/queue for the
     RAG pipeline's document ingestion (e.g. an SQS-style queue emulation).
+    `boto3`/`localstack` both still uninstallable in this offline environment
+    (re-checked this session); built a real, from-scratch SQS emulator (queue
+    CRUD, send/receive/delete, visibility timeouts, receipt-handle staleness
+    rejection, dead-letter redrive) plus a boto3-shaped `SqsClient`, the same
+    S3-emulator pattern Milestone 10 established for storage, applied here to
+    queueing. Wired it in front of Milestone 16's real chunking pipeline and
+    proved — with a real, deliberately malformed "poison" document mixed into
+    the real corpus — that good documents get ingested while the poison one
+    is isolated to the DLQ after exceeding `max_receive_count`, not lost and
+    not blocking the others. See `projects/15-aws-sqs-ingestion-queue/`,
+    45/45 new tests passing. *(Done — Day 12 AM)*
 27. [ ] GCP project #2: equivalent managed-ish component on GCP's free tier/emulator for
     the RAG pipeline (e.g. a free-tier Cloud Run-style deploy or local emulator).
 28. [ ] Vector DB deep dive: compare two vector stores (e.g. FAISS vs. Chroma) on the

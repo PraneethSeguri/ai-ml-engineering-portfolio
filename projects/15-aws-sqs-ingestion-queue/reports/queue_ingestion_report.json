@@ -1,0 +1,31 @@
+{
+  "documents_enqueued": 6,
+  "documents_ingested": [
+    "doc-001",
+    "doc-002",
+    "doc-003",
+    "doc-004",
+    "doc-005"
+  ],
+  "chunks_produced": 25,
+  "poison_message_retries_observed": 2,
+  "dead_lettered_message_ids": [
+    "88ae4c32-b795-44c6-9446-d3b26038ffb7"
+  ],
+  "dlq_contents": [
+    {
+      "body": {
+        "doc_id": "poison-doc-001",
+        "title": "Malformed upstream record",
+        "source": "simulated-bad-producer"
+      },
+      "attributes": {
+        "ApproximateReceiveCountAtRedrive": "3",
+        "MovedToDlqReason": "MaxReceiveCountExceeded",
+        "OriginalMessageId": "88ae4c32-b795-44c6-9446-d3b26038ffb7",
+        "OriginalQueue": "document-ingestion"
+      }
+    }
+  ],
+  "main_queue_drained": true
+}

@@ -22,6 +22,8 @@ until the owner has engaged with it directly.
 
 | 2026-12-15 | Milestone 25: production API hardening for an LLM-serving endpoint (sliding-window rate limiting, PII/content-safe structured logging, adapter-pattern normalization across two pipeline implementations) | Not yet | Hands-on assignment posted in chat and in `projects/14-rag-api-service/README.md` ("Hands-on assignment for you"); awaiting the owner's findings on which two of five rate-limit-demo requests got throttled and why, why `_ask_imperative`/`_ask_lcel` exist as separate adapter functions instead of returning the engines' raw results directly, and their confirmation that `n_results` doesn't change the `lcel` engine's source count the way it does for `imperative` before this row can be marked verified. |
 
+| 2026-12-16 | Milestone 26: SQS-style message-queue reliability (at-least-once delivery, visibility timeouts, receipt-handle staleness, dead-letter redrive) | Not yet | Hands-on assignment posted in chat and in `projects/15-aws-sqs-ingestion-queue/README.md` ("Hands-on assignment for you"); awaiting the owner's findings on why the poison-message retry count can vary run to run, what happens if the redrive-before-receive ordering fix is reverted and the demo (not just the 0-second-timeout unit test) is re-run, and why a stale receipt handle must not be allowed to delete a message before this row can be marked verified. |
+
 Each daily task should append a row only when there is real evidence the owner did the
 assignment (a message from them, a question that shows they engaged, etc.) — never mark
 a row verified based on Claude's own work alone.

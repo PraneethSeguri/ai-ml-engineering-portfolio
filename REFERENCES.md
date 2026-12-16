@@ -524,3 +524,30 @@ work.
   normalizing two differently-shaped engine outputs (`RagAnswer` dataclass
   vs. a plain dict) into one common response shape at the API boundary,
   without changing either engine's own native interface.
+
+## 2026-12-16 — Milestone 26 (AWS SQS-style ingestion queue)
+
+- [AWS docs — Amazon SQS: how it works / message lifecycle](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-how-it-works.html) —
+  the real visibility-timeout/receipt-handle/at-least-once delivery model
+  `src/sqs_storage.py` reimplements from scratch; consulted specifically
+  to confirm receipt handles are meant to change on every receive (not
+  stay stable per message), which is what makes deleting with a stale
+  handle a real, documented AWS error case (`ReceiptHandleIsInvalid`) and
+  not an invented restriction.
+- [AWS docs — Amazon SQS dead-letter queues](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html) —
+  the real redrive-policy concept (`maxReceiveCount` + a target DLQ) this
+  project's `redrive_expired_overdraws()` models; confirmed real SQS
+  performs this check automatically, server-side, which is why this
+  emulator's explicit `redrive()` client method is documented plainly as
+  an emulator-only affordance rather than a real boto3 API surface.
+- [boto3 docs — SQS client](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/services/sqs.html) —
+  the exact real method names/kwarg shapes (`create_queue(QueueName=...)`,
+  `send_message(QueueUrl=, MessageBody=)`, `receive_message(QueueUrl=,
+  MaxNumberOfMessages=)`, `delete_message(QueueUrl=, ReceiptHandle=)`)
+  `src/sqs_client.py` deliberately mirrors, the same fidelity-to-the-real-
+  API discipline Milestone 10's `s3_client.py` already established for S3.
+- [Brewer / Gray — "The Dangers of Replication and a Solution" (background on at-least-once vs. exactly-once delivery)](https://dl.acm.org/doi/10.1145/233269.233330) —
+  general background consulted while writing this project's README section
+  on why at-least-once delivery requires idempotent consumers, and why
+  that trade-off (vs. a harder-to-build exactly-once guarantee) is the
+  one real SQS standard queues actually make.
