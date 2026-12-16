@@ -1,0 +1,231 @@
+{
+  "functional": {
+    "imperative": [
+      {
+        "question": "What is overfitting in machine learning?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 1
+      },
+      {
+        "question": "How can I reduce a model memorizing its training data instead of generalizing?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 1
+      },
+      {
+        "question": "What's the difference between underfitting and overfitting?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 1
+      },
+      {
+        "question": "Why do we split data into training, validation, and test sets?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 2
+      },
+      {
+        "question": "What is data leakage between train and test sets and why is it a problem?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 2
+      },
+      {
+        "question": "When during model development should the test set actually be used?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 1
+      },
+      {
+        "question": "What is a text embedding and what does it represent?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 2
+      },
+      {
+        "question": "How is similarity between two embedding vectors usually measured?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 2
+      },
+      {
+        "question": "What can be used for sentence embeddings if a real transformer model isn't available?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 2
+      },
+      {
+        "question": "What is Retrieval-Augmented Generation and what are its three stages?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 1
+      },
+      {
+        "question": "Why would an engineering team use RAG instead of just fine-tuning or retraining a model?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 2
+      },
+      {
+        "question": "Why do RAG system citations make an answer's source checkable?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 1
+      },
+      {
+        "question": "Why can't a very long document just be embedded all at once?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 2
+      },
+      {
+        "question": "What's the trade-off between very small and very large chunk sizes?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 1
+      },
+      {
+        "question": "How does chunking relate to a retrieval system that finds relevant text for a question?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 2
+      },
+      {
+        "question": "How does overlap between chunks help preserve context?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 1
+      }
+    ],
+    "lcel": [
+      {
+        "question": "What is overfitting in machine learning?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 1
+      },
+      {
+        "question": "How can I reduce a model memorizing its training data instead of generalizing?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 1
+      },
+      {
+        "question": "What's the difference between underfitting and overfitting?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 1
+      },
+      {
+        "question": "Why do we split data into training, validation, and test sets?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 2
+      },
+      {
+        "question": "What is data leakage between train and test sets and why is it a problem?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 2
+      },
+      {
+        "question": "When during model development should the test set actually be used?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 1
+      },
+      {
+        "question": "What is a text embedding and what does it represent?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 2
+      },
+      {
+        "question": "How is similarity between two embedding vectors usually measured?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 2
+      },
+      {
+        "question": "What can be used for sentence embeddings if a real transformer model isn't available?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 2
+      },
+      {
+        "question": "What is Retrieval-Augmented Generation and what are its three stages?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 1
+      },
+      {
+        "question": "Why would an engineering team use RAG instead of just fine-tuning or retraining a model?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 2
+      },
+      {
+        "question": "Why do RAG system citations make an answer's source checkable?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 1
+      },
+      {
+        "question": "Why can't a very long document just be embedded all at once?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 2
+      },
+      {
+        "question": "What's the trade-off between very small and very large chunk sizes?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 1
+      },
+      {
+        "question": "How does chunking relate to a retrieval system that finds relevant text for a question?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 2
+      },
+      {
+        "question": "How does overlap between chunks help preserve context?",
+        "status_code": 200,
+        "grounded": true,
+        "source_count": 1
+      }
+    ],
+    "imperative_wall_clock_seconds": 0.029,
+    "lcel_wall_clock_seconds": 0.027,
+    "imperative_grounded_count": 16,
+    "lcel_grounded_count": 16,
+    "questions_answered": 16
+  },
+  "rate_limiting": {
+    "budget": 3,
+    "requests_sent": 5,
+    "real_status_codes": [
+      200,
+      200,
+      200,
+      429,
+      429
+    ],
+    "real_429_count": 2
+  },
+  "request_size_limit": {
+    "body_size_bytes_sent": 2000000,
+    "real_status_code": 413
+  },
+  "structured_logging": {
+    "log_lines_emitted": 3,
+    "every_line_is_valid_json": true,
+    "raw_question_text_leaked_into_logs": false,
+    "event_types": [
+      "engines_loaded",
+      "query_answered",
+      "request"
+    ]
+  }
+}

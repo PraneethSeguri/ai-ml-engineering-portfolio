@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 24 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 25 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,148 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-15 (PM) — Milestone 25: RAG API service (production hardening + Milestone 19/21 wrapper)
+
+**Milestone:** #25 on `ROADMAP.md` — "RAG API service: wrap Milestone 19/21
+in a FastAPI service with tests." Fresh scheduled session; cloned the repo,
+ran `git fetch`/`checkout main`/`git pull` (the initial clone only had the
+`connectivity-test` default branch checked out — `main` had to be fetched
+explicitly; confirmed `git log` showed `8878f4d`/Milestone 24 as the latest
+real work, with a same-day `(AM)` entry already present, so this is
+confirmed as today's PM session), and confirmed no PM entry already
+existed for today before starting this as new work.
+
+**Framework check (repeated from Milestones 3/19, not assumed stale):**
+`python3 -c "import fastapi"` → `ModuleNotFoundError` — still not
+installable in this network-off environment. `uvicorn` is installed but is
+an ASGI server with nothing to serve without FastAPI, so it isn't used.
+Built on Flask + Pydantic instead, the same substitution this repo has used
+for every API milestone so far.
+
+**What was built:** `projects/14-rag-api-service/`, a new, additive
+project (imports Milestones 12/14/19/21's modules unchanged — no edits to
+any earlier milestone's files):
+
+- `src/engine_access.py` — the same flat-module `sys.path`-insert
+  cross-project import convention Milestones 19–24 already use, wiring in
+  Milestone 01's `service/` package (for `RateLimiter`/`configure_logging`)
+  and Milestones 02/07/08/09/10's `src/` directories (for both RAG
+  engines).
+- `src/api_schemas.py` — Pydantic `QueryRequest` (question, optional
+  `n_results` 1–10, optional `engine` — `"imperative"` or `"lcel"`,
+  default `"imperative"`). Named `api_schemas.py`, not `schemas.py`, after
+  discovering during testing that Python's module-name collision with
+  Milestone 19's own `src/schemas.py` (both end up on `sys.path`) silently
+  shadowed this project's schema and broke `engine` validation — a real
+  bug caught by a failing test, not assumed away.
+- `src/app.py` — the hardened Flask app. `/health` and `/query`, with:
+  **rate limiting** (Milestone 12's `RateLimiter`, sliding window, per
+  client IP, 429 + `Retry-After` + `X-RateLimit-*` headers), **request-
+  size limits** (`MAX_CONTENT_LENGTH`, 413 on an oversized body), and
+  **structured JSON logging** (Milestone 14's `configure_logging`, one
+  line per request, request ID echoed as `X-Request-ID`) — this API's
+  logger is handed request *metadata* only (method, path, status, duration,
+  client IP, engine, answer length, source count) and is never handed the
+  raw question/answer text, which is tested explicitly, not just
+  documented. `/query` routes to either Milestone 19's `RagPipeline.ask()`
+  or Milestone 21's `LangChainRagApp.ask()` based on the request's `engine`
+  field, normalizing both engines' different native return shapes
+  (`RagAnswer` dataclass vs. plain dict) into one common JSON response
+  shape.
+- `scripts/run_rag_api_demo.py` — real, runnable demo: sends Milestone
+  17's 16 hand-labeled eval questions through `/query` against both
+  engines via Flask's real `test_client()`, sends a 5-request burst
+  against a 3-request rate-limit budget, sends a 2 MB body against the
+  default 1 MiB ceiling, and sends a question containing invented
+  "unreleased Q4 roadmap" text while asserting it's byte-for-byte absent
+  from the emitted log stream. Writes `reports/api_demo_report.json`.
+- 36 new pytest tests across `tests/test_api_schemas.py` (13 tests:
+  validation rules) and `tests/test_app.py` (23 tests: real end-to-end
+  Flask `test_client()` requests covering both engines, every validation
+  failure mode, rate-limit headers/429/retry-after/per-IP isolation/
+  window-sliding, the 413 size limit, and structured-logging content
+  checks).
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/14-rag-api-service/`):
+
+```
+36 passed in 1.18s
+```
+
+Repo-wide check after adding this project (`bash scripts/check.sh` from
+the repo root): **all 14 projects' lint + tests green (605 total project
+tests passing across the repo), secret scan clean.**
+
+**Real measured results** (`python3 scripts/run_rag_api_demo.py`):
+
+| Check | Real result |
+|---|---|
+| Both engines vs. 16 real eval questions | 16/16 grounded (imperative), 16/16 grounded (lcel) |
+| Rate limit: 5 requests at a 3-request budget | `[200, 200, 200, 429, 429]` — 2 real throttles |
+| Oversized body: 2,000,000 bytes vs. 1 MiB ceiling | real `413` |
+| Logging: 1 `/query` call | 3 real structured JSON log lines (`engines_loaded`, `query_answered`, `request`); raw question text confirmed **not** present in the emitted log stream |
+
+No failures encountered this run — one real bug was caught and fixed
+during development, not shipped: the project's first draft named its
+request-schema module `schemas.py`, which collided with Milestone 19's
+own `src/schemas.py` once both projects' `src/` directories were on
+`sys.path` together (Milestone 19's module shadowed this one, since it
+landed earlier in `sys.path` order after `engine_access.py`'s inserts).
+`test_api_schemas.py::test_accepts_explicit_lcel_engine` failed with
+`AttributeError: 'QueryRequest' object has no attribute 'engine'`,
+which is what surfaced it; renamed to `api_schemas.py` and all 36 tests
+passed. Documented in this project's README as a design decision (cross-
+project module-name collisions are a real hazard of this repo's flat-
+`sys.path` import convention), not silently fixed and forgotten.
+
+**README additions for this milestone:** beginner-friendly explanation,
+Mermaid architecture diagram (rate limit → size limit → validation →
+engine routing → structured logging → response), implementation guide
+with real test/demo output, 5 key design-decision write-ups, and a 6-
+question interview-prep section — all in `projects/14-rag-api-service/
+README.md`.
+
+**Skills covered:** production API hardening (rate limiting, request-size
+limits, structured/PII-safe logging) applied to an LLM-serving endpoint
+specifically, adapter-pattern normalization across two differently-shaped
+pipeline implementations behind one response contract, cross-project
+Python import hygiene (diagnosing and fixing a real module-name collision
+under a shared flat `sys.path`), and reusing hardening middleware across
+multiple APIs in one codebase instead of re-implementing it per service.
+
+**Hands-on assignment for you (beginner-friendly, ~20-30 min):**
+1. `cd projects/14-rag-api-service && python3 -m pytest tests/ -v` — confirm
+   you see the same `36 passed`.
+2. Run `python3 scripts/run_rag_api_demo.py` yourself and read the printed
+   summary. Open `reports/api_demo_report.json` and find the `rate_limiting`
+   section — which two of the five requests got throttled, and why those
+   two specifically (hint: read `RateLimiter`'s sliding-window docstring in
+   `projects/01-classical-ml-pipeline/service/middleware.py`)?
+3. Open `src/app.py` and find `_ask_imperative` / `_ask_lcel`. In your own
+   words, why do these two small functions exist instead of just calling
+   `pipeline.ask()` directly in the route handler and returning whatever it
+   gives back?
+4. Try sending a request with `{"question": "What is RAG?", "engine": "lcel", "n_results": 1}`
+   and then the same with `"n_results": 10` — confirm (from the response or
+   a debugger) that the number of sources returned doesn't change for the
+   `lcel` engine, unlike the `imperative` one. Why not (see the README's
+   "Documented quirk" section)?
+
+Report back in chat what you found for #2 and #4 — that's what gets logged
+in `LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today. FastAPI
+remains uninstallable in this offline environment (re-checked this
+session); documented and substituted with Flask + Pydantic, consistent
+with every prior API milestone.
+
+**Tomorrow:** Milestone 26 — AWS project #2: free-tier-eligible or
+LocalStack-based storage/queue for the RAG pipeline's document ingestion
+(e.g. an SQS-style queue emulation), continuing Phase 2.
+
+---
 
 ## 2026-12-15 (AM) — Milestone 24: Caching layer for repeated queries/embeddings
 

@@ -500,3 +500,27 @@ work.
   solver can converge to the same singular vectors regardless of seed on a
   small enough matrix) — the real finding documented in this project's
   README and test file rather than silently worked around.
+
+## 2026-12-15 — Milestone 25 (RAG API service: rate limiting, logging, two-engine wrapper)
+
+- [Flask docs — `MAX_CONTENT_LENGTH`](https://flask.palletsprojects.com/en/stable/config/#MAX_CONTENT_LENGTH) —
+  the exact config key this project's 413 request-size ceiling relies on;
+  confirmed it's enforced by Werkzeug before the body is read into memory,
+  not after, which is why it's a real resource-exhaustion defense and not
+  just a post-hoc validation check.
+- [OWASP — API4:2023 Unrestricted Resource Consumption](https://owasp.org/API-Security/editions/2023/en/0xa4-unrestricted-resource-consumption/) —
+  general real-world context for why an LLM-serving endpoint specifically
+  (not just any API) needs both a request-size ceiling and a rate limit:
+  an unbounded question length and an unbounded request rate are both
+  direct levers on real compute cost per request in a way a typical CRUD
+  endpoint's resource consumption isn't.
+- [12-Factor App — "Logs: treat logs as event streams"](https://12factor.net/logs) —
+  the design principle behind writing this service's structured JSON log
+  lines to stdout rather than managing log files directly, matching the
+  same convention Milestone 14 already established for Milestone 3's API
+  and Milestone 4's Dockerfile.
+- [Refactoring Guru — Adapter pattern](https://refactoring.guru/design-patterns/adapter) —
+  the pattern name for `_ask_imperative`/`_ask_lcel` in `src/app.py`:
+  normalizing two differently-shaped engine outputs (`RagAnswer` dataclass
+  vs. a plain dict) into one common response shape at the API boundary,
+  without changing either engine's own native interface.

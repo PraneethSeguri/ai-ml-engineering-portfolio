@@ -251,7 +251,17 @@ Constraints for every milestone:
     cache instance pointed at the same file answered the first question with
     zero real calls, proving cross-process persistence. See
     `projects/13-caching-layer/`, 33/33 tests passing. *(Done — Day 11 AM)*
-25. [ ] RAG API service: wrap Milestone 19/21 in a FastAPI service with tests.
+25. [x] RAG API service: wrap Milestone 19/21 in a FastAPI service with tests.
+    FastAPI still uninstallable in this offline environment (re-checked this
+    session); built with Flask + Pydantic, same substitution as Milestones 3
+    and 19. Added the production hardening Milestone 19's README explicitly
+    deferred here: sliding-window rate limiting and structured JSON logging
+    (both imported unchanged from Milestones 12/14), plus a request-size
+    ceiling. One `/query` endpoint routes to either Milestone 19's imperative
+    `RagPipeline` or Milestone 21's LCEL `LangChainRagApp` via an `engine`
+    field, so both are reachable and comparable behind the same hardened
+    surface. See `projects/14-rag-api-service/`, 36/36 new tests passing.
+    *(Done — Day 11 PM)*
 26. [ ] AWS project #2: free-tier-eligible or LocalStack-based storage/queue for the
     RAG pipeline's document ingestion (e.g. an SQS-style queue emulation).
 27. [ ] GCP project #2: equivalent managed-ish component on GCP's free tier/emulator for
