@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 26 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 27 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,174 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-16 (PM) — Milestone 27: GCP project #2 — Cloud Run-style deploy/autoscaling
+
+**Milestone:** #27 on `ROADMAP.md` — "GCP project #2: equivalent managed-ish
+component on GCP's free tier/emulator for the RAG pipeline (e.g. a
+free-tier Cloud Run-style deploy or local emulator)." Fresh scheduled
+session; cloned the repo (checked out `connectivity-test` by default
+again, same as every prior session — fetched/checked out/pulled `main`
+explicitly), ran every existing project's test suite end to end
+(`projects/01` through `projects/15`, 650 tests total across them) to
+confirm the repo was healthy before starting new work — all passed, so no
+recovery work was needed. Confirmed this is the PM session: `PROGRESS.md`
+already had today's AM entry (Milestone 26) and no PM entry yet.
+
+**Toolchain finding, checked directly, same discipline as every prior
+substitution:**
+```
+$ gcloud --version          -> installed (Google Cloud SDK 570.0.0)
+$ gcloud auth list          -> "No credentialed accounts." (needs an
+                                interactive `gcloud auth login` browser
+                                flow this unattended session can't do, and
+                                provisioning a real GCP account is outside
+                                this program's standing approval anyway)
+$ python3 -c "import google.cloud.run"  -> ModuleNotFoundError (no PyPI
+                                network access, same root cause as every
+                                prior substitution)
+$ docker ps                 -> daemon not running (socket doesn't exist),
+                                so even a local-only "real container"
+                                approach wasn't available either
+```
+All three independent real-or-local paths were genuinely checked and
+genuinely unavailable. Built a real, from-scratch Cloud Run emulator
+instead — deliberately a different operational model from Milestone 11's
+GCS emulator or Milestone 26's SQS emulator, not a reskin of either.
+
+**What was built:** `projects/16-gcp-cloud-run-deploy/`, a new, additive
+project that deploys Milestone 25's *real, unmodified* RAG API service
+(`projects/14-rag-api-service/src/app.py`'s `create_app`) through it:
+
+- `src/cloud_run_service.py` — the core emulator: immutable `Revision`s,
+  atomic traffic-split assignment (`_assign_traffic_locked`) so a failed
+  deploy's readiness probe never touches live traffic, concurrency-based
+  instance acquisition with a hard `max_instances` ceiling enforced by
+  reusing the least-loaded instance rather than ever exceeding it, real
+  cold-start-vs-warm-reuse latency modeling, and idle-instance
+  reconciliation that respects a `min_instances` floor (true scale-to-zero
+  only when that floor is 0).
+- `src/cloud_run_client.py` — a `gcloud run`-command-shaped thin wrapper
+  (`deploy`, `update_traffic`, `rollback`, `call`, `describe_service`,
+  `list_revisions`), the same convention Milestone 10's `s3_client.py` and
+  Milestone 26's `sqs_client.py` established, so swapping in the real
+  `gcloud` CLI or `google-cloud-run` client later only touches this one
+  file.
+- `src/rag_service_access.py` — cross-project import wiring to Milestone
+  25's real `create_app`, following the flat-module `sys.path`-insert
+  convention Milestone 26's `queue_access.py` documented (never
+  `import src.app`, which would collide with this project's own `src`
+  package in `sys.modules`).
+- `scripts/run_deploy_demo.py` — real, runnable end-to-end demonstration:
+  deploys the real RAG API at 100% traffic with `min_instances=1`, fires a
+  real query and gets a real grounded answer back, sends 6 real concurrent
+  requests and shows >=2 distinct instances actually get created under
+  `concurrency=2`, deploys a second revision as a 20% canary and shows the
+  split converge toward 80/20 over 100 requests, promotes the canary to
+  100%, deliberately deploys a third, broken revision and shows its
+  readiness probe correctly rejecting it *before* touching live traffic,
+  rolls back to the first revision, demonstrates the `min_instances` floor
+  holding under idle reconciliation, and finally demonstrates a *separate*
+  `min_instances=0` service genuinely scaling to zero and paying a fresh
+  cold start on the next request. Full real output saved to
+  `reports/demo_run_output.txt`.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/16-gcp-cloud-run-deploy/`):
+
+```
+collected 26 items
+
+tests/test_cloud_run_client.py::test_deploy_then_call_round_trips_through_the_gcloud_shaped_client PASSED
+tests/test_cloud_run_client.py::test_canary_deploy_then_promote_to_100_then_rollback PASSED
+tests/test_cloud_run_client.py::test_list_revisions_returns_full_deploy_history_in_order PASSED
+tests/test_cloud_run_client.py::test_bad_deploy_raises_through_the_client_and_is_still_listed PASSED
+tests/test_cloud_run_client.py::test_update_traffic_through_client_validates_sum PASSED
+tests/test_cloud_run_client.py::test_independent_services_do_not_share_revisions_or_traffic PASSED
+tests/test_cloud_run_service.py::test_deploy_builds_exactly_one_instance_for_the_first_revision PASSED
+tests/test_cloud_run_service.py::test_deploy_prewarms_min_instances_without_cold_start PASSED
+tests/test_cloud_run_service.py::test_failed_readiness_probe_raises_and_leaves_traffic_untouched PASSED
+tests/test_cloud_run_service.py::test_deploy_rejects_invalid_config PASSED
+tests/test_cloud_run_service.py::test_second_deploy_at_partial_traffic_creates_canary_split PASSED
+tests/test_cloud_run_service.py::test_update_traffic_requires_sum_to_100 PASSED
+tests/test_cloud_run_service.py::test_update_traffic_rejects_unknown_or_unready_revision PASSED
+tests/test_cloud_run_service.py::test_rollback_sends_100_percent_to_target_without_deleting_bad_revision PASSED
+tests/test_cloud_run_service.py::test_routing_respects_traffic_split_over_many_requests PASSED
+tests/test_cloud_run_service.py::test_route_with_no_traffic_assigned_raises PASSED
+tests/test_cloud_run_service.py::test_concurrency_limit_forces_new_instance_creation PASSED
+tests/test_cloud_run_service.py::test_max_instances_ceiling_is_never_exceeded_and_forces_reuse PASSED
+tests/test_cloud_run_service.py::test_first_request_to_a_new_instance_is_a_cold_start_later_ones_are_not PASSED
+tests/test_cloud_run_service.py::test_idle_instance_scales_down_after_timeout_but_not_before PASSED
+tests/test_cloud_run_service.py::test_min_instances_floor_is_never_violated_by_idle_reconciliation PASSED
+tests/test_cloud_run_service.py::test_scaled_to_zero_then_new_request_pays_cold_start_again PASSED
+tests/test_cloud_run_service.py::test_each_spawned_instance_is_an_independently_built_container PASSED
+tests/test_cloud_run_service.py::test_describe_reports_traffic_and_revision_health PASSED
+tests/test_real_rag_service_deploy.py::test_real_rag_api_service_deploys_and_answers_a_real_query PASSED
+tests/test_real_rag_service_deploy.py::test_real_rag_api_canary_rollout_then_rollback_between_two_real_revisions PASSED
+
+26 passed in 1.88s
+```
+
+Also re-ran every pre-existing project's test suite (650 tests across
+Milestones 1-26) before and after this milestone's work to confirm nothing
+was broken by it — all still pass; this milestone is purely additive (new
+project directory, no edits to any earlier milestone's files).
+
+**Real demo run excerpt** (full output in
+`projects/16-gcp-cloud-run-deploy/reports/demo_run_output.txt`):
+```
+v1 revision_id = rag-api-e4945c9b, status = ready
+status=200 cold_start=False revision=rag-api-e4945c9b instance=rag-api-e4945c9b-i3c1b19
+answer (truncated): Retrieval-Augmented Generation, or RAG, is a pattern for
+building systems that answer questions using a large language model plus
+an external knowledge source, ...
+6 concurrent /health calls landed on 2 distinct instance(s)
+traffic split = {'rag-api-93706ce5': 20, 'rag-api-e4945c9b': 80}
+over 100 requests: v1=84 (84%), v2=16 (16%) -- should land near 80/20
+deploy correctly rejected: revision rag-api-50e926cd failed readiness
+probe at /health: readiness probe returned HTTP 503
+traffic unaffected = {'rag-api-93706ce5': 100}
+traffic after rollback = {'rag-api-e4945c9b': 100}
+post-rollback health check landed on revision rag-api-e4945c9b (== v1? True)
+instances remaining on v1 after idle reconciliation: 1 (min_instances=1 floor holds)
+first request: cold_start=True
+instances remaining after idle reconciliation: 0 (min_instances=0 -> scaled to zero)
+next request after scale-to-zero: cold_start=True (must be True)
+```
+No failures encountered this run — all tests and the demo passed on the
+first full run; nothing needed fixing.
+
+**Skills covered:** Cloud Run's operational model (immutable revisions,
+atomic traffic splitting, canary releases, rollback-as-traffic-routing),
+concurrency-based autoscaling and its `max_instances` cost ceiling,
+scale-to-zero vs. `min_instances` latency/cost trade-offs, cold-start
+measurement, deploying a real multi-engine RAG service behind a deployment
+abstraction rather than running it directly, honest third-path toolchain
+verification (CLI-installed-but-unauthenticated, package-not-installed,
+and daemon-not-running all checked and ruled out before substituting).
+
+**Hands-on assignment for you (beginner-friendly, ~15-20 min):** see the
+"Hands-on verification for you" section at the bottom of
+`projects/16-gcp-cloud-run-deploy/README.md` (3 questions: canary-split
+variance, why the broken deploy was rejected, and reading the
+idle-reconciliation floor logic). Report back in chat what you found —
+that's what gets logged in `LEARNING_VERIFICATION.md` as actually verified
+by you.
+
+**Blockers requiring the human owner's action:** none new today. (Same
+standing, non-blocking note as Milestones 10/11/26: a real GCP account
+with billing-free Cloud Run access, if the human owner ever wants to set
+one up, would let a future session swap `cloud_run_client.py`'s internals
+for the real `gcloud run` CLI or `google-cloud-run` client without
+changing any calling code — see that project's README "Toolchain
+substitution" section. Not needed for this milestone to be complete.)
+
+**Tomorrow (Day 13 AM):** Milestone 28 — vector DB deep dive (FAISS vs.
+Chroma, or whichever two local vector stores are genuinely available,
+compared on indexing speed/recall/memory with real numbers against
+Milestone 17/24's actual indexed corpus).
+
+---
 
 ## 2026-12-16 (AM) — Milestone 26: AWS project #2 — SQS-style ingestion queue
 

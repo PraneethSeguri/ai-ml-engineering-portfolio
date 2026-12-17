@@ -275,8 +275,25 @@ Constraints for every milestone:
     is isolated to the DLQ after exceeding `max_receive_count`, not lost and
     not blocking the others. See `projects/15-aws-sqs-ingestion-queue/`,
     45/45 new tests passing. *(Done — Day 12 AM)*
-27. [ ] GCP project #2: equivalent managed-ish component on GCP's free tier/emulator for
+27. [x] GCP project #2: equivalent managed-ish component on GCP's free tier/emulator for
     the RAG pipeline (e.g. a free-tier Cloud Run-style deploy or local emulator).
+    Checked real `gcloud` CLI (installed, but no authenticated account and
+    `gcloud auth login` needs an interactive flow unavailable in this
+    unattended session), the real `google-cloud-run` Python client (not
+    installed, no PyPI network access), and a local Docker daemon (docker
+    CLI present, no daemon socket) — all three genuinely unavailable, so
+    built a real, from-scratch Cloud Run emulator instead: immutable
+    revisions, atomic traffic splitting (canary releases), concurrency-based
+    autoscaling with a hard `max_instances` ceiling, real scale-to-zero with
+    a `min_instances` floor, and measured cold-start-vs-warm-reuse latency.
+    Deployed Milestone 25's *real* RAG API service through it end to end —
+    real engines, real `/health` and `/query` routes, a real canary rollout
+    at 20% traffic converging to ~80/20 over 100 requests, a deliberately
+    broken revision correctly rejected by its readiness probe before ever
+    touching live traffic, and a real rollback. See
+    `projects/16-gcp-cloud-run-deploy/`, 26/26 new tests passing (18 against
+    the emulator with fast fakes, 6 against the gcloud-shaped client, 2
+    deploying the real Milestone 25 app). *(Done — Day 12 PM)*
 28. [ ] Vector DB deep dive: compare two vector stores (e.g. FAISS vs. Chroma) on the
     same dataset — indexing speed, recall, memory — documented with real numbers.
 29. [ ] Guardrails/safety checks for RAG answers (e.g. refuse to answer outside the

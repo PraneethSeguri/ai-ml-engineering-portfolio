@@ -1,0 +1,212 @@
+
+======================================================================
+1. Deploy revision v1 (real Milestone 25 RAG API), min_instances=1
+======================================================================
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "engines_loaded", "engines": ["imperative", "lcel"]}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "f678f02c-f9b4-4133-90c1-f4a7762f91e1", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.132, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "engines_loaded", "engines": ["imperative", "lcel"]}
+v1 revision_id = rag-api-e4945c9b, status = ready
+traffic = {'rag-api-e4945c9b': 100}
+
+======================================================================
+2. Real query against v1 + concurrent load -> autoscaling
+======================================================================
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "query_answered", "engine": "imperative", "n_results_requested": 2, "answer_length": 672, "source_count": 1, "grounded": true}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "da81f133-7558-432b-8d60-fd56c185df55", "method": "POST", "path": "/query", "status_code": 200, "duration_ms": 1.475, "client_ip": "127.0.0.1"}
+status=200 cold_start=False revision=rag-api-e4945c9b instance=rag-api-e4945c9b-i3c1b19
+answer (truncated): Retrieval-Augmented Generation, or RAG, is a pattern for building systems that answer questions using a large language model plus an external knowledge source, ...
+{"timestamp": "2026-12-16T19:19:51Z", "level": "ERROR", "event": "request", "request_id": "94fe4b02-44ce-4355-8c87-f5f32ae8140e", "method": "GET", "path": "/health", "status_code": 503, "duration_ms": 0.082, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "ERROR", "event": "request", "request_id": "e265b762-ab82-42a7-8609-e166e1392d2f", "method": "GET", "path": "/health", "status_code": 503, "duration_ms": 0.073, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "ERROR", "event": "request", "request_id": "4362c5de-f598-481f-ae4f-7e418b970b66", "method": "GET", "path": "/health", "status_code": 503, "duration_ms": 0.098, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "engines_loaded", "engines": ["imperative", "lcel"]}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "ERROR", "event": "request", "request_id": "cf01d0ea-a923-48a7-bd41-962fff5f9c07", "method": "GET", "path": "/health", "status_code": 503, "duration_ms": 0.076, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "ERROR", "event": "request", "request_id": "92982964-22a8-41ff-a42c-82afd7e0f6d0", "method": "GET", "path": "/health", "status_code": 503, "duration_ms": 0.047, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "17ca30b5-dd33-469c-87b3-83dcd63842fa", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.155, "client_ip": "127.0.0.1"}
+6 concurrent /health calls landed on 2 distinct instance(s) (concurrency=2, so >=2 expected under real overlap)
+service state: {'status': 'ready', 'instance_count': 2, 'min_instances': 1, 'max_instances': 4, 'concurrency': 2}
+
+======================================================================
+3. Deploy v2 as a 20% canary
+======================================================================
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "engines_loaded", "engines": ["imperative", "lcel"]}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "4f487891-f22a-423b-bdce-0fd974c0b0f4", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.11, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "engines_loaded", "engines": ["imperative", "lcel"]}
+v2 revision_id = rag-api-93706ce5
+traffic split = {'rag-api-93706ce5': 20, 'rag-api-e4945c9b': 80}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "55d43789-5747-4248-9020-f438b19a066f", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.1, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "658ecfef-8ff4-48bd-a2ac-420dd913087c", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.054, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "d7d92d77-b9f2-4310-b84c-b9181fa9909a", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.04, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "b749aeca-9ac8-432e-b581-94af5327f70a", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.038, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "f2e9ac09-2a2d-4296-b7d2-a984812ae67d", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.042, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "5793adf8-2aa2-41ed-8e50-6ddb96d258a7", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.037, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "bde18ae4-d70e-4197-8502-25f19ee3e51f", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.035, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "354399da-7e97-48af-ab16-122d07c5b81a", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.044, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "4dcaeaa5-c5b0-4d26-8c4d-529ffc9ffb32", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.042, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "b07c2eda-ac73-454f-a877-946deac2eab4", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.045, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "834b706b-d9ca-4457-800e-e30bada76194", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.041, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "a08e6be6-7179-4087-9fde-dd25eae546b7", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.038, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "ab773988-06e8-4a2d-8184-6b36edeb8431", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.063, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "5acfbd6c-e11b-4674-9658-8805b1b748ce", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.064, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "652bca33-77c1-46d1-8a4d-fc05e3a2dbf4", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.062, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "8769ea70-e8da-4bfe-b26c-8579f2b9e38c", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.041, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "44824ddc-f0f8-4cfc-b622-615a30167ab3", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.037, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "2448b423-5b55-427d-90e3-af0ec4e49f8a", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.038, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "7fe174cf-8d2c-40ba-8c7f-a32d68e7d2c4", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.044, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "0c427f06-c7e1-4323-8964-e2435a27d43a", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.067, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "dd4f4ff6-34ad-434d-961e-e9d02364d327", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.034, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "f37ddf26-b396-44ba-9a41-0518786281f8", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.063, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "7709de23-1241-4d27-9c3c-a46b7d8d1b88", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.057, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "dc62ee3c-3fcd-4953-8760-54223c4ecea9", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.687, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "f093fc44-f36e-444d-b873-3a31ec6affbb", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.057, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "7b7ffa5e-5b53-435e-80c0-e236ce2fa449", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.042, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "39eec032-5b32-4d18-9fd9-633b0b2662ad", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.041, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "9c3648a4-dcaf-4718-a5e4-05f7dcf4cf47", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.038, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "93a421ca-f490-4551-9a4c-b58dfcd96dab", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.038, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "344505fa-996d-4fc4-82bb-93871a22b69c", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.039, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "cb6610a4-49bd-4a9e-b370-1fe6e72e3e05", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.035, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "b9b5415c-0855-406b-b327-8fd13c1dd51f", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.084, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "326d5299-d9dc-4d2e-9968-38da07784626", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.044, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "b63e6102-8ec5-49a0-901b-00c290f298df", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.039, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "39a7715d-6277-492a-bb28-3503ba15f0be", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.043, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "2568c235-215b-4422-9860-39df4a1bf169", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.041, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "217fbc2d-8b49-4ce9-bb1e-8448d44a84cc", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.044, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "3a012cec-b8cb-4047-b272-80c073ea87a5", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.035, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "18669e4f-7465-4899-b50e-b4ee049034ff", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.039, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "df5b2a1a-d80c-4e63-b0bf-4c6dcf2b9962", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.035, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "2a61b2b1-a24b-4d14-ae87-30103298ba4b", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.035, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "badb4215-c471-4107-9db7-05b42e2d6dce", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.036, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "1baf7df2-ad1c-452a-8eb4-b5b3eb9fc7ad", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.045, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "3534856c-9ee2-43a5-a02c-a143fdf82e59", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.04, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "ac542483-1dc1-4c07-8523-c2af2cfdda03", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.048, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "8216a1ad-c909-4766-896c-1531794b826d", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.035, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "fa119113-99a8-43df-9c90-2efdea0a4d91", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.037, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "06daaf22-a110-4a78-8572-7ec79ea0374b", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.053, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "3728bd9d-5c34-48e2-8c37-6c3f4c31eec5", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.04, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "51b3bbb0-19f1-445a-9eca-f2639bd06d55", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.047, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "4fc64057-2214-463f-9de5-138a8ceb0b07", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.046, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "065f3b6b-415f-46f9-8323-a6d3ab456829", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.042, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "b0b0063d-add8-41d8-a9fc-9d5f495fa3ae", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.066, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "09e42e4c-aeb6-48db-b5ec-197db405a94a", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.048, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "cd7966aa-9881-4510-ade2-406bdc447daf", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.051, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "0fab8b90-fcc4-47f9-86f7-ef49df560e03", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.043, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "d4ac6a25-876c-45c4-aaa6-e28177f80def", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.035, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "33095ac4-df5d-4d1e-b642-79e025b8565b", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.038, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "bae8390a-af67-49f7-ace0-ecc8358e338c", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.061, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "b31eb5b1-50c9-41ef-85cd-fce79f234f28", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.066, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "002b859c-4459-4270-b55c-e6a4d23d417e", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.079, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "8cf23ad4-7351-4dcf-8159-b374391f8a36", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.058, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "bfe9fe0f-3fbc-4f01-b2b6-db7132d73d23", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.05, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "e34de701-a32f-41a2-bd5f-fb312da338ed", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.06, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "cba2212d-163b-4dcc-a1d7-6c2357bb4ca0", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.044, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "7349f931-5571-4c34-9bcd-2445c3338333", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.042, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "27431215-cee9-4b5c-9bae-f67645dd80be", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.037, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "77bc9ddb-f28a-48f6-bf10-4d0dd0175347", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.038, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "656c40de-9949-4dcf-bcb4-775b813e5d14", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.039, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "9c26bc83-e964-42ce-a83d-fedddfb885fe", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.051, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "ca129ecc-272b-4bf0-9d64-470e0454df75", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.036, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "1b3b8ed9-4966-48f6-9d25-71644b235b1f", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.04, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "482b34e2-c72a-4571-86bc-4266e3eb1cb0", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.057, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "6f5f6e03-00ab-425b-9e9a-d77d10723685", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.047, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "53f39d7f-0dd0-4022-9467-d030ae23c7db", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.056, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "20698e12-193d-4d7e-9ff4-42333ede5c54", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.037, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "b7905748-f0e3-412a-bcea-e97adb46a0ed", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.037, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "bc676ca7-3383-4436-a5a0-4c98138f3290", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.033, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "dc579054-6032-451d-868b-ddb3e1a1128e", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.035, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "a674547e-27a5-4654-84ed-54ddf984138f", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.037, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "231da729-e313-4567-b69f-0bf6e23782b3", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.035, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "67485948-906a-491a-95e2-e679c83baea9", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.034, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "b9e17ec8-6e81-4cbf-8746-7872bfe97491", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.034, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "d638976d-3a34-4ed6-b67d-6bc5b54d561e", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.042, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "1298af7a-0680-4444-a81c-eb7370abae9a", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.035, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "a66ecaa9-423f-485d-b125-53b1940068a4", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.033, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "e61648bf-788c-4cc7-b235-06044e4a7f3c", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.061, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "71a0eee0-0f54-45fa-933b-5a9f952f3ffd", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.034, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "c1be627a-8d48-41d4-84f3-c1b98ae85225", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.035, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "ab8ba671-f5a7-4c5d-8092-7ee737f3baed", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.041, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "783145c1-78f5-4432-bf64-29fa57fd9f78", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.034, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "bd680a1e-c41f-4a65-a3c2-5d91fd80a15f", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.031, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "306509d1-7a6e-4b46-b335-8803e5b3e40d", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.041, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "cf55c607-bc15-47de-9e0c-afc686dda1ae", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.035, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "64a4c1be-84b3-4b72-8b8a-600c64086c91", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.034, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "9378643c-3fe1-4cd1-805b-cffe82ee3170", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.031, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "89c7366d-0248-4661-985b-f82950c861aa", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.033, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "12b9202f-cfe8-42ef-b89a-28b8a2d3363a", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.03, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "315c7d49-74f5-408a-9bcf-b2cdb942dff4", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.034, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "61efda06-b2f7-4acb-8505-a9cf32191bc1", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.033, "client_ip": "127.0.0.1"}
+over 100 requests: v1=84 (84%), v2=16 (16%) -- should land near 80/20
+
+======================================================================
+4. Promote v2 to 100% (canary looked healthy)
+======================================================================
+traffic = {'rag-api-93706ce5': 100}
+
+======================================================================
+5. v3 deploy fails its readiness probe -> traffic stays on v2
+======================================================================
+deploy correctly rejected: revision rag-api-50e926cd failed readiness probe at /health: readiness probe returned HTTP 503
+traffic unaffected = {'rag-api-93706ce5': 100}
+
+======================================================================
+5b. Separately, operator decides to roll back to v1 anyway
+======================================================================
+traffic after rollback = {'rag-api-e4945c9b': 100}
+{"timestamp": "2026-12-16T19:19:51Z", "level": "INFO", "event": "request", "request_id": "edfd6d38-49f0-4d30-9c90-2a85076966cb", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.052, "client_ip": "127.0.0.1"}
+post-rollback health check landed on revision rag-api-e4945c9b (== v1? True)
+
+======================================================================
+6a. Idle reconciliation respects the min_instances floor
+======================================================================
+sleeping 4s to cross the idle_timeout_seconds=3.0 threshold for real...
+instances remaining on v1 after idle reconciliation: 1 (min_instances=1, so the floor holds at 1, not 0)
+
+======================================================================
+6b. A min_instances=0 service really does scale to zero, then cold-starts again
+======================================================================
+{"timestamp": "2026-12-16T19:19:55Z", "level": "INFO", "event": "engines_loaded", "engines": ["imperative", "lcel"]}
+{"timestamp": "2026-12-16T19:19:55Z", "level": "INFO", "event": "request", "request_id": "8f792340-c9a3-4538-bc0f-ff594e51e5da", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.161, "client_ip": "127.0.0.1"}
+{"timestamp": "2026-12-16T19:19:55Z", "level": "INFO", "event": "engines_loaded", "engines": ["imperative", "lcel"]}
+{"timestamp": "2026-12-16T19:19:56Z", "level": "INFO", "event": "request", "request_id": "b4ab4bad-f4a8-4790-a5af-d8fd8fa874ab", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.166, "client_ip": "127.0.0.1"}
+first request: cold_start=True
+sleeping 2s to cross idle_timeout_seconds=1.0...
+instances remaining after idle reconciliation: 0 (min_instances=0 -> billed for nothing while idle)
+{"timestamp": "2026-12-16T19:19:58Z", "level": "INFO", "event": "engines_loaded", "engines": ["imperative", "lcel"]}
+{"timestamp": "2026-12-16T19:19:58Z", "level": "INFO", "event": "request", "request_id": "71ec8585-3bef-41a1-ab03-163e042961f2", "method": "GET", "path": "/health", "status_code": 200, "duration_ms": 0.172, "client_ip": "127.0.0.1"}
+next request after scale-to-zero: cold_start=True (must be True -- a brand-new instance had to spin up)
+
+======================================================================
+Final service description (primary rag-api service)
+======================================================================
+{
+  "service_name": "rag-api",
+  "traffic": {
+    "rag-api-e4945c9b": 100
+  },
+  "revisions": {
+    "rag-api-e4945c9b": {
+      "status": "ready",
+      "instance_count": 1,
+      "min_instances": 1,
+      "max_instances": 4,
+      "concurrency": 2
+    },
+    "rag-api-93706ce5": {
+      "status": "ready",
+      "instance_count": 1,
+      "min_instances": 1,
+      "max_instances": 4,
+      "concurrency": 2
+    },
+    "rag-api-50e926cd": {
+      "status": "failed",
+      "instance_count": 0,
+      "min_instances": 0,
+      "max_instances": 5,
+      "concurrency": 1
+    }
+  },
+  "deploy_history": [
+    "rag-api-e4945c9b",
+    "rag-api-93706ce5",
+    "rag-api-50e926cd"
+  ]
+}

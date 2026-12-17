@@ -551,3 +551,48 @@ work.
   on why at-least-once delivery requires idempotent consumers, and why
   that trade-off (vs. a harder-to-build exactly-once guarantee) is the
   one real SQS standard queues actually make.
+
+## 2026-12-16 — Milestone 27 (GCP Cloud Run-style deploy/autoscaling)
+
+All five links below were actually fetched/searched this session (via a
+research subagent) to check the claims in this milestone's README against
+real Google Cloud documentation, not recalled from memory — the same
+verify-before-writing discipline as every other milestone's references.
+
+- [Google Cloud docs — Update a Cloud Run service and create a tagged, immutable revision](https://docs.cloud.google.com/run/docs/samples/cloudrun-service-deploy-tag) —
+  confirmed: each deploy creates a new, immutable revision; an existing
+  revision is never edited in place. This is the real model
+  `src/cloud_run_service.py`'s `Revision` dataclass reimplements, and it's
+  what makes rollback a traffic-routing change rather than a redeploy.
+- [Google Cloud docs — Traffic migration, splitting, and rollbacks](https://docs.cloud.google.com/run/docs/rollouts-rollbacks-traffic-migration) —
+  confirmed: `gcloud run services update-traffic SERVICE
+  --to-revisions=REV1=80,REV2=20` splits traffic by percentage (must sum to
+  100), and rollback is the same command with the target revision at 100 —
+  not a new deployment. This project's `update_traffic`/`rollback` methods
+  mirror that exact command shape.
+- [Google Cloud docs — Configuring concurrency for Cloud Run services](https://docs.cloud.google.com/run/docs/configuring/concurrency) —
+  confirmed concurrency is a real per-revision setting: "the maximum number
+  of simultaneous requests a single instance processes." Note (verified,
+  not assumed): this specific page doesn't itself spell out "and a new
+  instance is created once that limit is hit" — that's covered by Cloud
+  Run's broader autoscaling behavior, which `_acquire_instance_locked`'s
+  "find an instance under its concurrency limit, else spawn a new one up
+  to `max_instances`" logic models.
+- [Google Cloud docs — Setting minimum instances](https://docs.cloud.google.com/run/docs/configuring/min-instance) —
+  confirmed min/max instances are real per-revision settings (default
+  min=0, default max=100), and `min_instances=0` is what enables
+  scale-to-zero. One real nuance this project's README did **not**
+  originally call out and should: scale-to-zero means *zero running
+  instances*, but whether that's *zero cost* depends on Cloud Run's
+  billing mode — request-based billing (the default) charges nothing while
+  idle; instance-based billing charges for the full instance lifecycle
+  even when idle. This emulator models the instance-count mechanics (the
+  part that's universal across both billing modes), not GCP's billing
+  rules themselves.
+- [Google Cloud docs — Configuring health checks for Cloud Run services](https://docs.cloud.google.com/run/docs/configuring/healthchecks) —
+  confirmed Cloud Run gates a new revision's traffic eligibility on a
+  startup probe (a default TCP probe is used if none is configured, and
+  readiness/liveness checks only begin after it succeeds) — the real
+  behavior `deploy()`'s pre-traffic readiness probe against
+  `readiness_path` models, including raising without touching live traffic
+  on failure.
