@@ -162,7 +162,7 @@ class CloudRunService:
         self.service_name = service_name
         self._clock = clock
         self._sleep = sleep
-        self._rng = rng if rng is not None else random.Random()
+        self._rng = rng if rng is not None else random.Random()  # noqa: S311 - traffic-split routing weights, not crypto
         self._lock = threading.Lock()
         self.revisions: dict[str, Revision] = {}
         self.traffic: dict[str, int] = {}  # revision_id -> percent, sums to 100

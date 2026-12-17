@@ -187,7 +187,19 @@ def test_concurrency_limit_forces_new_instance_creation():
 
     def worker():
         barrier.wait(timeout=5)
-        r = service.route("/health")
+        # `/slow` (not `/health`) is load-bearing here: it holds the
+        # request open for a fixed, real amount of time (see
+        # `fake_apps.SLOW_HANDLER_SECONDS`) *after* `route()`'s internal
+        # lock has already been released, so all 5 threads are guaranteed
+        # to have genuinely overlapping in-flight requests regardless of
+        # OS thread-scheduling timing. An earlier version of this test used
+        # `/health`, which returns instantly -- fast enough on a loaded CI
+        # machine that one thread could finish its entire request (and
+        # decrement `in_flight`) before a sibling thread even started,
+        # which made this assertion flaky (it failed for real, once, in a
+        # full repo-wide CI run) rather than reliably exercising the
+        # concurrency-limit logic it's meant to test.
+        r = service.route("/slow")
         with lock:
             results.append(r)
 
@@ -320,7 +332,7 @@ def test_each_spawned_instance_is_an_independently_built_container():
     Cloud Run."""
     counter = [0]
     service = CloudRunService("rag-api", clock=FakeClock(), sleep=no_sleep)
-    revision = service.deploy(
+    service.deploy(
         make_counting_app_factory(counter),
         config=RevisionConfig(concurrency=1, max_instances=5),
     )

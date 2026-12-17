@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 27 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 28 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,188 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-17 (AM) — Milestone 28: Vector DB deep dive (store benchmark + chunking-strategy comparison)
+
+**Milestone:** #28 on `ROADMAP.md` — "Vector DB deep dive: compare two vector
+stores (e.g. FAISS vs. Chroma) on the same dataset — indexing speed, recall,
+memory — documented with real numbers." Fresh scheduled session; cloned the
+repo (checked out `connectivity-test` by default again, same as every prior
+session — fetched/checked out/pulled `main` explicitly, confirmed clean and
+up to date). Confirmed this is the AM session: no `2026-12-17` entry existed
+in `PROGRESS.md` yet.
+
+**Recovery work done first (Step 3a), before new milestone work:** ran every
+existing project's test suite (`python3 scripts/ci_check.py`, repo-wide lint
++ tests + secret scan) to confirm the repo was healthy before starting.
+Found two real, pre-existing problems left over from Milestone 27's session
+(2026-12-16 PM), neither reported as a blocker at the time:
+1. **A genuinely flaky test**, `test_concurrency_limit_forces_new_instance_creation`
+   in `projects/16-gcp-cloud-run-deploy/tests/test_cloud_run_service.py`,
+   failed once on this run's first `ci_check.py` pass:
+   `assert len(revision.instances) >= 2` failed with `1 >= 2`. Root cause,
+   confirmed by reading `CloudRunService.route()`: the internal lock is
+   held only long enough to pick/acquire an instance, not for the rest of
+   request handling — by design, so concurrent requests can actually run
+   concurrently. The test fired 5 threads at the fake app's `/health`
+   endpoint, which returns instantly, so on a loaded CI machine one
+   thread's entire request could finish (and decrement `in_flight`) before
+   a sibling thread even started, meaning the 5 requests never provably
+   overlapped and the "forces new instance creation" assertion could
+   legitimately see too few instances — not a production bug, a racy test.
+   **Fix:** added a `/slow` endpoint to `tests/fake_apps.py` that sleeps a
+   fixed, real `SLOW_HANDLER_SECONDS = 0.05` inside the handler (held after
+   the lock is released, same as any real handler would be), and switched
+   this one test to call `/slow` instead of `/health`, so the 5 concurrent
+   requests are guaranteed to genuinely overlap regardless of OS thread
+   scheduling. Verified the fix by running just this test **15 times in a
+   row**, not once — `1 passed` every time (see test output below) — before
+   trusting it was actually fixed rather than hoping the flake wouldn't
+   recur. Did **not** weaken, skip, or delete the assertion.
+2. **3 real `ruff` lint findings** in the same project: an un-sorted import
+   block in `scripts/run_deploy_demo.py` (auto-fixed with `ruff check
+   --fix`), an `S311` finding on `CloudRunService`'s unseeded
+   `random.Random()` (used only for canary traffic-split routing weights,
+   not anything security-sensitive — annotated with an inline `# noqa:
+   S311` justification, matching the project's own established per-call
+   convention rather than a blanket ignore), and an `F841` unused-variable
+   finding in `test_each_spawned_instance_is_an_independently_built_container`
+   (removed the dead `revision =` assignment). `ruff check
+   projects/16-gcp-cloud-run-deploy/` is clean after these fixes.
+
+These were real fixes to real, verified problems — not a reported-then-
+skipped blocker — so Milestone 27 is retroactively confirmed fully real
+and does not need to be reopened; this recovery work is logged here rather
+than silently folded into Milestone 28's own commit.
+
+**What was built for Milestone 28 itself:**
+- `projects/17-vector-db-deep-dive/` — the first project in this program
+  that doesn't build a new store or pipeline; it benchmarks two that
+  already exist, on identical input, in one process, which is what makes
+  the comparison honest rather than two numbers pulled from two unrelated
+  runs:
+  - `src/bench_harness.py` — builds one shared set of 25 sentence-aware
+    chunks + embeddings exactly once, then benchmarks Milestone 9's
+    `VectorIndex` (FAISS `IndexFlatIP`-shaped, in-memory numpy) and
+    Milestone 17's `ChromaLikeClient`/`Collection` (Chroma-shaped,
+    SQLite-persisted) independently — each with its own `tracemalloc`
+    session and a `gc.collect()` before it, so one store's memory
+    allocations can never leak into the other's peak-memory reading —
+    measuring real indexing time, query time (averaged over 20 repeats of
+    all 16 eval queries = 320 timed searches per store), peak memory
+    during indexing, on-disk footprint (real file sizes, not estimated),
+    and retrieval quality (precision@k/recall@k/hit_rate@1/MRR) via
+    Milestone 17's real evaluation harness.
+  - `src/chunking_compare.py` — the comparison Milestone 17's README
+    explicitly deferred to this milestone: indexes the same 5-document
+    corpus with `chunk_by_sentences` vs. `chunk_fixed_size` (18 chunks,
+    both from Milestone 16's real chunker, unchanged), each with its own
+    freshly-fit embedder, and scores both against the identical 16-query
+    hand-labeled eval set.
+  - `scripts/run_deep_dive.py` — runs both comparisons, prints human-
+    readable tables, writes `reports/deep_dive_results.json` plus the
+    real on-disk artifacts (`reports/vector_index_saved/`,
+    `reports/chroma_bench_store.sqlite3`) the footprint numbers are
+    measured from.
+- 12 new pytest tests covering: L2-normalization of the shared embeddings,
+  both stores seeing an identical vector/query count, real positive
+  timing/memory/disk numbers, a locked-in assertion that exact brute-force
+  search gives *identical* retrieval quality between the two stores (a
+  genuine architectural prediction, not a weak test), a real difference in
+  on-disk footprint between the two storage formats, sentence-aware chunks
+  never splitting mid-sentence, fixed-size chunks respecting their
+  configured cap, and both chunking strategies being evaluated on the
+  identical query set.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/17-vector-db-deep-dive/`):
+
+```
+collected 12 items
+
+tests/test_bench_harness.py::test_build_shared_inputs_produces_l2_normalized_vectors PASSED
+tests/test_bench_harness.py::test_run_full_benchmark_both_stores_see_identical_vector_count PASSED
+tests/test_bench_harness.py::test_run_full_benchmark_both_stores_see_identical_query_count PASSED
+tests/test_bench_harness.py::test_run_full_benchmark_timings_are_real_positive_numbers PASSED
+tests/test_bench_harness.py::test_run_full_benchmark_exact_brute_force_search_gives_identical_retrieval_quality PASSED
+tests/test_bench_harness.py::test_vector_index_on_disk_footprint_differs_from_chroma_store PASSED
+tests/test_bench_harness.py::test_run_full_benchmark_respects_query_repeats_setting PASSED
+tests/test_chunking_compare.py::test_build_sentence_aware_chunks_never_split_mid_sentence PASSED
+tests/test_chunking_compare.py::test_build_fixed_size_chunks_are_capped_at_configured_size PASSED
+tests/test_chunking_compare.py::test_fixed_size_produces_more_or_differently_sized_chunks_than_sentence_aware PASSED
+tests/test_chunking_compare.py::test_index_and_evaluate_returns_real_metrics_in_valid_ranges PASSED
+tests/test_chunking_compare.py::test_run_chunking_comparison_evaluates_both_strategies_on_identical_query_set PASSED
+
+12 passed in ~2s
+```
+
+Repo-wide `python3 scripts/ci_check.py` after all of today's changes: every
+one of the 17 projects' lint + tests pass, **695 tests passing total**,
+secret scan clean.
+
+**Real headline numbers** from `python3 scripts/run_deep_dive.py` (25
+sentence-aware chunks, embedding dim 16, 16 eval queries, top_k=3):
+
+| metric | VectorIndex (FAISS-shaped) | ChromaLikeClient (Chroma-shaped) |
+|---|---|---|
+| indexing time | ~0.0006s | ~0.005s (~8x slower) |
+| query time, mean | ~0.000008s | ~0.00013s (~15x slower) |
+| peak memory during index | 6KB | 14KB |
+| on-disk footprint | 6KB | 36KB |
+| hit_rate@1 / precision@k / recall@k / MRR | 0.9375 / 0.7917 / 1.0000 / 0.9688 | **identical** — same 4 numbers |
+
+Retrieval quality is mathematically identical between the two stores (both
+do exact brute-force cosine search over the same vectors) — the real,
+documented finding is that the *architecture* trade-off (in-memory/fast vs.
+SQLite-persisted/durable) explains the speed/memory/disk gap, not any
+difference in what gets retrieved. See the project README for the full
+"what the numbers actually show" write-up, including the surprising
+chunking-comparison result (fixed-size chunking scored as well or better
+than sentence-aware on this small 16-query eval set — the opposite of
+Milestone 17's prediction) and an honest explanation of why that result is
+more about eval-set size than a reason to change the chunking strategy.
+
+**Skills covered:** benchmark design (holding embeddings fixed across
+compared systems so the comparison is apples-to-apples), `tracemalloc` for
+real memory profiling, real wall-clock timing methodology (repeated runs,
+mean/stdev, not single-shot measurements), diagnosing and fixing a genuine
+thread-scheduling race condition in a concurrency test without weakening
+the assertion, `ruff`'s `S311`/`F841`/`I001` rules and the project's
+established per-call `noqa` justification convention, and reasoning
+honestly about a small-sample-size result that contradicted an earlier
+prediction instead of either ignoring it or over-claiming it.
+
+**Hands-on assignment for you (beginner-friendly, ~20-30 min):**
+1. Clone or pull the repo, `cd projects/17-vector-db-deep-dive`, and run
+   `python3 scripts/run_deep_dive.py` yourself. Confirm you see the same
+   `hit_rate@1`/`mean_recall_at_k` numbers for `VectorIndex` and
+   `ChromaLikeClient` in Part 1 — they should be exactly equal. Why does
+   that make sense given both stores compute the same brute-force cosine
+   search?
+2. Open `reports/deep_dive_results.json` and look at
+   `chunking_comparison.fixed_size.num_chunks` vs.
+   `chunking_comparison.sentence_aware.num_chunks`. There are fewer
+   fixed-size chunks for the same corpus — why, given fixed-size chunking
+   uses a hard 400-character cap and sentence-aware chunking also targets
+   400 characters per chunk? (Hint: look at `mean_chunk_chars` for both.)
+3. Read `tests/fake_apps.py`'s `SLOW_HANDLER_SECONDS` comment in
+   `projects/16-gcp-cloud-run-deploy/` and then
+   `test_concurrency_limit_forces_new_instance_creation` in
+   `tests/test_cloud_run_service.py`. In your own words, explain why
+   calling `/health` (which returns instantly) made this test
+   occasionally fail, while calling `/slow` (which sleeps 50ms inside the
+   handler) makes it reliable.
+
+Report back in chat what you found — that's what gets logged in
+`LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today.
+
+**Tomorrow:** Milestone 29 — guardrails/safety checks for RAG answers
+(refuse to answer outside the indexed corpus; tested with in-domain and
+out-of-domain queries), building on Milestones 19/21's RAG pipelines.
+
+---
 
 ## 2026-12-16 (PM) — Milestone 27: GCP project #2 — Cloud Run-style deploy/autoscaling
 

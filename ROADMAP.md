@@ -294,8 +294,16 @@ Constraints for every milestone:
     `projects/16-gcp-cloud-run-deploy/`, 26/26 new tests passing (18 against
     the emulator with fast fakes, 6 against the gcloud-shaped client, 2
     deploying the real Milestone 25 app). *(Done — Day 12 PM)*
-28. [ ] Vector DB deep dive: compare two vector stores (e.g. FAISS vs. Chroma) on the
+28. [x] Vector DB deep dive: compare two vector stores (e.g. FAISS vs. Chroma) on the
     same dataset — indexing speed, recall, memory — documented with real numbers.
+    Benchmarked Milestone 9's FAISS-`IndexFlatIP`-shaped `VectorIndex` against
+    Milestone 17's Chroma-shaped `ChromaLikeClient`/`Collection`, both fed the
+    *identical* embedded vectors in one process, plus a second comparison of
+    sentence-aware vs. fixed-size chunking retrieval quality (explicitly
+    deferred to this milestone by Milestone 17's README). See
+    `projects/17-vector-db-deep-dive/`, 12/12 new tests passing; also fixed a
+    real flaky concurrency test and 3 lint findings left over from Milestone
+    27. *(Done — Day 14 AM)*
 29. [ ] Guardrails/safety checks for RAG answers (e.g. refuse to answer outside the
     indexed corpus; tested with in-domain and out-of-domain queries).
 30. [ ] Phase 2 capstone: a polished, documented RAG application combining

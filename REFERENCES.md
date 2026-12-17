@@ -596,3 +596,30 @@ verify-before-writing discipline as every other milestone's references.
   behavior `deploy()`'s pre-traffic readiness probe against
   `readiness_path` models, including raising without touching live traffic
   on failure.
+
+## 2026-12-17 — Milestone 28 (vector DB deep dive: VectorIndex vs. ChromaLikeClient, chunking comparison)
+
+- [Chroma documentation](https://docs.trychroma.com/) — the real
+  `Client.get_or_create_collection(...).add(...)/.query(...)` public API
+  shape `ChromaLikeClient`/`Collection` (Milestone 17) was built to mirror,
+  re-checked while writing this milestone's README comparison section.
+- [FAISS wiki — Guidelines to choose an index](https://github.com/facebookresearch/faiss/wiki/Guidelines-to-choose-an-index) —
+  confirms `IndexFlatIP` (what Milestone 9's `VectorIndex` is shaped after)
+  is FAISS's own recommended choice for small corpora where exact search is
+  cheap, and that FAISS's own approximate indexes (IVF, HNSW) only start
+  mattering at a scale this project's 25-chunk corpus doesn't reach —
+  directly informed this README's "why the numbers only matter at genuine
+  scale" framing.
+- [Pinecone: vector database fundamentals](https://www.pinecone.io/learn/vector-database/) —
+  real-world framing of the indexing-speed/recall/memory trade-off this
+  milestone's roadmap line asks to document; used to check that this
+  project's four measured axes (speed, quality, memory, disk) are the
+  ones that actually matter when picking a vector store in practice, not
+  an arbitrary list.
+- [Python `tracemalloc` docs](https://docs.python.org/3/library/tracemalloc.html) —
+  confirmed `get_traced_memory()` returns `(current, peak)` *since
+  `tracemalloc.start()`*, which is why this benchmark calls `start()`/
+  `stop()` freshly around each store's indexing step individually rather
+  than once for the whole script — otherwise the second store's peak
+  would include the first store's already-freed allocations' high-water
+  mark.

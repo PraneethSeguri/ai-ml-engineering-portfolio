@@ -1,0 +1,76 @@
+{
+  "store_benchmark": {
+    "num_chunks": 25,
+    "embedding_dim": 16,
+    "num_eval_queries": 16,
+    "top_k": 3,
+    "query_repeats": 20,
+    "vector_index": {
+      "name": "VectorIndex (FAISS IndexFlatIP-shaped, in-memory numpy)",
+      "num_vectors": 25,
+      "dim": 16,
+      "index_time_seconds": 0.0006322090000026037,
+      "query_time_seconds_mean": 8.480581249514784e-06,
+      "query_time_seconds_stdev": 5.748189937235681e-06,
+      "num_query_repeats": 20,
+      "peak_memory_bytes_during_index": 6512,
+      "on_disk_bytes": 6532,
+      "eval": {
+        "num_queries": 16,
+        "hit_rate_at_1": 0.9375,
+        "mean_precision_at_k": 0.7916666666666666,
+        "mean_recall_at_k": 1.0,
+        "mean_reciprocal_rank": 0.96875
+      }
+    },
+    "chroma_store": {
+      "name": "ChromaLikeClient/Collection (Chroma-shaped, SQLite-persisted)",
+      "num_vectors": 25,
+      "dim": 16,
+      "index_time_seconds": 0.005193322999986094,
+      "query_time_seconds_mean": 0.0001273270250002234,
+      "query_time_seconds_stdev": 3.293786628807509e-05,
+      "num_query_repeats": 20,
+      "peak_memory_bytes_during_index": 14475,
+      "on_disk_bytes": 36864,
+      "eval": {
+        "num_queries": 16,
+        "hit_rate_at_1": 0.9375,
+        "mean_precision_at_k": 0.7916666666666666,
+        "mean_recall_at_k": 1.0,
+        "mean_reciprocal_rank": 0.96875
+      }
+    }
+  },
+  "chunking_comparison": {
+    "top_k": 3,
+    "sentence_aware": {
+      "strategy": "sentence_aware",
+      "num_chunks": 25,
+      "mean_chunk_chars": 284.52,
+      "min_chunk_chars": 103,
+      "max_chunk_chars": 430,
+      "eval": {
+        "num_queries": 16,
+        "hit_rate_at_1": 0.9375,
+        "mean_precision_at_k": 0.7916666666666666,
+        "mean_recall_at_k": 1.0,
+        "mean_reciprocal_rank": 0.96875
+      }
+    },
+    "fixed_size": {
+      "strategy": "fixed_size",
+      "num_chunks": 18,
+      "mean_chunk_chars": 366.94444444444446,
+      "min_chunk_chars": 202,
+      "max_chunk_chars": 400,
+      "eval": {
+        "num_queries": 16,
+        "hit_rate_at_1": 1.0,
+        "mean_precision_at_k": 0.8333333333333333,
+        "mean_recall_at_k": 1.0,
+        "mean_reciprocal_rank": 1.0
+      }
+    }
+  }
+}
