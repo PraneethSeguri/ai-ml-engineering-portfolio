@@ -1,0 +1,23 @@
+# Milestone 30 -- run the whole capstone locally with one command:
+#     docker compose -f projects/19-phase2-rag-capstone/docker-compose.yml up --build
+# (run from the repo root, so the build context includes every sibling
+# Phase 2 project this capstone imports from -- see Dockerfile's own
+# comment on why).
+#
+# Same honesty note as the Dockerfile: not run against a real Docker
+# daemon in this sandbox (none is reachable here); written to be correct
+# for a machine that has one.
+services:
+  rag-capstone:
+    build:
+      context: ../..
+      dockerfile: projects/19-phase2-rag-capstone/Dockerfile
+    ports:
+      - "8003:8003"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8003/health').status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped

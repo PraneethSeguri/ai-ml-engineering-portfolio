@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 29 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 30 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,110 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-18 (AM) — Milestone 30: Phase 2 capstone (combines Milestones 16-29)
+
+**What was built:**
+- `projects/19-phase2-rag-capstone/` — `CapstoneRagPipeline`, the one
+  object that actually combines Milestones 16-29 into a single running
+  service, imported unchanged through a new `capstone_access.py` wiring
+  module (the `sys.path`/dotted-import convention every Phase 2 project
+  since Milestone 17 already established):
+  - `SqliteCache` (M24) caching the **guarded** answer from
+    `GuardrailedRagPipeline` (M29) — including refusals — which is new:
+    Milestone 24's own `CachingRagPipeline` caches the un-guarded
+    `RagAnswer`, not a guarded one.
+  - A real Milestone 26 SQS-emulator HTTP server (genuine `werkzeug`
+    server thread + real `SqsClient`, the exact pattern M26's own live-
+    server tests use) wired, for the first time anywhere in this repo, to
+    actually extend the *live, already-open* Milestone 17 vector
+    collection on successful ingestion — M26's own project proves queue
+    reliability against M16's chunker in isolation and never touches a
+    running index.
+  - `src/app.py` — Flask API with the same hardening Milestone 25 gave
+    Milestones 19/21 (sliding-window rate limiting, request-size ceiling,
+    structured JSON request logging, `X-Request-ID`): `GET /health`,
+    `POST /query`, `POST /ingest`, `POST /ingest/process`, `GET /stats`.
+  - `Dockerfile` + `docker-compose.yml` for one-command local deployment
+    — written correctly for a real Docker daemon, but honestly labeled as
+    **not** daemon-verified in this sandbox: `docker --version` succeeds
+    here but `docker pull`/`docker build` fail with "failed to connect to
+    the docker API ... no such file or directory" (checked directly).
+    The verified-in-sandbox path is running `python3 src/app.py` directly.
+
+**A real finding, documented not hidden:** `process_ingestion_queue()`
+correctly chunks and indexes a newly ingested document, but the
+embedder's TF-IDF vocabulary is fit once at cold start and never re-fit.
+A document whose content overlaps existing corpus vocabulary becomes
+fully retrievable and answerable (proven: `ingestion_demo
+.overlapping_vocabulary_case.worked_as_expected = true` in
+`reports/capstone_eval_report.json`). A document with wholly novel
+vocabulary is correctly added to the index but a question leaning on
+that novel vocabulary can still fail the vocabulary-overlap guardrail
+(also proven: `fully_novel_vocabulary_case.known_limitation_reproduced =
+true`). Both outcomes are asserted directly in
+`tests/test_capstone_pipeline.py` so a silent future "fix" fails loudly
+instead of passing quietly. See the project README's "Known limitations"
+for the full write-up and the real production fix (periodic re-fit +
+hot-swap, or a dense embedder with no closed vocabulary).
+
+**Tests run (real output, not invented):**
+
+```
+$ cd projects/19-phase2-rag-capstone && python3 -m pytest tests/ -v
+...
+27 passed in 2.70s
+```
+
+(Each Phase 2 project in this repo is designed to be tested standalone
+from its own directory — running `pytest` from the repo root across all
+19 projects at once hits pre-existing cross-project module-name
+collisions for several unrelated older projects too, e.g. `projects/04`
+and `05`'s own `src` packages colliding when collected in the same
+session; this is not new to this milestone and every project's own
+README/tests already assume the per-project `cd` + `pytest` workflow.)
+
+**Real eval numbers** from `python3 scripts/run_capstone_eval.py`
+(re-running Milestone 29's own real 31-query labeled eval set through the
+combined capstone; full machine-readable output in
+`reports/capstone_eval_report.json`):
+
+| Metric | Value |
+|---|---|
+| Cold-pass answer_precision / answer_recall | 0.941 / 1.000 |
+| Cold-pass refuse_precision / refuse_recall | 1.000 / 0.933 |
+| Cold avg latency | 0.802 ms/query (31 real `ask()` calls) |
+| Warm avg latency | 0.009 ms/query (**0** additional real `ask()` calls) |
+| Warm-pass speedup (avg latency) | ~91x |
+| Refusal verdicts stable cold -> warm | **True** (asserted, not assumed) |
+
+The precision/recall figures exactly match Milestone 29's own
+standalone-pipeline numbers (same single false-answer case: the "weather
+in Tokyo" embedding-geometry false positive that project's README
+documents in detail) — confirming the cache + API layers added this
+milestone change zero guardrail behavior, which was the real regression
+check this eval script exists to run.
+
+**Skills covered:** system composition across many independently-built
+modules without editing any of them, caching a decision (not just a
+computation) including its negative case, wiring an async queue to a
+live, mutable index with correct invalidation, honest documentation of a
+genuine design-vs-scope trade-off instead of silently working around it,
+Docker/Compose packaging with an explicitly labeled verification gap
+rather than a false "tested" claim.
+
+**Blockers requiring the human owner's action:** none new today. (Same
+pre-existing, non-blocking note as every prior milestone: no real Docker
+daemon, no network access to PyPI/hosted LLM APIs/`sentence-transformers`
+in this sandbox — worked around with documented, honest substitutions
+each time, as here.)
+
+**Tomorrow (next session, PM):** Phase 3 begins — Milestone 31,
+tool-using agent basics (a single-tool agent, e.g. wrapping this
+capstone's own `/query` endpoint as a callable tool), with tested
+function-calling/parsing.
+
+---
 
 ## 2026-12-17 (PM) — Milestone 29: RAG guardrails (refuse outside-corpus questions)
 

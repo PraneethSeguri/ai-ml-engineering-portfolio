@@ -315,8 +315,26 @@ Constraints for every milestone:
     `projects/18-rag-guardrails/`, 52/52 new tests passing (empirical
     threshold sweep: refuse_precision=1.0, refuse_recall=0.933 at the
     chosen defaults). *(Done — Day 14 PM)*
-30. [ ] Phase 2 capstone: a polished, documented RAG application combining
+30. [x] Phase 2 capstone: a polished, documented RAG application combining
     Milestones 16–29 into one deployable (locally) project.
+    Built `CapstoneRagPipeline`: Milestone 29's guardrailed pipeline
+    wrapped in a Milestone 24 query cache (caching the *guarded* answer,
+    including refusals — new, not in any prior milestone), with a real
+    Milestone 26 SQS-emulator server wired to actually extend the live
+    Milestone 17 vector index on successful ingestion (also new — M26
+    never touches a running index). Hardened with the same Milestone 25
+    API treatment (rate limiting, size limits, structured logging).
+    Re-ran Milestone 29's own 31-query eval set through the combined
+    system: identical precision/recall, refusal verdicts stable cold vs.
+    cached warm pass, ~91x avg-latency speedup on the warm pass, 0 extra
+    real `ask()` calls. Found and documented a genuine limitation: newly
+    ingested documents with wholly novel vocabulary can still fail the
+    vocabulary-overlap guardrail (embedder fit once at cold start, never
+    re-fit) — reproduced with a real ingested document, asserted in
+    tests, not silently fixed. See `projects/19-phase2-rag-capstone/`,
+    27/27 new tests passing. Docker/Compose files provided for local
+    deployment; not daemon-verified in this sandbox (no reachable Docker
+    daemon — checked directly), honestly labeled as such. *(Done — Day 15 AM)*
 
 ## Phase 3 — AI Agents, LangGraph & Tooling (Milestones 31–45, ~Days 15–23)
 31. [ ] Tool-using agent basics: a single-tool agent (e.g. calculator or the Milestone 25

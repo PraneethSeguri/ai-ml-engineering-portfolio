@@ -639,3 +639,25 @@ verify-before-writing discipline as every other milestone's references.
   term → feature index) available on a *fitted* vectorizer, which is what
   `SentenceEmbedder.vocabulary()` (added for Milestone 29) wraps rather
   than guessing at an undocumented internal.
+- [AWS: Amazon SQS dead-letter queues](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html) —
+  confirmed the real-world `maxReceiveCount` semantics (a message is
+  moved to the DLQ only once it has been *received* that many times
+  without being deleted) that Milestone 30's capstone wires up for its
+  own ingestion queue (`MaxReceiveCount=3`), matching Milestone 26's own
+  emulator behavior rather than inventing a different policy for the
+  capstone.
+- [scikit-learn `TfidfVectorizer.transform` docs](https://scikit-learn.org/stable/modules/generated/sklearn.feature_extraction.text.TfidfVectorizer.html#sklearn.feature_extraction.text.TfidfVectorizer.transform) —
+  confirmed `transform()` (as opposed to `fit_transform()`) silently
+  ignores any vocabulary term not seen during `fit()` rather than raising
+  — the documented mechanism behind Milestone 30's "Known limitations"
+  finding that a newly ingested document's wholly novel vocabulary embeds
+  with those words effectively dropped, explaining (not just observing)
+  why the vocabulary-overlap guardrail can still refuse a question about
+  content that is genuinely present in the live index.
+- [Docker docs: Build context](https://docs.docker.com/build/building/context/) —
+  confirmed a Dockerfile's `COPY` instructions can only reach files inside
+  the build context passed to `docker build`, which is why Milestone 30's
+  `docker-compose.yml` sets `context: ../..` (the repo root) rather than
+  the project directory itself — this capstone's `capstone_access.py`
+  imports sibling projects one level up, so the image needs the whole
+  portfolio in its build context, not just this one project.

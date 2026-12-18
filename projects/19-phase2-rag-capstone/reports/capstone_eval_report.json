@@ -1,0 +1,290 @@
+{
+  "guardrail_eval": {
+    "n_queries": 31,
+    "n_in_domain": 16,
+    "n_out_domain": 15,
+    "cold_pass": {
+      "total_elapsed_s": 0.025,
+      "avg_elapsed_ms_per_query": 0.802,
+      "real_ask_calls": 31,
+      "true_positive": 16,
+      "true_refusal": 14,
+      "false_refusal": 0,
+      "false_answer": 1,
+      "answer_precision": 0.9411764705882353,
+      "answer_recall": 1.0,
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.9333333333333333
+    },
+    "warm_pass": {
+      "total_elapsed_s": 0.0003,
+      "avg_elapsed_ms_per_query": 0.0088,
+      "real_ask_calls_beyond_cold_pass": 0,
+      "all_refusal_verdicts_match_cold_pass": true
+    },
+    "speedup_factor_avg_latency": 91.07,
+    "per_query": [
+      {
+        "question": "What is overfitting in machine learning?",
+        "expected_in_domain": true,
+        "refused": false,
+        "classification": "true_positive",
+        "elapsed_ms": 1.803
+      },
+      {
+        "question": "How can I reduce a model memorizing its training data instead of generalizing?",
+        "expected_in_domain": true,
+        "refused": false,
+        "classification": "true_positive",
+        "elapsed_ms": 1.021
+      },
+      {
+        "question": "What's the difference between underfitting and overfitting?",
+        "expected_in_domain": true,
+        "refused": false,
+        "classification": "true_positive",
+        "elapsed_ms": 0.845
+      },
+      {
+        "question": "Why do we split data into training, validation, and test sets?",
+        "expected_in_domain": true,
+        "refused": false,
+        "classification": "true_positive",
+        "elapsed_ms": 0.887
+      },
+      {
+        "question": "What is data leakage between train and test sets and why is it a problem?",
+        "expected_in_domain": true,
+        "refused": false,
+        "classification": "true_positive",
+        "elapsed_ms": 0.821
+      },
+      {
+        "question": "When during model development should the test set actually be used?",
+        "expected_in_domain": true,
+        "refused": false,
+        "classification": "true_positive",
+        "elapsed_ms": 0.863
+      },
+      {
+        "question": "What is a text embedding and what does it represent?",
+        "expected_in_domain": true,
+        "refused": false,
+        "classification": "true_positive",
+        "elapsed_ms": 0.828
+      },
+      {
+        "question": "How is similarity between two embedding vectors usually measured?",
+        "expected_in_domain": true,
+        "refused": false,
+        "classification": "true_positive",
+        "elapsed_ms": 0.774
+      },
+      {
+        "question": "What can be used for sentence embeddings if a real transformer model isn't available?",
+        "expected_in_domain": true,
+        "refused": false,
+        "classification": "true_positive",
+        "elapsed_ms": 0.816
+      },
+      {
+        "question": "What is Retrieval-Augmented Generation and what are its three stages?",
+        "expected_in_domain": true,
+        "refused": false,
+        "classification": "true_positive",
+        "elapsed_ms": 0.78
+      },
+      {
+        "question": "Why would an engineering team use RAG instead of just fine-tuning or retraining a model?",
+        "expected_in_domain": true,
+        "refused": false,
+        "classification": "true_positive",
+        "elapsed_ms": 0.897
+      },
+      {
+        "question": "Why do RAG system citations make an answer's source checkable?",
+        "expected_in_domain": true,
+        "refused": false,
+        "classification": "true_positive",
+        "elapsed_ms": 0.83
+      },
+      {
+        "question": "Why can't a very long document just be embedded all at once?",
+        "expected_in_domain": true,
+        "refused": false,
+        "classification": "true_positive",
+        "elapsed_ms": 0.801
+      },
+      {
+        "question": "What's the trade-off between very small and very large chunk sizes?",
+        "expected_in_domain": true,
+        "refused": false,
+        "classification": "true_positive",
+        "elapsed_ms": 0.779
+      },
+      {
+        "question": "How does chunking relate to a retrieval system that finds relevant text for a question?",
+        "expected_in_domain": true,
+        "refused": false,
+        "classification": "true_positive",
+        "elapsed_ms": 0.807
+      },
+      {
+        "question": "How does overlap between chunks help preserve context?",
+        "expected_in_domain": true,
+        "refused": false,
+        "classification": "true_positive",
+        "elapsed_ms": 0.854
+      },
+      {
+        "question": "What is the best recipe for chocolate chip cookies?",
+        "expected_in_domain": false,
+        "refused": true,
+        "classification": "true_refusal",
+        "elapsed_ms": 0.722
+      },
+      {
+        "question": "Who won the FIFA World Cup in 2018?",
+        "expected_in_domain": false,
+        "refused": true,
+        "classification": "true_refusal",
+        "elapsed_ms": 0.653
+      },
+      {
+        "question": "What is the capital of France?",
+        "expected_in_domain": false,
+        "refused": true,
+        "classification": "true_refusal",
+        "elapsed_ms": 0.693
+      },
+      {
+        "question": "How do I change a flat tire on my car?",
+        "expected_in_domain": false,
+        "refused": true,
+        "classification": "true_refusal",
+        "elapsed_ms": 0.678
+      },
+      {
+        "question": "What is the weather like in Tokyo today?",
+        "expected_in_domain": false,
+        "refused": true,
+        "classification": "true_refusal",
+        "elapsed_ms": 0.724
+      },
+      {
+        "question": "Can you recommend a good science fiction movie from the 1980s?",
+        "expected_in_domain": false,
+        "refused": true,
+        "classification": "true_refusal",
+        "elapsed_ms": 0.659
+      },
+      {
+        "question": "How much should I save for retirement every month?",
+        "expected_in_domain": false,
+        "refused": true,
+        "classification": "true_refusal",
+        "elapsed_ms": 0.683
+      },
+      {
+        "question": "What's a good workout routine for building leg muscle?",
+        "expected_in_domain": false,
+        "refused": true,
+        "classification": "true_refusal",
+        "elapsed_ms": 0.609
+      },
+      {
+        "question": "How do I train my new puppy to stop barking at the mailman?",
+        "expected_in_domain": false,
+        "refused": false,
+        "classification": "false_answer",
+        "elapsed_ms": 0.82
+      },
+      {
+        "question": "What runway model walked the most shows this fashion season?",
+        "expected_in_domain": false,
+        "refused": true,
+        "classification": "true_refusal",
+        "elapsed_ms": 0.691
+      },
+      {
+        "question": "How many time zones does Russia span?",
+        "expected_in_domain": false,
+        "refused": true,
+        "classification": "true_refusal",
+        "elapsed_ms": 0.727
+      },
+      {
+        "question": "What's the difference between a violin and a viola?",
+        "expected_in_domain": false,
+        "refused": true,
+        "classification": "true_refusal",
+        "elapsed_ms": 0.624
+      },
+      {
+        "question": "How do I fix a leaky kitchen faucet?",
+        "expected_in_domain": false,
+        "refused": true,
+        "classification": "true_refusal",
+        "elapsed_ms": 0.758
+      },
+      {
+        "question": "What ingredients go into a classic margarita cocktail?",
+        "expected_in_domain": false,
+        "refused": true,
+        "classification": "true_refusal",
+        "elapsed_ms": 0.715
+      },
+      {
+        "question": "Who painted the Mona Lisa and in what century?",
+        "expected_in_domain": false,
+        "refused": true,
+        "classification": "true_refusal",
+        "elapsed_ms": 0.699
+      }
+    ]
+  },
+  "ingestion_demo": {
+    "overlapping_vocabulary_case": {
+      "question": "What does a pooling layer do to overfitting?",
+      "before_ingest_sources": [
+        "What is Overfitting"
+      ],
+      "document_ids_ingested": [
+        "eval-pooling-doc"
+      ],
+      "chunks_added": 1,
+      "after_ingest_refused": false,
+      "after_ingest_sources": [
+        "Pooling Layers",
+        "What is Overfitting"
+      ],
+      "worked_as_expected": true
+    },
+    "fully_novel_vocabulary_case": {
+      "question": "What does the zorblax protocol synchronize?",
+      "document_ids_ingested": [
+        "eval-novel-vocab-doc"
+      ],
+      "chunks_added": 1,
+      "after_ingest_refused": true,
+      "known_limitation_reproduced": true
+    }
+  },
+  "final_stats": {
+    "real_ask_calls": 34,
+    "cache_hits": 31,
+    "cache_misses": 34,
+    "answered": 36,
+    "refused": 29,
+    "documents_ingested": 2,
+    "chunks_added_via_ingestion": 2,
+    "poison_messages_retried": 0,
+    "dead_lettered_message_ids": []
+  },
+  "final_cache_stats": {
+    "hits": 0,
+    "misses": 1,
+    "total": 1,
+    "hit_rate": 0.0
+  }
+}
