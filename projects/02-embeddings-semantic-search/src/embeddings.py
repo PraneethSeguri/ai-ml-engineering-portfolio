@@ -93,6 +93,25 @@ class SentenceEmbedder:
         dense = self._svd.transform(tfidf_matrix)
         return normalize(dense, norm="l2", axis=1)
 
+    def vocabulary(self) -> set[str]:
+        """Return the set of terms the fitted `TfidfVectorizer` actually
+        learned from the training corpus (post-lowercasing, post-stopword-
+        removal). Added for Milestone 29's corpus-vocabulary guardrail,
+        which needs to tell "this question uses words the index has never
+        seen" apart from "this question's words are known but happen to
+        land far away in embedding space" -- two different failure modes
+        that a single cosine-similarity threshold can't distinguish (see
+        `projects/18-rag-guardrails/README.md` for the real example that
+        motivated this: a short out-of-domain query scored a *high*
+        similarity against an unrelated chunk purely from this embedder's
+        low-rank SVD geometry, not from any real semantic match).
+        Read-only: callers get a copy, not the vectorizer's own dict, so
+        they can't mutate fitted state.
+        """
+        if not self._is_fitted:
+            raise EmbedderNotFittedError("call .fit(corpus) before .vocabulary()")
+        return set(self._vectorizer.vocabulary_.keys())
+
     @staticmethod
     def _vocab_upper_bound(corpus: list[str]) -> int:
         # A quick, cheap upper bound so fit() can raise a clear error before ever

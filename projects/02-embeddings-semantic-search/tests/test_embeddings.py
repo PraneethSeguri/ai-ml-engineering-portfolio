@@ -131,3 +131,32 @@ def test_out_of_vocabulary_words_do_not_crash_encode(
 def test_encode_empty_list_returns_empty_array(fitted_embedder: SentenceEmbedder) -> None:
     result = fitted_embedder.encode([])
     assert result.shape == (0, 8)
+
+
+def test_vocabulary_contains_known_corpus_terms_not_unseen_ones(
+    fitted_embedder: SentenceEmbedder,
+) -> None:
+    # Milestone 29's corpus-vocabulary guardrail (projects/18-rag-guardrails)
+    # needs this to tell "query uses words the index never saw" apart from
+    # "query's words are known but land far away in embedding space."
+    vocab = fitted_embedder.vocabulary()
+    assert isinstance(vocab, set)
+    assert len(vocab) > 0
+    # Every term is lowercased by the underlying TfidfVectorizer.
+    assert all(term == term.lower() for term in vocab)
+    # A nonsense token never present in the fitting corpus must be absent.
+    assert "zxqlorpwibblenonexistentterm" not in vocab
+
+
+def test_vocabulary_rejects_call_before_fit() -> None:
+    fresh = SentenceEmbedder(n_components=4)
+    with pytest.raises(EmbedderNotFittedError):
+        fresh.vocabulary()
+
+
+def test_vocabulary_is_a_copy_not_live_vectorizer_state(
+    fitted_embedder: SentenceEmbedder,
+) -> None:
+    vocab = fitted_embedder.vocabulary()
+    vocab.add("mutated_by_caller_should_not_persist")
+    assert "mutated_by_caller_should_not_persist" not in fitted_embedder.vocabulary()

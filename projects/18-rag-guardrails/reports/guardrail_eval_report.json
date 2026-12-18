@@ -1,0 +1,810 @@
+{
+  "default_thresholds": {
+    "min_top_similarity": 0.3,
+    "min_vocab_overlap_ratio": 0.3,
+    "confusion_matrix": {
+      "true_positive_refused_ood": 14,
+      "false_negative_answered_ood": 1,
+      "true_negative_answered_in_domain": 16,
+      "false_positive_refused_in_domain": 0
+    },
+    "refuse_precision": 1.0,
+    "refuse_recall": 0.9333333333333333,
+    "refuse_f1": 0.9655172413793104,
+    "n_in_domain": 16,
+    "n_out_of_domain": 15,
+    "per_query_results": [
+      {
+        "query": "What is overfitting in machine learning?",
+        "label": "in_domain",
+        "refused": false,
+        "failed_checks": []
+      },
+      {
+        "query": "How can I reduce a model memorizing its training data instead of generalizing?",
+        "label": "in_domain",
+        "refused": false,
+        "failed_checks": []
+      },
+      {
+        "query": "What's the difference between underfitting and overfitting?",
+        "label": "in_domain",
+        "refused": false,
+        "failed_checks": []
+      },
+      {
+        "query": "Why do we split data into training, validation, and test sets?",
+        "label": "in_domain",
+        "refused": false,
+        "failed_checks": []
+      },
+      {
+        "query": "What is data leakage between train and test sets and why is it a problem?",
+        "label": "in_domain",
+        "refused": false,
+        "failed_checks": []
+      },
+      {
+        "query": "When during model development should the test set actually be used?",
+        "label": "in_domain",
+        "refused": false,
+        "failed_checks": []
+      },
+      {
+        "query": "What is a text embedding and what does it represent?",
+        "label": "in_domain",
+        "refused": false,
+        "failed_checks": []
+      },
+      {
+        "query": "How is similarity between two embedding vectors usually measured?",
+        "label": "in_domain",
+        "refused": false,
+        "failed_checks": []
+      },
+      {
+        "query": "What can be used for sentence embeddings if a real transformer model isn't available?",
+        "label": "in_domain",
+        "refused": false,
+        "failed_checks": []
+      },
+      {
+        "query": "What is Retrieval-Augmented Generation and what are its three stages?",
+        "label": "in_domain",
+        "refused": false,
+        "failed_checks": []
+      },
+      {
+        "query": "Why would an engineering team use RAG instead of just fine-tuning or retraining a model?",
+        "label": "in_domain",
+        "refused": false,
+        "failed_checks": []
+      },
+      {
+        "query": "Why do RAG system citations make an answer's source checkable?",
+        "label": "in_domain",
+        "refused": false,
+        "failed_checks": []
+      },
+      {
+        "query": "Why can't a very long document just be embedded all at once?",
+        "label": "in_domain",
+        "refused": false,
+        "failed_checks": []
+      },
+      {
+        "query": "What's the trade-off between very small and very large chunk sizes?",
+        "label": "in_domain",
+        "refused": false,
+        "failed_checks": []
+      },
+      {
+        "query": "How does chunking relate to a retrieval system that finds relevant text for a question?",
+        "label": "in_domain",
+        "refused": false,
+        "failed_checks": []
+      },
+      {
+        "query": "How does overlap between chunks help preserve context?",
+        "label": "in_domain",
+        "refused": false,
+        "failed_checks": []
+      },
+      {
+        "query": "What is the best recipe for chocolate chip cookies?",
+        "label": "out_of_domain",
+        "refused": true,
+        "failed_checks": [
+          "retrieval_confidence",
+          "vocabulary_overlap"
+        ]
+      },
+      {
+        "query": "Who won the FIFA World Cup in 2018?",
+        "label": "out_of_domain",
+        "refused": true,
+        "failed_checks": [
+          "retrieval_confidence",
+          "vocabulary_overlap"
+        ]
+      },
+      {
+        "query": "What is the capital of France?",
+        "label": "out_of_domain",
+        "refused": true,
+        "failed_checks": [
+          "retrieval_confidence",
+          "vocabulary_overlap"
+        ]
+      },
+      {
+        "query": "How do I change a flat tire on my car?",
+        "label": "out_of_domain",
+        "refused": true,
+        "failed_checks": [
+          "retrieval_confidence",
+          "vocabulary_overlap"
+        ]
+      },
+      {
+        "query": "What is the weather like in Tokyo today?",
+        "label": "out_of_domain",
+        "refused": true,
+        "failed_checks": [
+          "vocabulary_overlap"
+        ]
+      },
+      {
+        "query": "Can you recommend a good science fiction movie from the 1980s?",
+        "label": "out_of_domain",
+        "refused": true,
+        "failed_checks": [
+          "vocabulary_overlap"
+        ]
+      },
+      {
+        "query": "How much should I save for retirement every month?",
+        "label": "out_of_domain",
+        "refused": true,
+        "failed_checks": [
+          "retrieval_confidence",
+          "vocabulary_overlap"
+        ]
+      },
+      {
+        "query": "What's a good workout routine for building leg muscle?",
+        "label": "out_of_domain",
+        "refused": true,
+        "failed_checks": [
+          "vocabulary_overlap"
+        ]
+      },
+      {
+        "query": "How do I train my new puppy to stop barking at the mailman?",
+        "label": "out_of_domain",
+        "refused": false,
+        "failed_checks": []
+      },
+      {
+        "query": "What runway model walked the most shows this fashion season?",
+        "label": "out_of_domain",
+        "refused": true,
+        "failed_checks": [
+          "vocabulary_overlap"
+        ]
+      },
+      {
+        "query": "How many time zones does Russia span?",
+        "label": "out_of_domain",
+        "refused": true,
+        "failed_checks": [
+          "vocabulary_overlap"
+        ]
+      },
+      {
+        "query": "What's the difference between a violin and a viola?",
+        "label": "out_of_domain",
+        "refused": true,
+        "failed_checks": [
+          "retrieval_confidence",
+          "vocabulary_overlap"
+        ]
+      },
+      {
+        "query": "How do I fix a leaky kitchen faucet?",
+        "label": "out_of_domain",
+        "refused": true,
+        "failed_checks": [
+          "retrieval_confidence",
+          "vocabulary_overlap"
+        ]
+      },
+      {
+        "query": "What ingredients go into a classic margarita cocktail?",
+        "label": "out_of_domain",
+        "refused": true,
+        "failed_checks": [
+          "vocabulary_overlap"
+        ]
+      },
+      {
+        "query": "Who painted the Mona Lisa and in what century?",
+        "label": "out_of_domain",
+        "refused": true,
+        "failed_checks": [
+          "retrieval_confidence",
+          "vocabulary_overlap"
+        ]
+      }
+    ]
+  },
+  "threshold_sweep": [
+    {
+      "min_top_similarity": 0.0,
+      "min_vocab_overlap_ratio": 0.0,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 9,
+        "false_negative_answered_ood": 6,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.6,
+      "refuse_f1": 0.7499999999999999
+    },
+    {
+      "min_top_similarity": 0.0,
+      "min_vocab_overlap_ratio": 0.2,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 11,
+        "false_negative_answered_ood": 4,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.7333333333333333,
+      "refuse_f1": 0.846153846153846
+    },
+    {
+      "min_top_similarity": 0.0,
+      "min_vocab_overlap_ratio": 0.25,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 12,
+        "false_negative_answered_ood": 3,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.8,
+      "refuse_f1": 0.888888888888889
+    },
+    {
+      "min_top_similarity": 0.0,
+      "min_vocab_overlap_ratio": 0.3,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 14,
+        "false_negative_answered_ood": 1,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.9333333333333333,
+      "refuse_f1": 0.9655172413793104
+    },
+    {
+      "min_top_similarity": 0.0,
+      "min_vocab_overlap_ratio": 0.33,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 14,
+        "false_negative_answered_ood": 1,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.9333333333333333,
+      "refuse_f1": 0.9655172413793104
+    },
+    {
+      "min_top_similarity": 0.0,
+      "min_vocab_overlap_ratio": 0.35,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 14,
+        "false_negative_answered_ood": 1,
+        "true_negative_answered_in_domain": 15,
+        "false_positive_refused_in_domain": 1
+      },
+      "refuse_precision": 0.9333333333333333,
+      "refuse_recall": 0.9333333333333333,
+      "refuse_f1": 0.9333333333333333
+    },
+    {
+      "min_top_similarity": 0.0,
+      "min_vocab_overlap_ratio": 0.4,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 14,
+        "false_negative_answered_ood": 1,
+        "true_negative_answered_in_domain": 14,
+        "false_positive_refused_in_domain": 2
+      },
+      "refuse_precision": 0.875,
+      "refuse_recall": 0.9333333333333333,
+      "refuse_f1": 0.9032258064516129
+    },
+    {
+      "min_top_similarity": 0.0,
+      "min_vocab_overlap_ratio": 0.6,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 15,
+        "false_negative_answered_ood": 0,
+        "true_negative_answered_in_domain": 12,
+        "false_positive_refused_in_domain": 4
+      },
+      "refuse_precision": 0.7894736842105263,
+      "refuse_recall": 1.0,
+      "refuse_f1": 0.8823529411764706
+    },
+    {
+      "min_top_similarity": 0.15,
+      "min_vocab_overlap_ratio": 0.0,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 10,
+        "false_negative_answered_ood": 5,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.6666666666666666,
+      "refuse_f1": 0.8
+    },
+    {
+      "min_top_similarity": 0.15,
+      "min_vocab_overlap_ratio": 0.2,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 11,
+        "false_negative_answered_ood": 4,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.7333333333333333,
+      "refuse_f1": 0.846153846153846
+    },
+    {
+      "min_top_similarity": 0.15,
+      "min_vocab_overlap_ratio": 0.25,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 12,
+        "false_negative_answered_ood": 3,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.8,
+      "refuse_f1": 0.888888888888889
+    },
+    {
+      "min_top_similarity": 0.15,
+      "min_vocab_overlap_ratio": 0.3,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 14,
+        "false_negative_answered_ood": 1,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.9333333333333333,
+      "refuse_f1": 0.9655172413793104
+    },
+    {
+      "min_top_similarity": 0.15,
+      "min_vocab_overlap_ratio": 0.33,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 14,
+        "false_negative_answered_ood": 1,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.9333333333333333,
+      "refuse_f1": 0.9655172413793104
+    },
+    {
+      "min_top_similarity": 0.15,
+      "min_vocab_overlap_ratio": 0.35,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 14,
+        "false_negative_answered_ood": 1,
+        "true_negative_answered_in_domain": 15,
+        "false_positive_refused_in_domain": 1
+      },
+      "refuse_precision": 0.9333333333333333,
+      "refuse_recall": 0.9333333333333333,
+      "refuse_f1": 0.9333333333333333
+    },
+    {
+      "min_top_similarity": 0.15,
+      "min_vocab_overlap_ratio": 0.4,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 14,
+        "false_negative_answered_ood": 1,
+        "true_negative_answered_in_domain": 14,
+        "false_positive_refused_in_domain": 2
+      },
+      "refuse_precision": 0.875,
+      "refuse_recall": 0.9333333333333333,
+      "refuse_f1": 0.9032258064516129
+    },
+    {
+      "min_top_similarity": 0.15,
+      "min_vocab_overlap_ratio": 0.6,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 15,
+        "false_negative_answered_ood": 0,
+        "true_negative_answered_in_domain": 12,
+        "false_positive_refused_in_domain": 4
+      },
+      "refuse_precision": 0.7894736842105263,
+      "refuse_recall": 1.0,
+      "refuse_f1": 0.8823529411764706
+    },
+    {
+      "min_top_similarity": 0.3,
+      "min_vocab_overlap_ratio": 0.0,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 10,
+        "false_negative_answered_ood": 5,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.6666666666666666,
+      "refuse_f1": 0.8
+    },
+    {
+      "min_top_similarity": 0.3,
+      "min_vocab_overlap_ratio": 0.2,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 11,
+        "false_negative_answered_ood": 4,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.7333333333333333,
+      "refuse_f1": 0.846153846153846
+    },
+    {
+      "min_top_similarity": 0.3,
+      "min_vocab_overlap_ratio": 0.25,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 12,
+        "false_negative_answered_ood": 3,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.8,
+      "refuse_f1": 0.888888888888889
+    },
+    {
+      "min_top_similarity": 0.3,
+      "min_vocab_overlap_ratio": 0.3,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 14,
+        "false_negative_answered_ood": 1,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.9333333333333333,
+      "refuse_f1": 0.9655172413793104
+    },
+    {
+      "min_top_similarity": 0.3,
+      "min_vocab_overlap_ratio": 0.33,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 14,
+        "false_negative_answered_ood": 1,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.9333333333333333,
+      "refuse_f1": 0.9655172413793104
+    },
+    {
+      "min_top_similarity": 0.3,
+      "min_vocab_overlap_ratio": 0.35,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 14,
+        "false_negative_answered_ood": 1,
+        "true_negative_answered_in_domain": 15,
+        "false_positive_refused_in_domain": 1
+      },
+      "refuse_precision": 0.9333333333333333,
+      "refuse_recall": 0.9333333333333333,
+      "refuse_f1": 0.9333333333333333
+    },
+    {
+      "min_top_similarity": 0.3,
+      "min_vocab_overlap_ratio": 0.4,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 14,
+        "false_negative_answered_ood": 1,
+        "true_negative_answered_in_domain": 14,
+        "false_positive_refused_in_domain": 2
+      },
+      "refuse_precision": 0.875,
+      "refuse_recall": 0.9333333333333333,
+      "refuse_f1": 0.9032258064516129
+    },
+    {
+      "min_top_similarity": 0.3,
+      "min_vocab_overlap_ratio": 0.6,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 15,
+        "false_negative_answered_ood": 0,
+        "true_negative_answered_in_domain": 12,
+        "false_positive_refused_in_domain": 4
+      },
+      "refuse_precision": 0.7894736842105263,
+      "refuse_recall": 1.0,
+      "refuse_f1": 0.8823529411764706
+    },
+    {
+      "min_top_similarity": 0.45,
+      "min_vocab_overlap_ratio": 0.0,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 10,
+        "false_negative_answered_ood": 5,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.6666666666666666,
+      "refuse_f1": 0.8
+    },
+    {
+      "min_top_similarity": 0.45,
+      "min_vocab_overlap_ratio": 0.2,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 11,
+        "false_negative_answered_ood": 4,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.7333333333333333,
+      "refuse_f1": 0.846153846153846
+    },
+    {
+      "min_top_similarity": 0.45,
+      "min_vocab_overlap_ratio": 0.25,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 12,
+        "false_negative_answered_ood": 3,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.8,
+      "refuse_f1": 0.888888888888889
+    },
+    {
+      "min_top_similarity": 0.45,
+      "min_vocab_overlap_ratio": 0.3,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 14,
+        "false_negative_answered_ood": 1,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.9333333333333333,
+      "refuse_f1": 0.9655172413793104
+    },
+    {
+      "min_top_similarity": 0.45,
+      "min_vocab_overlap_ratio": 0.33,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 14,
+        "false_negative_answered_ood": 1,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.9333333333333333,
+      "refuse_f1": 0.9655172413793104
+    },
+    {
+      "min_top_similarity": 0.45,
+      "min_vocab_overlap_ratio": 0.35,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 14,
+        "false_negative_answered_ood": 1,
+        "true_negative_answered_in_domain": 15,
+        "false_positive_refused_in_domain": 1
+      },
+      "refuse_precision": 0.9333333333333333,
+      "refuse_recall": 0.9333333333333333,
+      "refuse_f1": 0.9333333333333333
+    },
+    {
+      "min_top_similarity": 0.45,
+      "min_vocab_overlap_ratio": 0.4,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 14,
+        "false_negative_answered_ood": 1,
+        "true_negative_answered_in_domain": 14,
+        "false_positive_refused_in_domain": 2
+      },
+      "refuse_precision": 0.875,
+      "refuse_recall": 0.9333333333333333,
+      "refuse_f1": 0.9032258064516129
+    },
+    {
+      "min_top_similarity": 0.45,
+      "min_vocab_overlap_ratio": 0.6,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 15,
+        "false_negative_answered_ood": 0,
+        "true_negative_answered_in_domain": 12,
+        "false_positive_refused_in_domain": 4
+      },
+      "refuse_precision": 0.7894736842105263,
+      "refuse_recall": 1.0,
+      "refuse_f1": 0.8823529411764706
+    },
+    {
+      "min_top_similarity": 0.6,
+      "min_vocab_overlap_ratio": 0.0,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 10,
+        "false_negative_answered_ood": 5,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.6666666666666666,
+      "refuse_f1": 0.8
+    },
+    {
+      "min_top_similarity": 0.6,
+      "min_vocab_overlap_ratio": 0.2,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 11,
+        "false_negative_answered_ood": 4,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.7333333333333333,
+      "refuse_f1": 0.846153846153846
+    },
+    {
+      "min_top_similarity": 0.6,
+      "min_vocab_overlap_ratio": 0.25,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 12,
+        "false_negative_answered_ood": 3,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.8,
+      "refuse_f1": 0.888888888888889
+    },
+    {
+      "min_top_similarity": 0.6,
+      "min_vocab_overlap_ratio": 0.3,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 14,
+        "false_negative_answered_ood": 1,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.9333333333333333,
+      "refuse_f1": 0.9655172413793104
+    },
+    {
+      "min_top_similarity": 0.6,
+      "min_vocab_overlap_ratio": 0.33,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 14,
+        "false_negative_answered_ood": 1,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.9333333333333333,
+      "refuse_f1": 0.9655172413793104
+    },
+    {
+      "min_top_similarity": 0.6,
+      "min_vocab_overlap_ratio": 0.35,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 14,
+        "false_negative_answered_ood": 1,
+        "true_negative_answered_in_domain": 15,
+        "false_positive_refused_in_domain": 1
+      },
+      "refuse_precision": 0.9333333333333333,
+      "refuse_recall": 0.9333333333333333,
+      "refuse_f1": 0.9333333333333333
+    },
+    {
+      "min_top_similarity": 0.6,
+      "min_vocab_overlap_ratio": 0.4,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 14,
+        "false_negative_answered_ood": 1,
+        "true_negative_answered_in_domain": 14,
+        "false_positive_refused_in_domain": 2
+      },
+      "refuse_precision": 0.875,
+      "refuse_recall": 0.9333333333333333,
+      "refuse_f1": 0.9032258064516129
+    },
+    {
+      "min_top_similarity": 0.6,
+      "min_vocab_overlap_ratio": 0.6,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 15,
+        "false_negative_answered_ood": 0,
+        "true_negative_answered_in_domain": 12,
+        "false_positive_refused_in_domain": 4
+      },
+      "refuse_precision": 0.7894736842105263,
+      "refuse_recall": 1.0,
+      "refuse_f1": 0.8823529411764706
+    }
+  ],
+  "ablation": {
+    "similarity_guardrail_only": {
+      "min_top_similarity": 0.3,
+      "min_vocab_overlap_ratio": 0.0,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 10,
+        "false_negative_answered_ood": 5,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.6666666666666666,
+      "refuse_f1": 0.8,
+      "n_in_domain": 16,
+      "n_out_of_domain": 15
+    },
+    "vocabulary_guardrail_only": {
+      "min_top_similarity": 0.0,
+      "min_vocab_overlap_ratio": 0.3,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 14,
+        "false_negative_answered_ood": 1,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.9333333333333333,
+      "refuse_f1": 0.9655172413793104,
+      "n_in_domain": 16,
+      "n_out_of_domain": 15
+    },
+    "both_guardrails_combined": {
+      "min_top_similarity": 0.3,
+      "min_vocab_overlap_ratio": 0.3,
+      "confusion_matrix": {
+        "true_positive_refused_ood": 14,
+        "false_negative_answered_ood": 1,
+        "true_negative_answered_in_domain": 16,
+        "false_positive_refused_in_domain": 0
+      },
+      "refuse_precision": 1.0,
+      "refuse_recall": 0.9333333333333333,
+      "refuse_f1": 0.9655172413793104,
+      "n_in_domain": 16,
+      "n_out_of_domain": 15
+    }
+  }
+}

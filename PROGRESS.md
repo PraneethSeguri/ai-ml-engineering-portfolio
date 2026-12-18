@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 28 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 29 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,140 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-17 (PM) — Milestone 29: RAG guardrails (refuse outside-corpus questions)
+
+**What was built:**
+- `projects/18-rag-guardrails/` — `GuardrailedRagPipeline`, wrapping
+  Milestone 19's `RagPipeline` with three independent, named guardrail
+  checks that must *all* pass before the pipeline will answer a question:
+  1. `check_retrieval_confidence` — top retrieved chunk's cosine similarity
+     (`1 - distance`) must clear a threshold (default 0.30).
+  2. `check_vocabulary_overlap` — at least 30% of the question's content
+     words must appear in the corpus's fitted TF-IDF vocabulary. Required
+     adding a small, new `SentenceEmbedder.vocabulary()` method to
+     Milestone 8's embedder (`projects/02-embeddings-semantic-search/
+     src/embeddings.py`), with 3 new tests in that project's own suite
+     (15/15 passing there now), since no public way to ask "what words do
+     you actually know" existed before this milestone needed one.
+  3. `check_answer_grounded` — post-generation safety net using Milestone
+     18's `ExtractiveAnswerGenerator.generate().grounded` flag, surfaced
+     here as its own named, auditable guardrail.
+- Any failing check short-circuits to a fixed refusal message, and every
+  `GuardedAnswer` carries a full `GuardrailReport` naming exactly which
+  check(s) failed and why — not just a bare refused/answered bit.
+- `data/guardrail_eval_queries.py` — a real labeled eval set: 16 in-domain
+  questions (Milestone 17's own hand-labeled set, reused unchanged) +
+  15 new out-of-domain questions (cooking, sports, geography, cars, pets,
+  fashion, music, travel) the corpus has no business answering.
+- `scripts/run_guardrail_eval.py` — runs every one of the 31 queries
+  through the guardrailed pipeline, scores the refuse/answer decision as a
+  binary classification problem (precision/recall/F1), sweeps 5×8 = 40
+  threshold combinations, and isolates each guardrail's individual
+  contribution via ablation. Output: `reports/guardrail_eval_report.json`.
+
+**A real finding, not an assumed one:** the first guardrail idea tried —
+similarity threshold alone — was tested against the real out-of-domain
+query set before being trusted, and that testing caught a genuine
+embedder failure mode: `"What is the weather like in Tokyo today?"`
+(zero real vocabulary overlap with the corpus) scored a **0.9577** cosine
+similarity against an unrelated "What is Overfitting" chunk — the
+second-highest similarity score across the entire 31-query eval set. Root
+cause: Milestone 8's TF-IDF+SVD embedder L2-normalizes its output, so an
+out-of-vocabulary query's near-zero raw vector can land anywhere after
+normalization, including suspiciously close to an unrelated chunk by pure
+geometric noise — a similarity number alone can't distinguish that from a
+real semantic match. The fix: the vocabulary-overlap guardrail, which
+never touches the embedding space at all and so can't fail for the same
+reason. This is documented in full in `guardrails.py`'s module docstring
+and pinned down by its own regression test
+(`test_weather_in_tokyo_regression_is_caught_by_vocabulary_guardrail`).
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/18-rag-guardrails/`):
+```
+52 passed in 1.14s
+```
+Also reran Milestone 8's embedder suite after adding `vocabulary()`:
+```
+projects/02-embeddings-semantic-search: 15 passed in 1.00s
+```
+Full repo-wide regression check (every project with a `tests/` directory,
+run individually from its own project root): **all 18 projects pass,
+698 tests total, 0 failures.** `ruff check .` (repo-wide) and
+`python3 scripts/secret_scan.py`: both clean.
+
+**Real guardrail-accuracy numbers** (from
+`reports/guardrail_eval_report.json`, at the chosen defaults
+`min_top_similarity=0.30`, `min_vocab_overlap_ratio=0.30`):
+
+| Configuration | Out-of-domain refused (of 15) | In-domain wrongly refused (of 16) | Precision | Recall | F1 |
+|---|---|---|---|---|---|
+| Similarity guardrail only | 10 | 0 | 1.00 | 0.667 | 0.80 |
+| Vocabulary guardrail only | 14 | 0 | 1.00 | 0.933 | 0.966 |
+| Both combined (default) | 14 | 0 | 1.00 | 0.933 | **0.966** |
+
+The vocabulary threshold (0.30) was chosen from a real sweep over
+{0.0, 0.2, 0.25, 0.30, 0.33, 0.35, 0.4, 0.6} — 0.30 was the first value to
+reach the best F1 actually observed in that sweep, not a guessed round
+number. **One honestly-documented limitation:** one out-of-domain query
+("How do I train my new puppy to stop barking at the mailman?") is wrongly
+answered at every threshold tried, because it coincidentally reuses real
+corpus vocabulary ("train," "new," "stop") at a high enough ratio to pass.
+Raising the threshold enough to catch it costs 4 wrongly-refused in-domain
+questions instead of 1 (confirmed by the sweep, not assumed) — a worse
+trade, so this was left as a documented, regression-tested known miss
+rather than overfit away.
+
+**Skills covered:** RAG safety/guardrail design, failure-mode-driven
+threshold selection (vs. guessing a threshold and hoping), building and
+using a labeled binary-classification eval set for a safety feature,
+precision/recall/F1 trade-off analysis via empirical sweeps, ablation
+studies to isolate which component of a multi-check system actually does
+the work, extending an earlier milestone's module (Milestone 8's embedder)
+with a small, well-justified, test-covered new method rather than reaching
+into its private internals from a different project.
+
+**Hands-on assignment for you (beginner-friendly, ~20-30 min):**
+1. `cd projects/18-rag-guardrails && python3 -m pytest tests/ -v` and
+   confirm you see `52 passed`.
+2. Open `reports/guardrail_eval_report.json` and find the
+   `threshold_sweep` entry for `min_top_similarity=0.0,
+   min_vocab_overlap_ratio=0.6`. Why does raising the vocabulary threshold
+   that high increase `false_positive_refused_in_domain` so much? (Hint:
+   look at which in-domain questions in `data/guardrail_eval_queries.py`
+   use words that might not literally appear in the 5-document corpus.)
+3. Run this in a Python shell from `projects/18-rag-guardrails/`:
+   ```python
+   import sys; sys.path.insert(0, 'src'); sys.path.insert(0, '../09-rag-pipeline/src')
+   from pipeline import RagPipeline
+   from guardrails import GuardrailedRagPipeline
+   p = RagPipeline.build_default()
+   g = GuardrailedRagPipeline(p)
+   result = g.ask("How do I train my new puppy to stop barking at the mailman?")
+   print(result.refused, result.report.to_dict())
+   ```
+   Which guardrail(s) actually passed for this question, and which real
+   corpus words does the vocabulary-overlap check think it recognized?
+4. In `src/guardrails.py`, read the `REFUSAL_MESSAGE` constant. If you
+   were building a real customer-facing chatbot, what's one piece of
+   information you'd want to *add* to that message (without making it
+   longer than necessary) to make a refusal more useful to the user?
+
+Report back in chat what you found for #2 and #3 — that's what gets
+logged in `LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today.
+
+**Tomorrow:** Milestone 30, the Phase 2 capstone — a polished, documented
+RAG application combining Milestones 16–29 (ingestion, chunking, vector
+store, generation, evaluation, LangChain rebuild, prompt testing,
+multi-document attribution, caching, the hardened API, the AWS/GCP
+wrappers, the vector-DB deep dive, and this milestone's guardrails) into
+one deployable, demonstrable project — closing out Phase 2 before Phase 3
+(agents/LangGraph) begins at Milestone 31.
+
+---
 
 ## 2026-12-17 (AM) — Milestone 28: Vector DB deep dive (store benchmark + chunking-strategy comparison)
 

@@ -304,8 +304,17 @@ Constraints for every milestone:
     `projects/17-vector-db-deep-dive/`, 12/12 new tests passing; also fixed a
     real flaky concurrency test and 3 lint findings left over from Milestone
     27. *(Done — Day 14 AM)*
-29. [ ] Guardrails/safety checks for RAG answers (e.g. refuse to answer outside the
+29. [x] Guardrails/safety checks for RAG answers (e.g. refuse to answer outside the
     indexed corpus; tested with in-domain and out-of-domain queries).
+    Built a `GuardrailedRagPipeline` wrapping Milestone 19's `RagPipeline`
+    with three checks (retrieval confidence, corpus-vocabulary overlap,
+    post-generation groundedness); found and documented a real embedder
+    failure mode where an out-of-domain query scored 0.9577 cosine
+    similarity against an unrelated chunk, which the similarity threshold
+    alone can't catch but the new vocabulary-overlap check does. See
+    `projects/18-rag-guardrails/`, 52/52 new tests passing (empirical
+    threshold sweep: refuse_precision=1.0, refuse_recall=0.933 at the
+    chosen defaults). *(Done — Day 14 PM)*
 30. [ ] Phase 2 capstone: a polished, documented RAG application combining
     Milestones 16–29 into one deployable (locally) project.
 

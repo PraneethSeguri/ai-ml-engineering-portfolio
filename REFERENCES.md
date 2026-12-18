@@ -623,3 +623,19 @@ verify-before-writing discipline as every other milestone's references.
   than once for the whole script — otherwise the second store's peak
   would include the first store's already-freed allocations' high-water
   mark.
+- [OWASP Top 10 for LLM Applications — LLM09: Misinformation](https://genai.owasp.org/llmrisk/llm09-misinformation/) —
+  used while designing Milestone 29's guardrails to frame "answering
+  confidently from irrelevant retrieved context" as a named, real-world
+  LLM application risk category (overreliance/misinformation), not just
+  an ad hoc nuisance this project happened to notice.
+- [Pinecone: Retrieval Augmented Generation — grounding and hallucination](https://www.pinecone.io/learn/retrieval-augmented-generation/) —
+  corroborates the specific failure mode Milestone 29's README documents
+  (a RAG system will confidently answer from whatever chunks it retrieves,
+  even if none are actually relevant, unless a retrieval-confidence check
+  is added) as a known, common production RAG issue rather than one
+  specific to this repo's from-scratch embedder.
+- [scikit-learn `TfidfVectorizer` docs — `vocabulary_` attribute](https://scikit-learn.org/stable/modules/generated/sklearn.feature_extraction.text.TfidfVectorizer.html) —
+  confirmed `vocabulary_` is a public, documented attribute (a dict mapping
+  term → feature index) available on a *fitted* vectorizer, which is what
+  `SentenceEmbedder.vocabulary()` (added for Milestone 29) wraps rather
+  than guessing at an undocumented internal.
