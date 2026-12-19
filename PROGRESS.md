@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 31 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 32 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,168 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-19 (AM) — Milestone 32: Multi-tool agent (2 tools, tested tool selection)
+
+**Milestone:** #32 on `ROADMAP.md` — "Multi-tool agent: 2-3 tools, tested
+tool selection logic." Fresh scheduled session; cloned the repo fresh to
+`/home/claude/ai-ml-engineering-portfolio` (default checkout was
+`connectivity-test` again, same as every prior session — fetched/checked
+out/pulled `main` explicitly), confirmed `git log` showed `d89ba3e`/
+Milestone 31 as the latest real work, with no `2026-12-19` entry yet in
+`PROGRESS.md`, confirming this is the AM session. Ran
+`python3 scripts/ci_check.py` *before* starting new work: all 20 existing
+projects' lint + tests green (819 tests total), secret scan clean — no
+recovery work needed, went straight to Milestone 32, continuing directly
+from Milestone 31's own "Tomorrow (AM session)" plan (a second, genuinely
+different tool alongside the existing RAG-query tool, so tool-selection
+logic has two real, distinct domains to distinguish between).
+
+**What was built:** `projects/21-multi-tool-agent/`, a new, additive
+project extending Milestone 31's `projects/20-tool-using-agent-basics/`
+by import, not by copy (`src/tool_access.py` wires in Milestone 31's
+`ToolSpec`/`ToolParameter`/`ToolResult`/`RagQueryTool`/`FunctionCall`/
+`DirectReply`/`derive_topic_keywords` unchanged):
+- `src/calculator_tool.py` — `CalculatorTool`, the new second tool. Its
+  real engineering content is `safe_eval_arithmetic()`: parses an
+  expression with Python's own `ast.parse` and walks the tree, allowing
+  **only** a closed grammar (numeric literals, `+ - * / // % **`, unary
+  `+`/`-`, parenthesized nesting) and rejecting every other AST node type
+  via a single fallthrough branch (fail closed on any future Python
+  grammar addition, not fail open). A separate, independent safety check
+  caps both operands of `**` *before* evaluating it, since `9 ** 9999999`
+  is syntactically 100% safe arithmetic but would still try to compute a
+  number with millions of digits — a real resource-exhaustion risk a pure
+  code-injection check wouldn't catch.
+- `src/multi_tool_planner.py` — `MultiToolPlanner`: the real new
+  tool-*selection* logic a single-tool agent never needed. Reuses
+  Milestone 31's question-detection/`n_results`-extraction functions by
+  import, and adds `_find_arithmetic_expression()` (extracts a candidate
+  arithmetic span, trusts it only once it has a digit, an operator, and
+  parses with a real `ast.parse`). Routing priority is deliberate and
+  tested: a valid arithmetic expression is checked first and wins outright
+  over the ML-topic-keyword check when both signals are present in the
+  same message.
+- `src/multi_tool_agent.py` — `MultiToolAgent`/`build_default_agent()`: the
+  real generalization of Milestone 31's `SingleToolAgent` from "I have one
+  tool" to "I have a named set of tools, dispatch by name." Includes
+  `UnknownToolError`, raised (not silently swallowed) if a planner ever
+  names a tool the agent wasn't given.
+- `scripts/run_multi_tool_demo.py` — real, runnable demonstration: an
+  11-message fixed conversation covering both tools' happy paths, both
+  tools' real failure paths (division by zero, an out-of-range
+  `n_results`, an over-cap exponentiation), the off-topic decline, small
+  talk, and the math-vs-topic-keyword priority rule. Asserts every
+  message's expected tool routing and raises loudly on any mismatch (same
+  regression discipline as Milestone 31's demo script). Writes
+  `reports/multi_tool_agent_demo_report.json`.
+
+**A real security boundary, tested adversarially, not just on the happy
+path:** `tests/test_calculator_tool.py` asserts 11 distinct malicious/
+non-arithmetic expressions are rejected — a code-execution attempt
+(`__import__('os').system(...)`), a file-read attempt (`open(...)`), a
+sandbox-escape attempt via `.__class__.__bases__`, list comprehensions,
+lambdas, ternaries, string concatenation, bare name lookups, function
+calls, equality comparisons, and the `bool`-as-numeric-literal gotcha.
+Confirmed directly (not assumed) that the malicious-expression end-to-end
+agent test never reaches Python's real `eval`/`exec` machinery: the
+payload used in testing raises a clean `ToolResult(ok=False)`, not an
+exception, and no subprocess/file-system side effect occurs.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/21-multi-tool-agent/`):
+```
+78 passed in 0.95s
+```
+Coverage: 34 tests on `calculator_tool.py` (12 correct-arithmetic cases
+across every supported operator, division/floor-division/modulo-by-zero,
+the exponentiation safety cap at both the base and exponent, 11 rejected
+malicious/non-arithmetic expressions, syntax/length/blank edge cases, and
+the `ToolSpec`/`ToolResult` contract), 19 on `multi_tool_planner.py` (the
+extraction function in isolation plus the full routing decision table,
+including the documented math-vs-topic priority rule and a regression
+guard that a bare digit mention like "using 20 sources" still routes to
+the RAG tool), and 25 on `multi_tool_agent.py` (9 fast unit tests against
+fully controlled fake tools — dispatch correctness, the unknown-tool
+guard, JSON-serializability — plus 8 real end-to-end tests against the
+actual wired-up `CalculatorTool` + `RagQueryTool` pair, including a
+compact fixed-conversation regression check).
+
+Repo-wide check after adding this project (`python3 scripts/ci_check.py`
+from the repo root): **all 21 projects' lint + tests green, 897 tests
+total across the repo, secret scan clean.**
+
+**Real demo output** (`python3 scripts/run_multi_tool_demo.py`; full
+output in `projects/21-multi-tool-agent/reports/
+multi_tool_agent_demo_report.json`):
+
+| # | Message | Tool | Outcome |
+|---|---|---|---|
+| 1 | "hi there!" | — | Direct greeting reply |
+| 2 | "What is retrieval-augmented generation?" | `query_knowledge_base` | Real grounded answer |
+| 3 | "What is 12 * 4?" | `calculate` | `12 * 4 = 48` |
+| 4 | "Explain overfitting to me" | `query_knowledge_base` | Real grounded answer |
+| 5 | "Compute (3 + 4) * 2" | `calculate` | `(3 + 4) * 2 = 14` |
+| 6 | "What is embeddings, using 2 sources?" | `query_knowledge_base` | `n_results=2` honored |
+| 7 | "What's the weather like in Tokyo today?" | — | Honest decline, neither tool fits |
+| 8 | "thanks, that's helpful" | — | Direct reply |
+| 9 | "What is 5 / 0?" | `calculate` | Real honest failure: division by zero |
+| 10 | "Using 20 results, what is chunking?" | `query_knowledge_base` | Real honest validation failure |
+| 11 | "overfitting is a thing, what is 9 \*\* 9999?" | `calculate` | Priority rule picks calculator; real honest exponent-cap failure |
+
+8/11 messages routed to a tool (4 calculator, 4 RAG); of those, 5 succeeded
+and 3 failed their own tool's real validation/execution checks honestly —
+proving both the routing logic and the failure-handling path are real
+across *both* tools, not just the happy path of one.
+
+**Skills covered:** building a real AST-allowlist safe-expression
+evaluator from scratch (the standard defense against `eval()`-on-untrusted-
+input code injection) and testing it adversarially rather than only on
+legitimate input; recognizing and guarding against a second, independent
+risk class (resource exhaustion via oversized exponentiation) that a pure
+code-injection check doesn't cover; designing genuine multi-tool
+*selection* logic (not just a tool contract) with a deliberate, tested
+priority rule for when more than one tool's trigger condition is present;
+extending a prior milestone's working design by import rather than by
+copy, so a future fix to the shared code benefits both milestones
+automatically; and generalizing a single-dependency class
+(`SingleToolAgent`) to a name-keyed multi-dependency class
+(`MultiToolAgent`) with an explicit internal-consistency guard
+(`UnknownToolError`) for a state that should never occur if the rest of
+the system is correct.
+
+**Hands-on assignment for you (beginner-friendly, ~20 min):** see the
+"Hands-on assignment for you" section at the bottom of
+`projects/21-multi-tool-agent/README.md` — trace which tool the
+`9 ** 9999` demo turn routed to and why it still failed despite correct
+routing, predict (then verify) whether a bitwise `|`/`&` expression is
+accepted or rejected by `_safe_eval_node`, and find which test fails if
+the arithmetic-vs-topic-keyword priority order in `plan()` is flipped.
+
+Report back in chat what you found — that's what gets logged in
+`LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today. Same
+pre-existing, non-blocking note as every prior milestone: no reachable
+hosted LLM API (re-checked only implicitly here, since this milestone's
+new work didn't need one — Milestone 31's existing substitution is reused
+unchanged). Also re-checked and confirmed still unavailable:
+`simpleeval`/`asteval` (the common real packages for this milestone's
+"safe eval" problem) are not installed and this account's network
+allowlist still doesn't reach PyPI — worked around with a from-scratch,
+tested AST-allowlist evaluator, same honest-substitution discipline as
+every prior milestone.
+
+**Tomorrow (PM session):** Milestone 33 — LangGraph project: model this
+milestone's `MultiToolAgent` as an explicit graph (state machine) with
+tested transitions, including an error/retry path, per the roadmap's own
+description of this milestone. `langgraph` will be checked fresh at the
+start of that session (the established no-PyPI-access constraint is
+expected to recur); a real, from-scratch reimplementation of LangGraph's
+actual public `StateGraph` API shape (the same discipline Milestone 21
+used for LangChain's LCEL) is the planned fallback if so.
+
+---
 
 ## 2026-12-18 (PM) — Milestone 31: Tool-using agent basics (Phase 3 begins)
 

@@ -688,3 +688,36 @@ verify-before-writing discipline as every other milestone's references.
   tool-argument's `integer`/`number` type check (a bare `isinstance(value,
   int)` would otherwise silently accept `True`/`False` as a valid
   `n_results`).
+
+## 2026-12-19 (AM) — Milestone 32 (multi-tool agent)
+
+- [Python `ast` module docs](https://docs.python.org/3/library/ast.html) —
+  the real `ast.parse(..., mode="eval")` / `ast.Expression` / `ast.BinOp` /
+  `ast.UnaryOp` / `ast.Constant` node types `calculator_tool.py`'s
+  `safe_eval_arithmetic()` walks directly, confirmed against the spec
+  rather than guessed, since getting a node-type allowlist wrong in either
+  direction (too permissive = a real security hole; too strict = legitimate
+  arithmetic rejected) is exactly the kind of mistake worth checking a
+  primary source for.
+- [OWASP: Code Injection](https://owasp.org/www-community/attacks/Code_Injection) —
+  the general code-injection risk class `eval()`-on-untrusted-input falls
+  into, cited in `calculator_tool.py`'s module docstring as the reason this
+  project builds a real AST-allowlist evaluator instead of a regex-filtered
+  `eval()`, which is a well-documented losing pattern (there are too many
+  ways to spell a dangerous call in valid Python).
+- [`simpleeval` (PyPI)](https://pypi.org/project/simpleeval/) /
+  [`asteval` (PyPI)](https://pypi.org/project/asteval/) — the two common,
+  real third-party packages that solve exactly this "safe expression
+  evaluation" problem with the same AST-allowlist strategy this project
+  reimplements from scratch; checked directly (`ModuleNotFoundError` for
+  both, no PyPI access) before deciding a from-scratch implementation was
+  necessary, same toolchain-verification discipline as every prior
+  substitution in this repo.
+- Milestone 31's own `projects/20-tool-using-agent-basics/src/tools.py` /
+  `function_calling.py` / `agent.py` — read in full before writing a single
+  line of this milestone's code, specifically to import
+  (`ToolSpec`/`ToolParameter`/`ToolResult`/`RagQueryTool`/`FunctionCall`/
+  `DirectReply`/question-detection helpers/`derive_topic_keywords`)
+  unchanged rather than re-deriving or copying any of it, so this milestone
+  is a real, provable extension of Milestone 31's design rather than a
+  parallel reimplementation that could silently drift from it.

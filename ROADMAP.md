@@ -353,7 +353,19 @@ Constraints for every milestone:
     titles, never hand-typed. See `projects/20-tool-using-agent-basics/`,
     49/49 new tests passing (repo-wide: 20 projects, 819 tests, all
     green). *(Done — Day 15 PM)*
-32. [ ] Multi-tool agent: 2–3 tools, tested tool selection logic.
+32. [x] Multi-tool agent: 2–3 tools, tested tool selection logic.
+    Built `MultiToolAgent` + `MultiToolPlanner`, extending Milestone 31's
+    `SingleToolAgent`/`FunctionCallPlanner` design (imported, not copied)
+    with a second, genuinely different tool: `CalculatorTool`, a real
+    from-scratch safe-arithmetic evaluator (AST-allowlist over `eval()`,
+    with a separate resource-exhaustion cap on exponentiation operands).
+    `MultiToolPlanner` adds the real tool-*selection* logic a single-tool
+    agent never needed — a tested, documented priority rule (valid
+    arithmetic wins over ML-topic-keyword routing when both signals are
+    present) decides which of the two non-overlapping-domain tools (or
+    neither) a message routes to. See `projects/21-multi-tool-agent/`,
+    78/78 new tests passing (repo-wide: 21 projects, 897 tests, all
+    green). *(Done — Day 16 AM)*
 33. [ ] LangGraph project: model the Milestone 32 agent as an explicit graph
     (state machine) with tested transitions, including an error/retry path.
 34. [ ] Agent error recovery: inject failures (bad tool output, timeout) and verify the
