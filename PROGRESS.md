@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 30 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 31 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,178 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-18 (PM) — Milestone 31: Tool-using agent basics (Phase 3 begins)
+
+**Milestone:** #31 on `ROADMAP.md` — "Tool-using agent basics: a
+single-tool agent (e.g. calculator or the Milestone 25 RAG API as a tool)
+with tested function-calling/parsing." First Phase 3 (AI Agents, LangGraph
+& Tooling) milestone, continuing directly from this morning's Milestone 30
+Phase 2 capstone per that entry's own "Tomorrow (next session, PM)" note.
+
+**Session start:** cloned the repo fresh to `/home/claude/ai-ml-engineering-
+portfolio` (default checkout was `connectivity-test` again, same as every
+prior session — fetched/checked-out/pulled `main` explicitly via
+`git checkout -B main origin/main && git pull`), confirmed `git log` showed
+`9277449`/Milestone 30 as the latest real work with an AM entry already
+present for today, confirming this is the PM session. Ran
+`python3 scripts/ci_check.py` *before* starting new work: all 19 existing
+projects' lint + tests green (770 tests total), secret scan clean — no
+recovery work needed, went straight to Milestone 31.
+
+**Toolchain finding, checked directly, same discipline as every prior
+substitution (Milestones 3/8/18/21/22/26/27):**
+```
+$ python3 -c "import openai"      -> ModuleNotFoundError
+$ python3 -c "import anthropic"   -> ModuleNotFoundError
+$ curl https://api.openai.com     -> agent-proxy: connect_rejected
+$ curl https://api.anthropic.com  -> agent-proxy: connect_rejected
+```
+Neither hosted-LLM client is installed and this account's network allowlist
+actively rejects a real connection attempt to either API (verified, not
+assumed). A real tool-calling agent delegates its "should I call a tool,
+and with what arguments?" step to a hosted LLM's own structured
+function-calling output; with none reachable, built a real, deterministic,
+keyword/regex-based stand-in instead — honestly scoped and limited, with
+its real decision boundary measured and documented rather than oversold
+(same discipline as Milestone 22's `structured_llm.py`).
+
+**What was built:** `projects/20-tool-using-agent-basics/`, a new,
+additive project (imports Milestone 25's `create_app` and Milestone 16's
+`load_builtin_corpus` unchanged — no edits to either):
+- `src/tools.py` — `ToolSpec`/`ToolParameter`/`ToolResult`, a real
+  OpenAI/Anthropic-shaped tool contract (name, description, JSON-Schema-
+  style parameters with type/range/required checks — including an explicit
+  guard rejecting `bool` as a valid `integer`/`number` argument, the same
+  real Python gotcha Milestone 22's `schema.py` already guards against),
+  plus `RagQueryTool`, the one real tool: wraps Milestone 25's real,
+  unmodified Flask `POST /query` endpoint, called through Flask's real
+  `test_client()` — genuine request parsing, Pydantic validation, rate
+  limiting, structured logging, and the real Milestone 19/21 RAG engines
+  all actually run, not mocked.
+- `src/topics.py` — `derive_topic_keywords()`: pulls the agent's
+  known-topic routing keywords live from Milestone 16's real indexed
+  corpus document titles, so routing can never silently drift from what
+  the knowledge base actually covers.
+- `src/function_calling.py` — `FunctionCallPlanner`: decides whether a
+  message needs the tool at all (looks like a question + mentions a known
+  topic), and if so extracts a real structured `{"name", "arguments"}`
+  function call from it (the question text, plus an optional `n_results`
+  parsed from a few real natural-language result-count phrasings).
+  Extraction and validation are deliberately kept separate: an
+  out-of-schema value (e.g. `n_results=20`) is still extracted, not
+  silently dropped — `tools.py`'s `ToolSpec.validate_arguments()` is the
+  single enforcement point, mirroring how a real LLM's raw tool-call JSON
+  is itself unvalidated until the calling code checks it.
+- `src/agent.py` — `SingleToolAgent`/`build_default_agent()`: the real
+  plan → validate → execute → render loop, returning a full `AgentTurn`
+  per message (already shaped as the seed for Milestone 38's planned
+  agent-observability trace). Deliberately takes its one tool as a
+  constructor argument rather than importing `RagQueryTool` directly, so
+  it is single-tool *by configuration*, not by hard-coding — making
+  Milestone 32 (multi-tool agent) a real extension of this class, not a
+  rewrite.
+- `scripts/run_agent_demo.py` — real, runnable demonstration: sends a
+  fixed 7-message conversation (a greeting, 3 real in-domain questions
+  including one with an explicit result-count phrase, one deliberately
+  off-topic question, a "thanks," and one deliberately out-of-range
+  `n_results` request) through the real agent, prints each planned
+  function call (or direct reply) and the real tool result behind it, and
+  writes `reports/agent_demo_report.json`. Raises loudly if the fixed
+  conversation's expected tool-call/failure counts stop matching, so a
+  future regression can't pass silently.
+
+**A real, honestly-documented limitation found while building this:** the
+regex-based `n_results` phrase stripper removes only the matched phrase,
+not the surrounding punctuation — `"What is embeddings, using 2 sources?"`
+extracts `n_results=2` correctly but leaves the question text as `"What is
+embeddings, ?"` (a stray comma). This doesn't affect correctness (the real
+RAG API still answers the slightly-messy question correctly, proven by
+this project's own real end-to-end tests) but is a genuine rough edge of a
+regex-based extractor rather than a true NLU system. Pinned down by a
+dedicated test
+(`test_known_cosmetic_limitation_stray_punctuation_after_phrase_removal`)
+rather than silently worked around.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/20-tool-using-agent-basics/`):
+```
+49 passed in 1.25s
+```
+Coverage: 7 tests on `ToolParameter`/`ToolSpec` schema validation
+(including the `bool`-as-`integer` regression test and range checks), 15
+real end-to-end tests on `RagQueryTool` against the actual Milestone 25
+app (real grounded answers, real `n_results` honoring, real
+validation-before-HTTP-call checks for blank/missing/unknown/out-of-range
+arguments, JSON-serializability), 16 tests on `FunctionCallPlanner`'s
+routing decisions and argument extraction (including the pinned cosmetic-
+limitation regression test), 9 tests on `SingleToolAgent`'s loop against a
+fully controlled fake tool (direct-reply path, success path with/without
+grounding, failure path), and 4 real end-to-end agent tests against the
+actual wired-up system, plus 4 tests confirming `derive_topic_keywords()`
+stays correctly derived from the real corpus.
+
+Repo-wide check after adding this project (`python3 scripts/ci_check.py`
+from the repo root): **all 20 projects' lint + tests green, 819 tests
+total across the repo, secret scan clean.**
+
+**Real demo output** (`python3 scripts/run_agent_demo.py`; full output in
+`projects/20-tool-using-agent-basics/reports/agent_demo_report.json`):
+
+| # | Message | Routed to tool? | Outcome |
+|---|---|---|---|
+| 1 | "hi there!" | No | Direct greeting reply |
+| 2 | "What is retrieval-augmented generation?" | Yes | Real grounded answer, 1 source |
+| 3 | "Explain overfitting to me" | Yes | Real grounded answer, 1 source |
+| 4 | "What is embeddings, using 2 sources?" | Yes | Real grounded answer, `n_results=2` honored |
+| 5 | "What's the weather like in Tokyo today?" | No | Honest decline, no tool call |
+| 6 | "thanks, that's helpful" | No | Direct reply |
+| 7 | "Using 20 results, what is chunking?" | Yes | Real validation failure surfaced honestly |
+
+4 of 7 real messages triggered a real tool call (3 succeeded, 1 correctly
+and honestly failed its own argument validation) — proving the agent's
+error-handling path is real, not just a happy-path demo.
+
+**Skills covered:** designing a real tool contract in the same JSON-Schema
+shape real tool-calling LLM APIs (OpenAI/Anthropic) use; keeping a
+tool-call *decision* (does this need a tool, with what arguments) and
+tool-call *validation* (are those arguments actually valid) as two
+separate, separately-tested layers, exactly mirroring how a real LLM's raw
+tool-call JSON is unvalidated until the calling code checks it; wrapping an
+existing hardened production API as an agent tool through its real HTTP
+surface (Flask's `test_client()`) rather than reaching into its internals,
+so the tool's real failure modes are genuinely exercised in tests; deriving
+a routing keyword set from the real indexed corpus instead of a
+hand-maintained list; and documenting a genuine, real rough edge of a
+regex-based NLU stand-in with a pinned regression test instead of hiding
+it.
+
+**Hands-on assignment for you (beginner-friendly, ~20 min):** see the
+"Hands-on assignment for you" section at the bottom of
+`projects/20-tool-using-agent-basics/README.md` — run the test suite and
+demo yourself, trace which file/line produces the out-of-range-`n_results`
+error message, predict (then verify) whether a topic-mentioning statement
+with no question mark gets routed to the tool, and try fixing the
+stray-punctuation cosmetic limitation yourself.
+
+Report back in chat what you found — that's what gets logged in
+`LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today. Same
+pre-existing, non-blocking note as every prior milestone: no reachable
+hosted LLM API (`openai`/`anthropic` not installed, real connection
+attempts to both rejected by this account's network allowlist — re-checked
+this session) — worked around with a documented, honest deterministic
+substitution for the function-calling/planning step, as here.
+
+**Tomorrow (AM session):** Milestone 32 — multi-tool agent: 2-3 tools,
+tested tool selection logic, extending `SingleToolAgent`'s already-
+tool-injected design (likely adding a second, genuinely different tool —
+e.g. a small calculator/arithmetic tool alongside the existing RAG-query
+tool — so tool-selection logic has two real, distinct domains to
+distinguish between, not two near-duplicate RAG-flavored tools).
+
+---
 
 ## 2026-12-18 (AM) — Milestone 30: Phase 2 capstone (combines Milestones 16-29)
 

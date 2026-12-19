@@ -337,8 +337,22 @@ Constraints for every milestone:
     daemon — checked directly), honestly labeled as such. *(Done — Day 15 AM)*
 
 ## Phase 3 — AI Agents, LangGraph & Tooling (Milestones 31–45, ~Days 15–23)
-31. [ ] Tool-using agent basics: a single-tool agent (e.g. calculator or the Milestone 25
+31. [x] Tool-using agent basics: a single-tool agent (e.g. calculator or the Milestone 25
     RAG API as a tool) with tested function-calling/parsing.
+    Built `SingleToolAgent` + `FunctionCallPlanner` wrapping Milestone 25's
+    real, unmodified RAG API `POST /query` as one real tool
+    (`RagQueryTool`, called through Flask's real `test_client()`), with a
+    real OpenAI/Anthropic-shaped `ToolSpec`/`FunctionCall` contract (name,
+    description, JSON-Schema-style parameters; `{name, arguments}`
+    tool-call output). No hosted LLM reachable (checked directly — see
+    project README), so the plan/route decision is a real, deterministic,
+    keyword/regex-based stand-in, with its real decision boundary (incl.
+    one honestly-documented cosmetic limitation, pinned by a regression
+    test) measured and reported rather than oversold. Known-topic
+    keywords are derived live from Milestone 16's real indexed corpus
+    titles, never hand-typed. See `projects/20-tool-using-agent-basics/`,
+    49/49 new tests passing (repo-wide: 20 projects, 819 tests, all
+    green). *(Done — Day 15 PM)*
 32. [ ] Multi-tool agent: 2–3 tools, tested tool selection logic.
 33. [ ] LangGraph project: model the Milestone 32 agent as an explicit graph
     (state machine) with tested transitions, including an error/retry path.

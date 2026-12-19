@@ -661,3 +661,30 @@ verify-before-writing discipline as every other milestone's references.
   the project directory itself — this capstone's `capstone_access.py`
   imports sibling projects one level up, so the image needs the whole
   portfolio in its build context, not just this one project.
+
+## 2026-12-18 (PM) — Milestone 31 (tool-using agent basics)
+
+- [OpenAI function calling guide](https://platform.openai.com/docs/guides/function-calling) —
+  the real `{name, description, parameters}` JSON-Schema-shaped tool
+  contract `tools.py`'s `ToolSpec.to_schema()` deliberately mirrors, and the
+  real `{name, arguments}` tool-call response shape `function_calling.py`'s
+  `FunctionCall` mirrors — confirmed directly rather than assumed, since
+  neither `openai` nor `anthropic` is installed/reachable in this
+  environment (see the project README's "Toolchain substitution").
+- [Anthropic tool use docs](https://docs.claude.com/en/docs/build-with-claude/tool-use) —
+  cross-checked the same tool-calling contract shape against a second real
+  vendor's API to confirm `{name, description, input_schema}` /
+  `{name, input}` are a genuinely common convention, not an OpenAI-specific
+  one, before modeling this project's `ToolSpec`/`FunctionCall` on it.
+- [JSON Schema: `required`, `minimum`/`maximum`](https://json-schema.org/understanding-json-schema/reference/object#required) —
+  the real keywords `ToolSpec.to_schema()`'s rendered parameter schema uses,
+  confirmed against the spec rather than invented, even though this
+  project's own validator (`ToolParameter.validate()`) is hand-rolled
+  (no `jsonschema` package — same substitution Milestone 22 already
+  documented) rather than a real JSON-Schema validator.
+- [Python `bool` is a subclass of `int`](https://docs.python.org/3/library/functions.html#bool) —
+  the same real gotcha Milestone 22's `schema.py` already guards against for
+  a numeric field, re-confirmed here in `ToolParameter.validate()` for a
+  tool-argument's `integer`/`number` type check (a bare `isinstance(value,
+  int)` would otherwise silently accept `True`/`False` as a valid
+  `n_results`).
