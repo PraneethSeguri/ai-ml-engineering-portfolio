@@ -1,0 +1,135 @@
+{
+  "conversation_length": 9,
+  "tool_calls_total": 7,
+  "direct_replies": 2,
+  "max_retries_default": 2,
+  "turns": [
+    {
+      "user_message": "hi there!",
+      "tool_name": null,
+      "attempts": 0,
+      "trace": [
+        "plan",
+        "direct_reply"
+      ],
+      "final_reply": "Hi! I can answer questions about the indexed machine-learning knowledge base, or evaluate arithmetic expressions -- ask me anything in either of those areas."
+    },
+    {
+      "user_message": "What is retrieval-augmented generation?",
+      "tool_name": "query_knowledge_base",
+      "attempts": 1,
+      "trace": [
+        "plan",
+        "execute_tool",
+        "render"
+      ],
+      "final_reply": "Retrieval-Augmented Generation, or RAG, is a pattern for building systems that answer questions using a large language model plus an external knowledge source, instead of relying only on what the model memorized during training. The quality of a RAG system depends heavily on the quality of its chunking and retrieval step: if the wrong chunks are retrieved, even a perfect language model will generate a confidently wrong answer, which is why a RAG evaluation harness that measures retrieval precision and recall separately from generation quality (planned for Milestone 20 in this repository's roadmap) matters so much in practice. [Retrieval-Augmented Generation (RAG)]\n\nSource(s): Retrieval-Augmented Generation (RAG)"
+    },
+    {
+      "user_message": "What is 12 * 4?",
+      "tool_name": "calculate",
+      "attempts": 1,
+      "trace": [
+        "plan",
+        "execute_tool",
+        "render"
+      ],
+      "final_reply": "12 * 4 = 48"
+    },
+    {
+      "user_message": "Explain overfitting to me",
+      "tool_name": "query_knowledge_base",
+      "attempts": 1,
+      "trace": [
+        "plan",
+        "execute_tool",
+        "render"
+      ],
+      "final_reply": "Overfitting happens when a model learns the noise and idiosyncrasies of its training data instead of the underlying pattern that generalizes to new data. A classic sign of overfitting is a model that scores very highly on training data but much worse on held-out validation or test data. Common ways to reduce overfitting include: gathering more training data, simplifying the model (fewer parameters, shallower trees, stronger regularization such as L1/L2 penalties), using cross-validation to pick hyperparameters instead of the test set, and techniques like dropout for neural networks. [What is Overfitting]\n\nSource(s): What is Overfitting"
+    },
+    {
+      "user_message": "Compute (3 + 4) * 2",
+      "tool_name": "calculate",
+      "attempts": 1,
+      "trace": [
+        "plan",
+        "execute_tool",
+        "render"
+      ],
+      "final_reply": "(3 + 4) * 2 = 14"
+    },
+    {
+      "user_message": "What's the weather like in Tokyo today?",
+      "tool_name": null,
+      "attempts": 0,
+      "trace": [
+        "plan",
+        "direct_reply"
+      ],
+      "final_reply": "That doesn't look like something either of my tools can help with -- I can look up machine-learning knowledge-base questions or evaluate arithmetic expressions."
+    },
+    {
+      "user_message": "What is 5 / 0?",
+      "tool_name": "calculate",
+      "attempts": 1,
+      "trace": [
+        "plan",
+        "execute_tool",
+        "render"
+      ],
+      "final_reply": "I couldn't get an answer: division by zero"
+    },
+    {
+      "user_message": "Using 20 results, what is chunking?",
+      "tool_name": "query_knowledge_base",
+      "attempts": 1,
+      "trace": [
+        "plan",
+        "execute_tool",
+        "render"
+      ],
+      "final_reply": "I couldn't get an answer: parameter 'n_results' must be <= 10, got 20"
+    },
+    {
+      "user_message": "overfitting is a thing, what is 9 ** 9999?",
+      "tool_name": "calculate",
+      "attempts": 1,
+      "trace": [
+        "plan",
+        "execute_tool",
+        "render"
+      ],
+      "final_reply": "I couldn't get an answer: exponentiation operands exceed this tool's safety cap (base <= 1000000, exponent <= 1000)"
+    }
+  ],
+  "retry_path_scenarios": [
+    {
+      "scenario": "retry_then_succeed",
+      "real_tool_calls": 3,
+      "attempts": 3,
+      "trace": [
+        "plan",
+        "execute_tool",
+        "execute_tool",
+        "execute_tool",
+        "render"
+      ],
+      "retries_exhausted": false,
+      "final_reply": "12 * 4 = 48"
+    },
+    {
+      "scenario": "retries_exhausted_give_up",
+      "real_tool_calls": 2,
+      "attempts": 2,
+      "trace": [
+        "plan",
+        "execute_tool",
+        "execute_tool",
+        "give_up",
+        "render"
+      ],
+      "retries_exhausted": true,
+      "final_reply": "I couldn't get an answer: gave up after 2 attempt(s) (max_retries=2); last error: transient: tool raised ConnectionError: simulated permanent dependency outage (call 2)"
+    }
+  ]
+}

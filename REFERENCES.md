@@ -721,3 +721,18 @@ verify-before-writing discipline as every other milestone's references.
   unchanged rather than re-deriving or copying any of it, so this milestone
   is a real, provable extension of Milestone 31's design rather than a
   parallel reimplementation that could silently drift from it.
+- [LangGraph documentation (langchain-ai.github.io/langgraph)](https://langchain-ai.github.io/langgraph/) —
+  the real public API (`StateGraph`, `START`/`END`, `add_node`,
+  `add_edge`, `add_conditional_edges`, `.compile()`, `.invoke()`,
+  `GraphRecursionError`) Milestone 33's `langgraph_shim.py` reimplements
+  from the published interface, since `langgraph` itself is not installed
+  and unreachable from this account's Bash (checked directly: see
+  `projects/22-langgraph-agent/README.md`'s "Toolchain finding" section).
+- Milestone 32's own `projects/21-multi-tool-agent/src/multi_tool_agent.py`
+  / `multi_tool_planner.py` / `calculator_tool.py` — read in full before
+  designing the graph, specifically so `agent_graph.py`'s node functions
+  (`execute_tool`'s dispatch logic, `render`'s reply-formatting rules)
+  are a faithful re-expression of Milestone 32's real, already-tested
+  logic rather than an independent guess at what it should do — proven by
+  the parity test that runs both agents over the same conversation and
+  asserts identical output.

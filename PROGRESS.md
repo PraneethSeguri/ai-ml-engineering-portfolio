@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 32 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 33 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,160 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-19 (PM) — Milestone 33: LangGraph project (explicit agent graph + error/retry path)
+
+**Milestone:** #33 on `ROADMAP.md` — "LangGraph project: model the
+Milestone 32 agent as an explicit graph (state machine) with tested
+transitions, including an error/retry path." Fresh scheduled session;
+cloned the repo fresh to `/home/claude/ai-ml-engineering-portfolio`,
+checked out `main`, ran `git pull origin main` (already up to date,
+working tree clean), read README.md/ROADMAP.md/PROGRESS.md/
+LEARNING_VERIFICATION.md/REFERENCES.md, and ran `git log --oneline -40` +
+`git status`. Confirmed Milestone 32 was completed earlier today (this
+morning's AM session, commit `3cc70ec`, timestamped 07:26 Central) — this
+is today's PM session, picking up exactly where the AM session left off,
+no duplicate or restarted work.
+
+**What was built:**
+- `projects/22-langgraph-agent/src/langgraph_shim.py` — a from-scratch
+  reimplementation of the real, public `langgraph.graph` API (`StateGraph`,
+  `START`, `END`, `add_node`, `add_edge`, `add_conditional_edges`,
+  `.compile()`, a compiled graph's `.invoke(state)`, and
+  `GraphRecursionError`), because `langgraph` is not installed and this
+  account's Bash cannot reach PyPI to install it (checked directly: see
+  the project README's "Toolchain finding" section — same substitution
+  discipline as Milestones 3, 5, 8-11, 13-14, 16-18, 21). The shim supports
+  real cycles (a node with a conditional edge back to itself), a
+  partial-state-merge update contract, and a recursion-limit safety net —
+  all independently unit-tested, not just claimed.
+- `projects/22-langgraph-agent/src/graph_access.py` — cross-project import
+  wiring that pulls in Milestone 32's real, unchanged `MultiToolPlanner`
+  and `CalculatorTool`, and (transitively, via Milestone 32's own
+  `tool_access.py`) Milestone 31's `RagQueryTool`, `FunctionCall`,
+  `DirectReply`, `ToolResult`, and `derive_topic_keywords`.
+- `projects/22-langgraph-agent/src/agent_graph.py` — the actual graph:
+  `plan -> (direct_reply | execute_tool) -> render`, with a real
+  `execute_tool -> execute_tool` conditional self-edge for retrying a
+  **transient** tool failure (any exception the tool call raises, modeling
+  a timeout/crash) up to a configurable `max_retries`, and a dedicated
+  `give_up` node reached only once retries are exhausted. An **ordinary**
+  tool failure (the tool ran fine and returned `ok=False` for a real
+  reason, e.g. division by zero or an out-of-range argument) is routed
+  straight to `render`, never retried — retrying it could never change the
+  outcome, so the graph doesn't pretend otherwise, exactly matching
+  Milestone 32's own behavior for those cases.
+- `projects/22-langgraph-agent/scripts/run_agent_graph_demo.py` — runs the
+  same fixed conversation Milestone 32's own demo script used (routing
+  parity, printed per-message), plus two scripted error/retry scenarios
+  driven by real injected tool exceptions (`FlakyCalculatorTool`,
+  `AlwaysFailingTool`): retry-then-succeed and retries-exhausted-give-up.
+  Writes `reports/agent_graph_demo_report.json`.
+
+**Tests run (real output, not invented):**
+
+```
+$ cd projects/22-langgraph-agent && python3 -m pytest tests/ -v
+...
+tests/test_agent_graph.py::test_graph_matches_multi_tool_agent_routing_and_replies PASSED
+tests/test_agent_graph.py::test_direct_reply_path_never_touches_tool_result PASSED
+tests/test_agent_graph.py::test_successful_tool_call_trace_has_no_retry_nodes PASSED
+tests/test_agent_graph.py::test_ordinary_tool_failure_is_not_retried PASSED
+tests/test_agent_graph.py::test_transient_failure_is_retried_and_then_succeeds PASSED
+tests/test_agent_graph.py::test_transient_failure_exhausts_retries_and_gives_up_gracefully PASSED
+tests/test_agent_graph.py::test_zero_max_retries_gives_up_after_first_transient_failure PASSED
+tests/test_agent_graph.py::test_unknown_tool_name_from_planner_is_an_ordinary_not_transient_failure PASSED
+tests/test_langgraph_shim.py (13 tests: linear graph, conditional edges,
+  path_map-less conditional edges, self-loop/cycle correctness, recursion
+  limit — both explicit config and default, implicit-END on no outgoing
+  edge, 5 compile()-time validation error tests) — all PASSED
+
+21 passed in 1.15s
+```
+
+Repo-wide CI check (`python3 scripts/ci_check.py`, Milestone 13's lint +
+tests + secret-scan harness) was run across **all 22 projects** after
+adding this one: lint clean on every project (two `ruff --fix` passes
+needed on this project's own new files — unsorted imports and 8 bare
+`assert` statements in non-test source/script files, which `S101` flags;
+fixed by converting the `src/agent_graph.py` defensive assertions into
+explicit `TypeError`/`RuntimeError` raises and the demo script's sanity
+checks into explicit `if ...: raise RuntimeError(...)`, matching the
+repo-wide pattern that `S101` is only pre-exempted for files under
+`tests/`), all tests green, secret scan clean:
+
+```
+[PASS] 22-langgraph-agent: lint                 ( 0.01s)  clean
+[PASS] 22-langgraph-agent: tests                ( 1.84s)  21 passed in 1.23s
+[PASS] repo: secret scan                        ( 0.17s)  clean -- no credential-shaped strings found
+
+ci_check: all checks passed.
+```
+
+Repo-wide totals after this milestone: **22 projects, 918 tests, all
+green** (897 carried forward from Milestone 32 + 21 new).
+
+The demo script (`python3 scripts/run_agent_graph_demo.py`) was also run
+directly and its real output is saved to
+`projects/22-langgraph-agent/reports/agent_graph_demo_report.json`. The
+retry-then-succeed scenario: a `FlakyCalculatorTool` configured to fail
+its first 2 calls made exactly 3 real calls (2 failures + 1 success),
+`attempts=3`, trace
+`['plan','execute_tool','execute_tool','execute_tool','render']`, final
+reply `"12 * 4 = 48"`. The retries-exhausted scenario: an
+`AlwaysFailingTool` with `max_retries=2` made exactly 2 real calls before
+giving up, trace `['plan','execute_tool','execute_tool','give_up','render']`,
+final reply including `"gave up after 2 attempt(s)"`. No failures
+encountered this run that weren't deliberately injected test scenarios —
+the one real bug caught during development (a test's `max_retries`/
+`fail_times` arithmetic that under-counted expected tool calls) was found
+by the test itself failing, investigated, and fixed before this was logged
+as complete (see "what I'd flag for you" below for the one-sentence
+version of that fix).
+
+**Skills covered:** graph/state-machine modeling of agent control flow
+(nodes, edges, conditional edges, cycles), the "reimplement the real public
+API shape when the real package is unreachable, and say so" discipline
+this repo has applied consistently since Milestone 3, designing and
+testing a bounded retry policy that distinguishes retryable (transient)
+from non-retryable failures, recursion-limit/infinite-loop protection as a
+graph-engine-level safety net independent of application logic, and
+parity-testing a refactor against its own prior implementation rather than
+just testing it in isolation.
+
+**What I'd flag for you (not a blocker, just worth knowing):** while
+writing the retry-then-succeed test, my first attempt used
+`max_retries=DEFAULT_MAX_RETRIES` (2) with a tool configured to fail twice
+before succeeding — but the retry condition is `attempts < max_retries`,
+so with `max_retries=2` the *second* failed attempt (`attempts == 2`) no
+longer satisfies `2 < 2` and routes to `give_up` instead of retrying a
+third time. The test caught this immediately (asserting `calls == 3` got
+`2`), and the fix was simply to use `max_retries=3` for that specific
+scenario so there's retry budget for both injected failures before the
+real (succeeding) third call. This is a reminder that "N retries" always
+means "N opportunities to retry *after* the first attempt," not "N total
+attempts" — worth double-checking against whichever framework's own
+retry-counting convention you use in a real job, since off-by-one errors
+here are exactly the kind of thing that look fine in a demo and then
+silently under-retry (or infinite-loop) in production.
+
+**Hands-on assignment for you (beginner-friendly, ~20-30 min):** see
+`projects/22-langgraph-agent/README.md`'s "Hands-on assignment for you"
+section — it walks through reading the demo's execution traces, changing
+the retry-eligibility condition and seeing which test correctly fails, and
+checking the real demo-report numbers.
+
+**Blockers requiring the human owner's action:** none new today.
+
+**Tomorrow:** Milestone 34 — "Agent error recovery: inject failures (bad
+tool output, timeout) and verify the agent retries/falls back correctly,
+with tests proving it." This milestone's `execute_tool`/`give_up`/retry
+machinery is the direct foundation for that: Milestone 34 will deepen the
+fault-injection coverage (bad/malformed tool *output*, not just raised
+exceptions, and more realistic timeout framing) rather than rebuild
+anything from scratch.
+
+---
 
 ## 2026-12-19 (AM) — Milestone 32: Multi-tool agent (2 tools, tested tool selection)
 

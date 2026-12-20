@@ -366,8 +366,23 @@ Constraints for every milestone:
     neither) a message routes to. See `projects/21-multi-tool-agent/`,
     78/78 new tests passing (repo-wide: 21 projects, 897 tests, all
     green). *(Done — Day 16 AM)*
-33. [ ] LangGraph project: model the Milestone 32 agent as an explicit graph
+33. [x] LangGraph project: model the Milestone 32 agent as an explicit graph
     (state machine) with tested transitions, including an error/retry path.
+    `langgraph` not installed and unreachable (no network) -- reimplemented
+    the real `langgraph.graph` public API shape from scratch
+    (`StateGraph`/`START`/`END`/`add_node`/`add_edge`/
+    `add_conditional_edges`/`.compile()`/`.invoke()`/`GraphRecursionError`)
+    in `src/langgraph_shim.py`, then built a real graph (`plan` ->
+    `direct_reply`|`execute_tool` -> `render`, with an
+    `execute_tool -> execute_tool` retry self-edge and a `give_up` node)
+    wrapping Milestone 32's unchanged `MultiToolPlanner`/tools. Parity-
+    tested against the real `MultiToolAgent` (identical routing + replies
+    over the same fixed conversation) and the error/retry path driven by
+    real injected tool exceptions (`FlakyTool`, `AlwaysFailTool`):
+    retry-then-succeed, retries-exhausted give-up, and proof that an
+    ordinary (non-transient) failure like division by zero is never
+    retried. See `projects/22-langgraph-agent/`, 21/21 new tests passing
+    (repo-wide: 22 projects, 918 tests, all green). *(Done — Day 16 PM)*
 34. [ ] Agent error recovery: inject failures (bad tool output, timeout) and verify the
     agent retries/falls back correctly, with tests proving it.
 35. [ ] Agent + RAG integration: an agent that uses the Phase 2 RAG pipeline as one of
