@@ -736,3 +736,24 @@ verify-before-writing discipline as every other milestone's references.
   logic rather than an independent guess at what it should do — proven by
   the parity test that runs both agents over the same conversation and
   asserts identical output.
+
+## 2026-12-20 (AM) — Milestone 34 (agent error recovery)
+
+- [Python `concurrent.futures` docs — `ThreadPoolExecutor`/`Future.result(timeout=...)`](https://docs.python.org/3/library/concurrent.futures.html) —
+  the real mechanism `src/timeout_wrapper.py`'s `call_with_timeout()` uses
+  to enforce a wall-clock deadline around a tool call it doesn't control.
+- [Python `sqlite3` docs — `check_same_thread`](https://docs.python.org/3/library/sqlite3.html#sqlite3.connect) —
+  the real cause of, and real fix for, the thread-affinity bug this
+  milestone surfaced in Milestone 17's `chroma_store.py` once tool calls
+  started running on a worker thread (`sqlite3.ProgrammingError: SQLite
+  objects created in a thread can only be used in that same thread`).
+- [Real-world outage postmortems on "degrade gracefully" vs. "fail loudly"](https://sre.google/sre-book/addressing-cascading-failures/) —
+  the SRE-book framing behind this milestone's `fallback_node`: once
+  retries are exhausted, return a pre-written, honest degraded response
+  rather than surface a raw internal error string to the end user.
+- Milestone 33's own `projects/22-langgraph-agent/src/agent_graph.py` /
+  `langgraph_shim.py` — read in full and reused unchanged (imported, not
+  copied) as the base graph shape this milestone extends with new failure
+  classes and a `fallback` node, proven by the parity test that runs both
+  graphs over the same non-failing conversation and asserts identical
+  routing/replies.

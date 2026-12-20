@@ -1,0 +1,71 @@
+{
+  "scenarios": [
+    {
+      "scenario": "timeout_retry_then_succeed",
+      "attempts": 2,
+      "trace": [
+        "plan",
+        "execute_tool",
+        "execute_tool",
+        "render"
+      ],
+      "retries_exhausted": false,
+      "failure_kind": null,
+      "final_reply": "12 * 4 = 48",
+      "elapsed_seconds": 0.0518
+    },
+    {
+      "scenario": "timeout_retries_exhausted_falls_back",
+      "attempts": 1,
+      "trace": [
+        "plan",
+        "execute_tool",
+        "fallback"
+      ],
+      "retries_exhausted": true,
+      "failure_kind": "timeout",
+      "final_reply": "The calculator is temporarily unavailable. Please try your calculation again shortly.",
+      "elapsed_seconds": 0.0305
+    },
+    {
+      "scenario": "bad_output_retry_then_succeed",
+      "attempts": 2,
+      "trace": [
+        "plan",
+        "execute_tool",
+        "execute_tool",
+        "render"
+      ],
+      "retries_exhausted": false,
+      "failure_kind": null,
+      "final_reply": "12 * 4 = 48",
+      "elapsed_seconds": 0.0009
+    },
+    {
+      "scenario": "bad_rag_output_retries_exhausted_falls_back",
+      "attempts": 1,
+      "trace": [
+        "plan",
+        "execute_tool",
+        "fallback"
+      ],
+      "retries_exhausted": true,
+      "failure_kind": "invalid_output",
+      "final_reply": "The knowledge base search is temporarily unavailable. Please try again shortly.",
+      "elapsed_seconds": 0.0003
+    },
+    {
+      "scenario": "fatal_division_by_zero_never_retried",
+      "attempts": 1,
+      "trace": [
+        "plan",
+        "execute_tool",
+        "render"
+      ],
+      "retries_exhausted": false,
+      "failure_kind": null,
+      "final_reply": "I couldn't get an answer: division by zero",
+      "elapsed_seconds": 0.0005
+    }
+  ]
+}

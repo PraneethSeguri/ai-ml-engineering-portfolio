@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 33 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 34 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,148 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-20 (AM) — Milestone 34: agent error recovery (timeout + bad output + fallback)
+
+**Milestone:** #34 on `ROADMAP.md` — "Agent error recovery: inject
+failures (bad tool output, timeout) and verify the agent retries/falls
+back correctly, with tests proving it." Fresh scheduled session; cloned
+the repo fresh to `/home/claude/ai-ml-engineering-portfolio`, checked out
+`main`, ran `git pull origin main` (already up to date, working tree
+clean), read README.md/ROADMAP.md/PROGRESS.md/LEARNING_VERIFICATION.md/
+REFERENCES.md in full, and ran `git log --oneline -40` + `git status`.
+Confirmed Milestone 33 was the most recent completed milestone (commit
+`998ac95`, logged as "Day 16 PM"); no AM entry existed yet for today, so
+this is today's AM session, picking up at Milestone 34 — no duplicate or
+restarted work.
+
+**What was built:**
+- `projects/23-agent-error-recovery/` — extends Milestone 33's
+  `agent_graph`/`langgraph_shim` (`projects/22-langgraph-agent/`, imported
+  via a new `src/recovery_access.py` wiring module, not copied) with the
+  two failure classes that milestone's own docstring explicitly left for
+  "a future day":
+  - `src/timeout_wrapper.py` — `call_with_timeout()`, a real wall-clock
+    deadline around a tool call via `concurrent.futures.ThreadPoolExecutor`
+    + `future.result(timeout=...)`. Proven *preemptive* (not "wait for the
+    slow call, then report failure") by measuring real elapsed time in
+    `tests/test_timeout_wrapper.py::test_timeout_is_enforced_preemptively_
+    not_after_the_full_delay`. Documents and tests the one honest
+    limitation of the approach: Python can't forcibly kill a thread, so an
+    abandoned slow call keeps running in the background and its result is
+    discarded (`test_abandoned_worker_keeps_running_in_background`).
+  - `src/output_validation.py` — per-tool output-schema validators
+    (`validate_calculator_output`, `validate_rag_output`) that catch a
+    tool call reporting `ok=True` with a malformed payload (missing field,
+    wrong type, a `bool` or `NaN` masquerading as a numeric result) — a
+    failure mode pure exception-handling structurally cannot see.
+  - `src/recovery_graph.py` — `build_recovery_agent_graph()`, the same
+    `plan -> execute_tool -> render` graph shape as Milestone 33 but with
+    three retryable failure classes (`transient:` from an exception,
+    `timeout:` from the new wrapper, `invalid_output:` from the new
+    validator, all sharing one retry loop) and a new `fallback` node,
+    reached only once retries are exhausted, that routes straight to
+    `END` with a real, pre-written, **tool-specific** degraded response —
+    deliberately bypassing `render`'s generic "I couldn't get an answer: "
+    formatting, so "fell back gracefully" is an observably different,
+    independently tested outcome from Milestone 33's plain give-up.
+  - A genuinely non-retryable failure (division by zero, an unknown tool
+    from the planner) still goes straight to `render` on the first
+    attempt, never retried and never falling back — same honesty rule
+    Milestone 33 established, re-verified as a regression test here.
+  - `scripts/run_recovery_demo.py` — runnable demo exercising all three
+    failure classes end-to-end (retry-then-succeed and retries-exhausted
+    for each), writes `reports/recovery_demo_report.json`.
+- **A real cross-milestone bug found and fixed, not worked around:**
+  running tool calls on a worker thread (for the new timeout) broke
+  Milestone 17's SQLite-backed vector store the instant a real RAG query
+  was attempted through it —
+  `sqlite3.ProgrammingError: SQLite objects created in a thread can only
+  be used in that same thread` — because `ChromaLikeClient` opens one
+  `sqlite3.Connection` on whichever thread constructs it (normally the
+  main thread), and SQLite refuses by default to let any other thread use
+  it. This was only discoverable by actually running the new code against
+  the real tool, not by reading either module in isolation. Fixed at the
+  source in `projects/07-vector-db-chunks/src/chroma_store.py`:
+  `sqlite3.connect(..., check_same_thread=False)` plus one
+  `threading.Lock`, now shared by `ChromaLikeClient` and every `Collection`
+  it hands out, serializing actual connection use (this portfolio never
+  issues two tool calls concurrently today — every agent built so far
+  calls tools one at a time and waits — so the lock is a correctness
+  safety net for the future, not a fix for an observed race). Confirmed
+  the fix didn't break anything by rerunning the **entire repo's** test
+  suite afterward, not just the two projects touched.
+
+**Tests run (real, not invented):**
+- `projects/23-agent-error-recovery`: `python3 -m pytest tests/ -v` →
+  **39 passed** (16 in `test_output_validation.py`, 6 in
+  `test_timeout_wrapper.py`, 17 in `test_recovery_graph.py`). No failures
+  on the final run; one real failure was hit and fixed mid-session (the
+  SQLite thread-affinity bug above, caught by
+  `test_recovery_graph_matches_m33_graph_on_the_happy_path` the first time
+  it ran the real `RagQueryTool` through the new timeout wrapper).
+- `projects/07-vector-db-chunks` (the project whose source was changed):
+  `python3 -m pytest tests/ -q` → **50 passed**, confirming the
+  `check_same_thread=False`/lock fix didn't change any existing behavior.
+- Full repo-wide CI-style check, `python3 scripts/ci_check.py`, run after
+  the fix: **all 23 projects pass lint (ruff, clean) and tests (957
+  passed total across every project), plus a clean repo-wide secret
+  scan.** This is the authoritative verification for this session — not
+  just the new project's own suite.
+- `python3 scripts/run_recovery_demo.py` run directly: all six scripted
+  scenarios (timeout retry-then-succeed/exhausted-with-fallback, bad-
+  output retry-then-succeed/exhausted-with-fallback, and the fatal
+  division-by-zero contrast case) produced the expected trace/reply in
+  each case; the script's own internal assertions (not just "it ran
+  without crashing") all passed.
+
+**Skills covered:** real wall-clock timeout enforcement around code you
+don't control (`concurrent.futures`, thread-pool-based deadlines, and the
+honest limitation that a thread can't be force-killed), output/schema
+validation as a second line of defense beyond exception handling,
+designing a genuine graceful-degradation ("fallback") path distinct from
+simply surfacing an error, classifying failures into retryable vs. fatal
+categories, and — the most realistic MLOps/production-engineering lesson
+of the session — finding and fixing a real concurrency bug (SQLite
+thread-affinity) that only showed up once new code actually exercised an
+old module under new conditions, then re-verifying the fix against the
+*whole* repo rather than just the project that triggered it.
+
+**Hands-on assignment for you (beginner-friendly, ~20-30 min):**
+1. `cd projects/23-agent-error-recovery` and run
+   `python3 -m pytest tests/ -v` — confirm you see the same `39 passed`.
+2. Run `python3 scripts/run_recovery_demo.py` and read its output. Find
+   the `timeout_retries_exhausted_falls_back` line: notice its reply is a
+   calm, specific sentence ("The calculator is temporarily unavailable...")
+   rather than a raw error. Open `reports/recovery_demo_report.json` and
+   find that same scenario's `"trace"` field — which node does it end on,
+   and is `"render"` anywhere in that list?
+3. Open `src/recovery_graph.py` and find `route_after_tool`. In your own
+   words (2-3 sentences): why does a `ValueError`-shaped "division by
+   zero" failure skip the retry loop entirely, while a `timeout:`-prefixed
+   failure gets retried first? What would go wrong if the agent retried
+   division by zero?
+4. Open `src/timeout_wrapper.py`'s module docstring and find the paragraph
+   about the "abandoned worker." In your own words, explain why a timeout
+   implemented this way can't guarantee the slow call actually stops
+   running — and why that's still useful despite that limitation.
+
+Report back in chat what you found for #2 and #3 — that's what gets
+logged in `LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today.
+
+**Tomorrow (PM session):** Milestone 35 — "Agent + RAG integration: an
+agent that uses the Phase 2 RAG pipeline as one of its tools, tested
+end-to-end." (Note: Milestones 31-34 already route the *real* Milestone
+25 RAG API through `RagQueryTool` as one of the agent's tools, so Milestone
+35's real incremental work is an explicit, dedicated end-to-end test suite
+treating that integration as its own first-class subject — latency/shape
+of the full agent-calls-real-RAG-API path — plus honestly documenting how
+much of "Agent + RAG integration" Milestones 31-34 already covered, rather
+than re-wiring something that already works.)
+
+---
 
 ## 2026-12-19 (PM) — Milestone 33: LangGraph project (explicit agent graph + error/retry path)
 

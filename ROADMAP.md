@@ -383,8 +383,29 @@ Constraints for every milestone:
     ordinary (non-transient) failure like division by zero is never
     retried. See `projects/22-langgraph-agent/`, 21/21 new tests passing
     (repo-wide: 22 projects, 918 tests, all green). *(Done — Day 16 PM)*
-34. [ ] Agent error recovery: inject failures (bad tool output, timeout) and verify the
+34. [x] Agent error recovery: inject failures (bad tool output, timeout) and verify the
     agent retries/falls back correctly, with tests proving it.
+    Built `projects/23-agent-error-recovery/`, extending Milestone 33's
+    `agent_graph`/`langgraph_shim` (imported, not copied) with two new,
+    real failure classes beyond Milestone 33's exception-only retry path:
+    a real wall-clock timeout (`timeout_wrapper.py`, `ThreadPoolExecutor`
+    + `future.result(timeout=...)`, proven preemptive via real elapsed-
+    time measurement, not just "the code looks right") and a real output-
+    schema validator per tool (`output_validation.py`) that catches a
+    tool call that reports success but returns a malformed payload.
+    Retries-exhausted now routes to a new `fallback` node with a real,
+    tool-specific degraded response, observably different from Milestone
+    33's generic give-up message (own test asserts the generic string
+    never appears in a fallback reply). Building this surfaced and fixed a
+    real cross-milestone bug: running tool calls on a worker thread broke
+    Milestone 17's SQLite-backed vector store (`sqlite3.ProgrammingError:
+    SQLite objects created in a thread can only be used in that same
+    thread`), fixed at the source (`check_same_thread=False` + a shared
+    `threading.Lock` in `projects/07-vector-db-chunks/src/chroma_store.py`)
+    rather than worked around. See `projects/23-agent-error-recovery/`,
+    39/39 new tests passing (repo-wide: 23 projects, 957 tests, all green
+    via `python3 scripts/ci_check.py` -- lint clean, secret scan clean).
+    *(Done — Day 17 AM)*
 35. [ ] Agent + RAG integration: an agent that uses the Phase 2 RAG pipeline as one of
     its tools, tested end-to-end.
 36. [ ] Planning agent: a task-decomposition agent that breaks a multi-step request into

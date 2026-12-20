@@ -56,6 +56,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -99,15 +100,37 @@ class Collection:
     compared by cosine similarity, not raw Euclidean distance.
     """
 
-    def __init__(self, conn: sqlite3.Connection, name: str, dim: int) -> None:
+    def __init__(self, conn: sqlite3.Connection, name: str, dim: int, lock: threading.Lock) -> None:
         self._conn = conn
         self.name = name
         self.dim = dim
+        # Milestone 34 ("agent error recovery") added a real, wall-clock
+        # tool-call timeout that runs each tool call in a worker thread
+        # (`projects/23-agent-error-recovery/src/timeout_wrapper.py`). That
+        # surfaced a real bug here: this collection's `sqlite3.Connection`
+        # was created in whichever thread first opened `ChromaLikeClient`
+        # (normally the main thread), and Python's `sqlite3` module refuses
+        # by default to let any *other* thread use a connection it didn't
+        # create ("SQLite objects created in a thread can only be used in
+        # that same thread"). `ChromaLikeClient` now opens its connection
+        # with `check_same_thread=False` (see below) to allow that, and
+        # `self._lock` (the one `threading.Lock` shared by every `Collection`
+        # pulled off the same `ChromaLikeClient`) serializes every actual
+        # use of the connection, since `sqlite3.Connection` objects are not
+        # safe for *concurrent* use from multiple threads even with that
+        # flag set. This portfolio never issues two tool calls against the
+        # same store concurrently (every agent built so far calls tools
+        # synchronously, one at a time -- see Milestone 20-22's `Tool`
+        # protocol), so the lock here is a correctness belt-and-suspenders
+        # measure for any future concurrent caller, not a fix for an
+        # observed race.
+        self._lock = lock
 
     def count(self) -> int:
-        row = self._conn.execute(
-            "SELECT COUNT(*) FROM chunks WHERE collection = ?", (self.name,)
-        ).fetchone()
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT COUNT(*) FROM chunks WHERE collection = ?", (self.name,)
+            ).fetchone()
         return int(row[0])
 
     def add(
@@ -144,58 +167,63 @@ class Collection:
         elif len(metadatas) != len(ids):
             raise ValueError("metadatas length must match ids length")
 
-        existing = {
-            row[0]
-            for row in self._conn.execute(
-                "SELECT id FROM chunks WHERE collection = ?", (self.name,)
-            ).fetchall()
-        }
-        clashing = existing & set(ids)
-        if clashing:
-            raise DuplicateIdError(f"id(s) already in collection {self.name!r}: {sorted(clashing)}")
+        with self._lock:
+            existing = {
+                row[0]
+                for row in self._conn.execute(
+                    "SELECT id FROM chunks WHERE collection = ?", (self.name,)
+                ).fetchall()
+            }
+            clashing = existing & set(ids)
+            if clashing:
+                raise DuplicateIdError(
+                    f"id(s) already in collection {self.name!r}: {sorted(clashing)}"
+                )
 
-        rows = [
-            (
-                ids[i],
-                self.name,
-                embeddings[i].astype(np.float64).tobytes(),
-                documents[i],
-                json.dumps(metadatas[i]),
+            rows = [
+                (
+                    ids[i],
+                    self.name,
+                    embeddings[i].astype(np.float64).tobytes(),
+                    documents[i],
+                    json.dumps(metadatas[i]),
+                )
+                for i in range(len(ids))
+            ]
+            self._conn.executemany(
+                "INSERT INTO chunks (id, collection, embedding, document, metadata) "
+                "VALUES (?, ?, ?, ?, ?)",
+                rows,
             )
-            for i in range(len(ids))
-        ]
-        self._conn.executemany(
-            "INSERT INTO chunks (id, collection, embedding, document, metadata) "
-            "VALUES (?, ?, ?, ?, ?)",
-            rows,
-        )
-        self._conn.commit()
+            self._conn.commit()
 
     def get(self, ids: list[str] | None = None) -> list[QueryResult]:
         """Fetch records by id (or every record in the collection if
         ``ids`` is omitted), with no similarity ranking — mirrors
         chromadb's ``Collection.get()``."""
-        if ids is None:
-            cursor = self._conn.execute(
-                "SELECT id, document, metadata FROM chunks WHERE collection = ?",
-                (self.name,),
-            )
-        else:
-            placeholders = ",".join("?" for _ in ids)
-            cursor = self._conn.execute(
-                f"SELECT id, document, metadata FROM chunks "  # noqa: S608
-                f"WHERE collection = ? AND id IN ({placeholders})",
-                (self.name, *ids),
-            )
-            # S608 false positive: the f-string only interpolates a fixed
-            # count of literal "?" placeholders (one per id); every actual
-            # value, including every id, is still passed as a real bound
-            # parameter via `execute`'s second argument, so there's no SQL
-            # injection surface here -- the same category of false positive
-            # Milestone 13's README documents for `hashlib.md5`-as-ETag.
+        with self._lock:
+            if ids is None:
+                cursor = self._conn.execute(
+                    "SELECT id, document, metadata FROM chunks WHERE collection = ?",
+                    (self.name,),
+                )
+            else:
+                placeholders = ",".join("?" for _ in ids)
+                cursor = self._conn.execute(
+                    f"SELECT id, document, metadata FROM chunks "  # noqa: S608
+                    f"WHERE collection = ? AND id IN ({placeholders})",
+                    (self.name, *ids),
+                )
+                # S608 false positive: the f-string only interpolates a fixed
+                # count of literal "?" placeholders (one per id); every actual
+                # value, including every id, is still passed as a real bound
+                # parameter via `execute`'s second argument, so there's no SQL
+                # injection surface here -- the same category of false positive
+                # Milestone 13's README documents for `hashlib.md5`-as-ETag.
+            fetched = cursor.fetchall()
         return [
             QueryResult(id=row[0], distance=0.0, document=row[1], metadata=json.loads(row[2]))
-            for row in cursor.fetchall()
+            for row in fetched
         ]
 
     def query(
@@ -225,10 +253,11 @@ class Collection:
                 f"got query dim={query_embeddings.shape[1]}"
             )
 
-        rows = self._conn.execute(
-            "SELECT id, embedding, document, metadata FROM chunks WHERE collection = ?",
-            (self.name,),
-        ).fetchall()
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT id, embedding, document, metadata FROM chunks WHERE collection = ?",
+                (self.name,),
+            ).fetchall()
         if not rows:
             raise CollectionEmptyError(
                 f"collection {self.name!r} is empty; call .add() before .query()"
@@ -283,7 +312,14 @@ class ChromaLikeClient:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._conn = sqlite3.connect(str(self.path))
+        # `check_same_thread=False`: see the long comment in `Collection.__init__`
+        # above (added for Milestone 34) -- a tool wrapped in a wall-clock
+        # timeout runs on a worker thread, not whichever thread opened this
+        # client, so the default same-thread-only restriction must be
+        # relaxed. `self._lock` (shared with every `Collection` this client
+        # hands out) is what keeps that safe.
+        self._conn = sqlite3.connect(str(self.path), check_same_thread=False)
+        self._lock = threading.Lock()
         self._conn.execute(
             """
             CREATE TABLE IF NOT EXISTS chunks (
@@ -307,29 +343,33 @@ class ChromaLikeClient:
         self._conn.commit()
 
     def get_or_create_collection(self, name: str, dim: int | None = None) -> Collection:
-        row = self._conn.execute(
-            "SELECT dim FROM collection_meta WHERE name = ?", (name,)
-        ).fetchone()
-        if row is not None:
-            existing_dim = int(row[0])
-            if dim is not None and dim != existing_dim:
-                raise DimensionMismatchError(
-                    f"collection {name!r} already exists with dim={existing_dim}, "
-                    f"requested dim={dim}"
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT dim FROM collection_meta WHERE name = ?", (name,)
+            ).fetchone()
+            if row is not None:
+                existing_dim = int(row[0])
+                if dim is not None and dim != existing_dim:
+                    raise DimensionMismatchError(
+                        f"collection {name!r} already exists with dim={existing_dim}, "
+                        f"requested dim={dim}"
+                    )
+                return Collection(self._conn, name, existing_dim, self._lock)
+            if dim is None:
+                raise ValueError(
+                    f"collection {name!r} does not exist yet; dim is required to create it"
                 )
-            return Collection(self._conn, name, existing_dim)
-        if dim is None:
-            raise ValueError(f"collection {name!r} does not exist yet; dim is required to create it")
-        self._conn.execute(
-            "INSERT INTO collection_meta (name, dim) VALUES (?, ?)", (name, dim)
-        )
-        self._conn.commit()
-        return Collection(self._conn, name, dim)
+            self._conn.execute(
+                "INSERT INTO collection_meta (name, dim) VALUES (?, ?)", (name, dim)
+            )
+            self._conn.commit()
+            return Collection(self._conn, name, dim, self._lock)
 
     def delete_collection(self, name: str) -> None:
-        self._conn.execute("DELETE FROM chunks WHERE collection = ?", (name,))
-        self._conn.execute("DELETE FROM collection_meta WHERE name = ?", (name,))
-        self._conn.commit()
+        with self._lock:
+            self._conn.execute("DELETE FROM chunks WHERE collection = ?", (name,))
+            self._conn.execute("DELETE FROM collection_meta WHERE name = ?", (name,))
+            self._conn.commit()
 
     def close(self) -> None:
         self._conn.close()
