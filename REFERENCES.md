@@ -757,3 +757,29 @@ verify-before-writing discipline as every other milestone's references.
   classes and a `fallback` node, proven by the parity test that runs both
   graphs over the same non-failing conversation and asserts identical
   routing/replies.
+
+## 2026-12-21 (AM) — Milestone 36 (planning agent: task decomposition)
+
+- [Python `re` module docs — lookahead assertions `(?=...)`](https://docs.python.org/3/library/re.html#regular-expression-syntax) —
+  the mechanism `task_decomposer.py`'s `_AND_OPENER_SPLIT_RE` uses to split
+  right before a recognized request-opener word (`"what"`, `"compute"`,
+  ...) while keeping that word as part of the *next* segment rather than
+  consuming/discarding it.
+- [Python `ast` module docs](https://docs.python.org/3/library/ast.html) —
+  reused understanding from Milestone 32's `calculator_tool.py` (not new
+  code here), relevant because `task_decomposer.py`'s numbered-list guard
+  against misreading `"2.5"` as a list marker is the same category of
+  "don't let a narrow syntactic pattern misfire on numeric text" problem
+  Milestone 32 solved for arithmetic parsing.
+- Milestone 34's own `projects/23-agent-error-recovery/src/recovery_graph.py`
+  / `recovery_access.py` (reached via Milestone 35's `integration_access.py`)
+  — read in full and reused completely unchanged as the single-turn graph
+  `PlanningAgent` calls once per decomposed sub-task, proven by the parity
+  test that asserts `PlanningAgent`'s single-sub-task reply is
+  byte-identical to calling `run_recovery_agent()` directly.
+- Milestone 31's `projects/20-tool-using-agent-basics/src/function_calling.py`
+  (`_looks_like_a_question`, `derive_topic_keywords`) — read in full while
+  investigating why two real demo sub-tasks fell through to `DirectReply`;
+  confirmed both were genuine, pre-existing gaps in that module's existing
+  logic (a keyword-substring miss, a question-phrase-match miss) rather
+  than anything introduced by this milestone's new decomposition layer.

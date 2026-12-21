@@ -420,8 +420,23 @@ Constraints for every milestone:
     13/16 -> 16/16. See `projects/24-agent-rag-integration/`, 56/56 new tests passing
     (repo-wide: 24 projects, 1,014 tests, all green via `python3 scripts/ci_check.py`
     -- lint clean, secret scan clean). *(Done — Day 17 PM)*
-36. [ ] Planning agent: a task-decomposition agent that breaks a multi-step request into
+36. [x] Planning agent: a task-decomposition agent that breaks a multi-step request into
     sub-tasks, tested on a few real multi-step prompts.
+    Built `task_decomposer.py` (a prioritized, single-strategy-wins
+    regex-based splitter: numbered list > semicolon > question-sentences >
+    "then" > "also" > "and"+opener-word, each with documented known
+    false-positive/negative limitations) and `PlanningAgent`
+    (`planning_agent.py`), which runs each decomposed sub-task through
+    Milestone 34's unchanged error-recovery graph and synthesizes a
+    numbered combined reply, with an exact single-sub-task pass-through so
+    it's a strict superset of the prior agent. Running the real demo
+    script surfaced two honest, pre-existing router gaps (a keyword miss
+    for "data leakage," a phrase-match miss for "tell me X" vs. "tell me
+    about X") rather than hiding them behind special-cased sub-task
+    handling. See `projects/25-planning-agent/`, 40/40 new tests passing
+    (repo-wide: 25 projects, 1,054 tests, all green via
+    `python3 scripts/ci_check.py` -- lint clean, secret scan clean).
+    *(Done — Day 18 AM)*
 37. [ ] Memory/state for agents: short-term conversational state across turns, tested for
     correct context carry-over and correct reset.
 38. [ ] Agent observability: structured tracing of each agent step (tool calls, inputs,

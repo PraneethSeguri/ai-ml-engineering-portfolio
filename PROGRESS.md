@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 35 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 36 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,139 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-21 (AM) — Milestone 36: Planning agent (task decomposition)
+
+**Milestone:** #36 on `ROADMAP.md` — "Planning agent: a task-decomposition
+agent that breaks a multi-step request into sub-tasks, tested on a few
+real multi-step prompts." Fresh scheduled session; cloned the repo fresh
+to `/home/claude/ai-ml-engineering-portfolio` (directory already existed
+from an earlier partial state — `git fetch origin`, `git checkout main`,
+`git reset --hard origin/main`, `git pull origin main` to guarantee the
+absolute latest commit rather than trusting a stale working tree), read
+README.md/ROADMAP.md/PROGRESS.md/LEARNING_VERIFICATION.md/REFERENCES.md in
+full, and ran `git log --oneline -40` + `git status` (clean, up to date at
+`54cb0bc`, Milestone 35). No AM entry existed yet for today, confirming
+this is the AM session; Milestone 35 was fully complete (not an
+incomplete/failed prior session needing recovery), so this session started
+fresh work on Milestone 36 per Step 2/3 of the standing instructions.
+
+**What was built:**
+- `projects/25-planning-agent/src/task_decomposer.py` — a deterministic,
+  rule-based message splitter: `decompose_into_subtasks()` tries six
+  strategies in priority order (numbered list → semicolons → multiple
+  "?"-terminated sentences → "then"/"and then" → "also" → "and" followed
+  by a recognized request-opener word like "what"/"compute") and uses the
+  first one that produces 2+ real, non-trivial segments, falling back to
+  the message unchanged if none fire. Deliberately picks **one** winning
+  strategy rather than chaining all of them (prevents a weak heuristic
+  from re-splitting a stronger strategy's already-correct output), guards
+  explicitly against misreading a decimal point (`"2.5"`) as a numbered-
+  list marker, and enforces a minimum real-segment length so a split that
+  would silently drop short real content (e.g. `"ok; <real question>"`)
+  falls back to returning the whole message intact instead.
+- `projects/25-planning-agent/src/planning_agent.py` — `PlanningAgent`,
+  which decomposes an incoming message, runs **each** sub-task through
+  Milestone 34's unchanged, compiled error-recovery graph (via
+  `planning_access.py`, which re-exports through Milestone 35's
+  `integration_access.py` → Milestone 34's `recovery_access.py`, the same
+  layered-wiring convention every milestone since 22 has used), and
+  synthesizes one numbered combined reply. A single-sub-task message is an
+  **exact** pass-through — `final_reply` is byte-identical to calling
+  Milestone 34's `run_recovery_agent()` directly — so `PlanningAgent` is a
+  strict superset of the prior agent's single-turn behavior, not a
+  separate, parallel one.
+- `projects/25-planning-agent/scripts/run_planning_demo.py` — runs 8 real
+  prompts (2 single-step control prompts + 6 genuinely multi-step ones,
+  one per decomposition strategy) end-to-end and writes the full real
+  output to `reports/planning_demo_report.json`.
+- `projects/25-planning-agent/README.md` — plain-language explanation,
+  Mermaid architecture diagram, implementation guide with real demo
+  output, honesty notes, and a 6-question interview-prep section.
+
+**A real, honest finding from running the demo (not fixed, documented):**
+Running the real 8-prompt demo surfaced that 2 of the 15 total sub-tasks
+executed correctly fell through to a plain `DirectReply` instead of a real
+tool answer: `"What is data leakage?"` (the derived topic-keyword list has
+no keyword matching "leakage"/"leak") and `"tell me what an embedding is"`
+(the existing `_looks_like_a_question()` check from Milestone 31 only
+recognizes the exact phrase `"tell me about"`, not a bare `"tell me"`).
+Both are genuine, pre-existing gaps in the Milestone 31/32 router, not
+bugs introduced by this milestone's decomposer — the decomposer correctly
+hands each sub-task to the router exactly as it would treat that text
+standalone, with no special-case leniency invented for it. Consistent with
+Milestone 35's own "puppy query" precedent, this is documented in the
+README's honesty notes rather than silently special-cased or hidden.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/25-planning-agent/`):
+
+```
+40 passed in 1.51s
+```
+
+28 tests cover `task_decomposer.py` directly (every strategy, the
+decimal-point guard, the minimum-segment-length fallback, and 2 tests that
+pin documented known limitations — a single-request "and" that should
+*not* split, and a single-request "also" that incorrectly *does* split,
+both as acknowledged, tested trade-offs rather than claimed-away). 12
+cover `PlanningAgent` end-to-end against the real `CalculatorTool` +
+`RagQueryTool` stack: exact single-step pass-through parity, multi-tool
+multi-step execution (2- and 3-sub-task prompts), sub-task order
+preservation, an out-of-domain sub-task correctly getting a `DirectReply`
+inside an otherwise multi-step request, dataclass serialization, and
+injecting a custom pre-built graph.
+
+**Real demo output** (`python3 scripts/run_planning_demo.py`, written to
+`reports/planning_demo_report.json`): all 8 prompts ran successfully (2
+correctly stayed single-step, 6 correctly decomposed into 2-3 sub-tasks
+each), 15 total sub-tasks executed, **all 15 came back `ok: true`**
+(including the 2 `DirectReply` sub-tasks discussed above, which are a
+correct outcome, not a failure).
+
+**Repo-wide verification:** `python3 scripts/ci_check.py` — all 25
+projects' lint + tests pass (1,054 tests total, up from 1,014 before this
+milestone), repo-wide secret scan clean.
+
+**Skills covered:** rule-based (non-LLM) multi-intent/multi-step message
+decomposition, prioritized "first strategy that fires wins" heuristic
+design vs. naively chaining every heuristic, designing a safe fallback for
+an ambiguous/low-confidence split rather than guessing, composing a new
+orchestration layer on top of an existing agent graph without modifying or
+duplicating it, and the discipline of surfacing a pre-existing limitation
+a new layer exposes rather than quietly routing around it.
+
+**Hands-on assignment for you (beginner-friendly, ~20-30 min):**
+1. `cd projects/25-planning-agent` and run `python3 -m pytest tests/ -v` —
+   confirm you see the same `40 passed`.
+2. Run `python3 scripts/run_planning_demo.py` and open
+   `reports/planning_demo_report.json`. Find the run for
+   `"What is overfitting? What is data leakage?"` — look at its
+   `subtask_results`. Why does the second sub-task have `tool_name: null`
+   even though "data leakage" is a real machine-learning topic?
+3. Open `src/task_decomposer.py` and find the `_REQUEST_OPENERS` tuple. In
+   your own words (2-3 sentences), explain why `"What is RAG and vector
+   databases in general?"` does *not* get split, and why that's a real,
+   acknowledged limitation rather than something this decomposer claims to
+   handle correctly.
+4. Open `tests/test_planning_agent.py` and find
+   `test_single_step_final_reply_matches_direct_graph_call`. Why does this
+   test matter for proving `PlanningAgent` doesn't change behavior for the
+   (probably much more common) case of an ordinary single-step message?
+
+Report back in chat what you found for #2 and #3 — that's what gets
+logged in `LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today. (Cosmetic
+note carried forward unchanged from 2026-12-04: the GitHub repo's default
+branch is still `connectivity-test` rather than `main`; automation is
+unaffected since every session targets `main` explicitly.)
+
+**Tomorrow (PM session):** Milestone 37 — "Memory/state for agents:
+short-term conversational state across turns, tested for correct context
+carry-over and correct reset."
+
+---
 
 ## 2026-12-20 (PM) — Milestone 35: Agent + RAG integration, tested end-to-end
 
