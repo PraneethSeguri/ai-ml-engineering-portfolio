@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 34 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 35 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,167 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-20 (PM) — Milestone 35: Agent + RAG integration, tested end-to-end
+
+**Milestone:** #35 on `ROADMAP.md` — "Agent + RAG integration: an agent
+that uses the Phase 2 RAG pipeline as one of its tools, tested
+end-to-end." Fresh scheduled session; cloned the repo fresh to
+`/home/claude/ai-ml-engineering-portfolio` (the directory already existed
+from a stale, unreachable earlier partial clone pointed at the
+`connectivity-test` branch — fetched `main` directly into it rather than
+deleting and re-cloning, since this environment's safety checks block a
+broad `rm -rf` of a working directory without explicit human approval),
+checked out `main`, ran `git pull origin main` (already up to date,
+working tree clean), read README.md/ROADMAP.md/PROGRESS.md/
+LEARNING_VERIFICATION.md/REFERENCES.md in full, and ran `git log --oneline
+-40` + `git status`. PROGRESS.md already had an AM entry for today
+(Milestone 34, commit `582f68f`), so this is today's PM session, picking
+up exactly where the AM session's own "Tomorrow (PM session)" note left
+off — no duplicate or restarted work.
+
+**Honest scoping, stated up front:** Milestones 31-34 already built the
+real agent-uses-RAG-as-a-tool integration (`RagQueryTool` wrapping the
+real, unmodified Milestone 25 Flask API via `test_client()`). This
+session did not re-wire that — it built the dedicated end-to-end
+verification layer the roadmap item actually calls for and that no
+earlier milestone had: a first-class test suite for the routing boundary,
+a direct-vs-routed consistency check, a realistic mixed multi-turn
+session, and a real latency/routing-accuracy benchmark.
+
+**What was built:**
+- `projects/24-agent-rag-integration/` —
+  - `src/integration_access.py` — wiring module reusing Milestone 34's
+    `recovery_graph` (the most capable agent built so far), Milestone 21's
+    `CalculatorTool`, Milestone 23's `RagQueryTool` access, and Milestone
+    18's hand-labeled `IN_DOMAIN_QUERIES`/`OUT_OF_DOMAIN_QUERIES`, all
+    unchanged.
+  - `src/integration_metrics.py` — small, dependency-free latency
+    measurement helpers (`timed_call`, `percentile`, `summarize_latencies`)
+    and `actual_tool_used()`, which reads back which real tool (if any)
+    the agent invoked for a turn from the graph's own final state.
+  - `tests/test_agent_rag_integration_e2e.py` (40 tests) — the real
+    in-domain query set routes to the real RAG tool with grounded
+    sources; the real out-of-domain set (minus one documented known
+    exception) never reaches the RAG tool at all (a stronger, earlier
+    guarantee than Milestone 29's pipeline-level guardrail); calculator
+    questions route to the calculator; a direct `RagQueryTool.call()` and
+    the same question routed through the full agent graph produce
+    byte-identical answer/sources/grounded results; a 6-turn mixed session
+    (RAG/calculator/chit-chat interleaved) routes every turn correctly;
+    and real, measured wall-clock latency for both the RAG path and the
+    calculator path, with a loose, non-flaky "no pathological hang" bound.
+  - `tests/test_integration_metrics.py` (16 tests) — unit tests for the
+    measurement helpers themselves, run in isolation from the real stack
+    they measure.
+  - `scripts/run_integration_benchmark.py` — runs the full real query sets
+    through the full real agent graph and writes
+    `reports/integration_benchmark.json` with real per-category latency
+    percentiles and routing accuracy.
+
+**A real pre-existing bug found and fixed, not worked around:** running
+the *complete* real in-domain query set through the full agent end-to-end
+— something no earlier milestone's test suite happened to do (Milestones
+32-34 each reused a handful of representative questions, not the full
+labeled set, to test tool selection and retry logic specifically) —
+surfaced a real routing gap: three genuinely in-domain questions about
+embeddings were silently answered without ever calling the real RAG tool.
+Root cause: the planner's keyword matcher
+(`_mentions_known_topic` in `projects/20-tool-using-agent-basics/src/
+function_calling.py`) does a plain substring check against corpus-derived
+keywords; the corpus document is titled "Embeddings" (plural), so the
+derived keyword `"embeddings"` never matches a user's singular
+`"embedding"`. Fixed at the source with a minimal, documented
+`_singular_variant()` helper (strips one trailing "s" off a keyword at
+least 4 characters, matches either form) — not a rewrite of the routing
+logic, and not a workaround papered over in this project's own code,
+since every agent since Milestone 31 shares that one function. Added a
+regression test directly to Milestone 20's own test suite
+(`test_singular_form_of_a_plural_corpus_keyword_still_routes_to_tool`),
+then re-ran the **entire repo's** test suite, not just the two projects
+touched, to confirm the fix was safe everywhere it's used — the same
+discipline Milestone 34 established for its own cross-milestone SQLite
+bug. Also found and fixed one unit bug in this project's own new code:
+`integration_metrics.percentile()` initially used `round()` to turn a
+fractional rank into an index, which is wrong for a `.5` rank because
+Python's `round()` is round-half-to-even (`round(2.5) == 2`, not `3`) —
+caught immediately by this module's own unit tests, fixed with
+`math.ceil`.
+
+**Tests run (real, not invented):**
+- `projects/24-agent-rag-integration`: `python3 -m pytest tests/ -v` →
+  **56 passed** (40 in `test_agent_rag_integration_e2e.py`, 16 in
+  `test_integration_metrics.py`). Six real failures were hit and fixed
+  mid-session before this final run: the three embedding-routing
+  failures (fixed by the `_singular_variant` source fix above) and three
+  `percentile`/`summarize_latencies` unit-test failures (fixed by the
+  `math.ceil` change above).
+- `projects/20-tool-using-agent-basics` (the project whose source was
+  changed): `python3 -m pytest tests/ -q` → **50 passed** (49 pre-existing
+  + 1 new regression test), confirming the fix didn't change any
+  pre-existing behavior.
+- Full repo-wide CI-style check, `python3 scripts/ci_check.py`, run after
+  the fix: **all 24 projects pass lint (ruff, clean) and tests (1,014
+  passed total across every project), plus a clean repo-wide secret
+  scan.** This is the authoritative verification for this session.
+- `python3 scripts/run_integration_benchmark.py` run directly: real
+  routing accuracy went from 13/16 (81.25%) on the in-domain set before
+  the fix to **16/16 (100%)** after it; the out-of-domain set routed
+  14/14 (100%, puppy-query exception reported separately as a known
+  limitation, same as Milestone 29's own carve-out); real measured
+  latency (in-process `test_client()` calls, not a real network hop):
+  RAG-path mean ≈1.8ms (p95 ≈4.5ms) vs. calculator-path mean ≈0.1ms
+  (p95 ≈0.2ms) — the RAG path is measurably, structurally slower, as
+  expected, and no call anywhere hit a pathological hang. Full numbers in
+  `projects/24-agent-rag-integration/reports/integration_benchmark.json`.
+
+**Skills covered:** designing a dedicated end-to-end test layer for an
+integration that already technically "works" (distinguishing "it ran"
+from "it's correct, consistent, and measured"); testing a routing/planning
+boundary against a full hand-labeled query set rather than a handful of
+representative examples, and why that's what actually surfaces a real
+edge case; a direct-vs-routed consistency check as a way to prove an
+orchestration layer is a transparent pass-through rather than a silent
+transformer of a real API's response; real wall-clock latency measurement
+and percentile reporting (and a concrete lesson in why `round()`'s
+banker's-rounding behavior is the wrong tool for nearest-rank
+percentiles); and, once again, finding and fixing a real bug at its
+source and re-verifying the whole repo rather than working around it
+locally.
+
+**Hands-on assignment for you (beginner-friendly, ~20-30 min):**
+1. `cd projects/24-agent-rag-integration` and run
+   `python3 -m pytest tests/ -v` — confirm you see the same `56 passed`.
+2. Run `python3 scripts/run_integration_benchmark.py` and open
+   `reports/integration_benchmark.json`. Compare `rag_in_domain.latency`
+   to `calculator.latency` — which is faster, and does that match what
+   you'd expect given that the RAG path makes a real (in-process) HTTP
+   call through the Milestone 25 Flask app while the calculator doesn't?
+3. Open `projects/20-tool-using-agent-basics/src/function_calling.py` and
+   find `_singular_variant`. In your own words (2-3 sentences): why does
+   it only strip a trailing "s" (not try to handle every English plural
+   irregularity), and why is that still a reasonable, honest trade-off
+   rather than a half-finished fix?
+4. Open `test_out_of_domain_queries_never_reach_the_rag_tool` in
+   `tests/test_agent_rag_integration_e2e.py` and then
+   `test_known_limitation_puppy_query_reaches_rag_tool_but_is_handled_
+   gracefully` right below it. Why does this project test the "known
+   limitation" case separately instead of either silently excluding it or
+   trying to force it to pass?
+
+Report back in chat what you found for #2 and #3 — that's what gets
+logged in `LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today. (Cosmetic
+note carried forward unchanged from 2026-12-04: the GitHub repo's default
+branch is still `connectivity-test` rather than `main`; automation is
+unaffected since every session targets `main` explicitly.)
+
+**Tomorrow (AM session):** Milestone 36 — "Planning agent: a
+task-decomposition agent that breaks a multi-step request into sub-tasks,
+tested on a few real multi-step prompts."
+
+---
 
 ## 2026-12-20 (AM) — Milestone 34: agent error recovery (timeout + bad output + fallback)
 

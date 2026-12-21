@@ -57,6 +57,19 @@ class TestRoutingDecision:
         plan = _planner().plan("I really love rag music.")
         assert isinstance(plan, DirectReply)
 
+    def test_singular_form_of_a_plural_corpus_keyword_still_routes_to_tool(self) -> None:
+        # Regression test for a real gap Milestone 35's dedicated agent+RAG
+        # routing tests found: the corpus derives the plural keyword
+        # "embeddings" (from a document titled "Embeddings"), but a real
+        # user question singular-izes it ("What is a text embedding?").
+        # Before the `_singular_variant` fix in `function_calling.py`, the
+        # plain substring check `"embeddings" in lowered` missed this
+        # entirely and silently sent the question to `DirectReply` instead
+        # of the real RAG tool.
+        plan = _planner().plan("What is a text embedding and what does it represent?")
+        assert isinstance(plan, FunctionCall)
+        assert plan.name == "query_knowledge_base"
+
 
 class TestArgumentExtraction:
     def test_plain_question_extracts_question_only(self) -> None:

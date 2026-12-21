@@ -406,8 +406,20 @@ Constraints for every milestone:
     39/39 new tests passing (repo-wide: 23 projects, 957 tests, all green
     via `python3 scripts/ci_check.py` -- lint clean, secret scan clean).
     *(Done — Day 17 AM)*
-35. [ ] Agent + RAG integration: an agent that uses the Phase 2 RAG pipeline as one of
-    its tools, tested end-to-end.
+35. [x] Agent + RAG integration: an agent that uses the Phase 2 RAG pipeline as one of
+    its tools, tested end-to-end. Honest finding: Milestones 31-34 already built the
+    integration itself (`RagQueryTool` wraps the real Milestone 25 Flask API); this
+    milestone's real, new work is a dedicated end-to-end test suite (routing-boundary
+    tests against the full hand-labeled query set, a direct-vs-routed consistency
+    check, a mixed multi-turn session) and a real latency/routing-accuracy benchmark.
+    Running the full in-domain query set end-to-end (never done before) found and fixed
+    a real routing bug: a corpus-derived plural keyword ("embeddings") never matched a
+    real singular question ("What is a text embedding?"), fixed at the source in
+    `projects/20-tool-using-agent-basics/src/function_calling.py` with a minimal,
+    tested `_singular_variant` helper. Routing accuracy on the real in-domain set went
+    13/16 -> 16/16. See `projects/24-agent-rag-integration/`, 56/56 new tests passing
+    (repo-wide: 24 projects, 1,014 tests, all green via `python3 scripts/ci_check.py`
+    -- lint clean, secret scan clean). *(Done — Day 17 PM)*
 36. [ ] Planning agent: a task-decomposition agent that breaks a multi-step request into
     sub-tasks, tested on a few real multi-step prompts.
 37. [ ] Memory/state for agents: short-term conversational state across turns, tested for

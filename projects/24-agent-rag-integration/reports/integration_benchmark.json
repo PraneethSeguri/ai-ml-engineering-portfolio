@@ -1,0 +1,51 @@
+{
+  "milestone": 35,
+  "description": "Agent + RAG integration -- dedicated end-to-end latency and tool-routing benchmark against the real Milestone 25 RAG API and the real Milestone 21 calculator tool, via the full Milestone 34 recovery-agent graph.",
+  "rag_in_domain": {
+    "expected_tool": "query_knowledge_base",
+    "sample_size": 16,
+    "correctly_routed": 16,
+    "routing_accuracy": 1.0,
+    "latency": {
+      "count": 16,
+      "min_s": 0.001551,
+      "mean_s": 0.001798,
+      "p50_s": 0.00159,
+      "p95_s": 0.004471,
+      "max_s": 0.004471
+    }
+  },
+  "calculator": {
+    "expected_tool": "calculate",
+    "sample_size": 8,
+    "correctly_routed": 8,
+    "routing_accuracy": 1.0,
+    "latency": {
+      "count": 8,
+      "min_s": 6.9e-05,
+      "mean_s": 0.000109,
+      "p50_s": 9.5e-05,
+      "p95_s": 0.00021,
+      "max_s": 0.00021
+    }
+  },
+  "out_of_domain_direct_reply": {
+    "expected_tool": "direct_reply",
+    "sample_size": 14,
+    "correctly_routed": 14,
+    "routing_accuracy": 1.0,
+    "latency": {
+      "count": 14,
+      "min_s": 5e-06,
+      "mean_s": 7e-06,
+      "p50_s": 5e-06,
+      "p95_s": 1.7e-05,
+      "max_s": 1.7e-05
+    }
+  },
+  "known_limitation_puppy_query": {
+    "query": "How do I train my new puppy to stop barking at the mailman?",
+    "actual_tool_used": "query_knowledge_base",
+    "note": "coincidental vocabulary overlap ('train', 'new', 'stop') with the real corpus causes the planner to call the real RAG tool for this everyday, out-of-domain question -- same documented limitation Milestone 29's guardrail evaluation carves out for the pipeline layer. Routing accuracy above excludes this case rather than silently passing or failing on it."
+  }
+}

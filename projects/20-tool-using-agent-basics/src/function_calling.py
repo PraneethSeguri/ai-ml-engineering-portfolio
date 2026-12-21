@@ -115,9 +115,42 @@ def _looks_like_a_question(message: str) -> bool:
     return any(lowered.startswith(phrase) for phrase in _QUESTION_PHRASES)
 
 
+def _singular_variant(keyword: str) -> str | None:
+    """A simple, deliberately narrow singular form of a plural keyword
+    (`"embeddings"` -> `"embedding"`), or `None` if `keyword` doesn't look
+    like a plain plural. This is not a real stemmer -- it only strips one
+    trailing "s" off a keyword at least 4 characters long, which is exactly
+    enough to catch the real, documented gap this fixes (a corpus document
+    titled e.g. "Embeddings" derives the keyword `"embeddings"`, but a real
+    user question singular-izes it: "What is a text *embedding*?"), without
+    reaching for a dependency or risking stripping a meaningful trailing "s"
+    off a short keyword (e.g. "rag", len 3, is excluded by the length
+    check).
+    """
+    if len(keyword) > 3 and keyword.endswith("s"):
+        return keyword[:-1]
+    return None
+
+
 def _mentions_known_topic(message: str, known_topic_keywords: frozenset[str]) -> bool:
+    """True if `message` contains one of `known_topic_keywords`, matching
+    either the keyword exactly as derived from the corpus or its singular
+    form (see `_singular_variant`) -- a real, documented gap this closes:
+    without it, a corpus-derived plural keyword like `"embeddings"` never
+    matched a genuinely in-domain singular question like "What is a text
+    embedding?", silently sending it to `DirectReply` instead of the real
+    RAG tool. Found by Milestone 35's dedicated end-to-end routing tests
+    run against the full, real in-domain query set -- no earlier milestone
+    happened to test routing with a singular-form embedding question.
+    """
     lowered = message.lower()
-    return any(keyword in lowered for keyword in known_topic_keywords)
+    for keyword in known_topic_keywords:
+        if keyword in lowered:
+            return True
+        singular = _singular_variant(keyword)
+        if singular is not None and singular in lowered:
+            return True
+    return False
 
 
 class FunctionCallPlanner:
