@@ -454,8 +454,26 @@ Constraints for every milestone:
     unmodified Milestone 31/32 router, reproduced directly against
     `PlanningAgent` alone. See `projects/26-agent-memory/`, 53/53 new
     tests passing. *(Done — Day 18 PM)*
-38. [ ] Agent observability: structured tracing of each agent step (tool calls, inputs,
+38. [x] Agent observability: structured tracing of each agent step (tool calls, inputs,
     outputs) for debuggability, tested for completeness.
+    Built `Tracer`/`TraceEvent` (an append-only, JSON-serializable
+    structured log of timestamped steps) and `TracedTool`, a transparent
+    wrapper around any real tool slotted into Milestone 36's one existing
+    caller-supplied-`tools` seam (`build_default_planning_agent`) with zero
+    changes to any Milestones 31-37 code. `ObservableAgent` wraps a fresh
+    `PlanningAgent` built from `TracedTool`-wrapped tools and records
+    `decompose`/`tool_call`/`subtask_result`/`final_reply` steps per run.
+    Completeness proven the honest way: a `FlakyTool` test double counts
+    its own real invocations independently of the tracer, and the real
+    number of `tool_call` trace events (including every retry attempt) is
+    asserted equal to that ground-truth counter, for both the
+    retry-then-succeed and retries-exhausted paths -- stronger than an
+    "at least one event" check. A parity test also proves tracing changes
+    nothing: a traced and an untraced run of the same message produce a
+    byte-identical `PlanningResult`. See `projects/27-agent-observability/`,
+    17/17 new tests passing (repo-wide: 27 projects, all green via
+    `python3 scripts/ci_check.py` -- lint clean, secret scan clean).
+    *(Done — Day 19 AM)*
 39. [ ] MLOps: model/version registry for the agents' underlying models/prompts
     (lightweight, local), with tests for correct version resolution.
 40. [ ] API layer for the Phase 3 agent (FastAPI), tested like Milestone 25.

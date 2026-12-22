@@ -800,3 +800,29 @@ verify-before-writing discipline as every other milestone's references.
   as, which Milestone 37's `conversational_agent.py` parses the numeric
   result back out of rather than reaching past `SubtaskResult` into a raw,
   unexposed `ToolResult`.
+- [OpenTelemetry Semantic Conventions for Generative AI
+  systems](https://opentelemetry.io/docs/specs/semconv/gen-ai/) — read for
+  Milestone 38's `Tracer`/`TraceEvent` design (the span/trace mental model:
+  a named step with start/end time, structured attributes, and a
+  success/failure status), as the real-world convention this project's
+  from-scratch structured tracing mirrors the shape of, without a hosted
+  OpenTelemetry collector reachable in this offline environment.
+- [LangSmith tracing concepts](https://docs.smith.langchain.com/old/tracing)
+  and [Langfuse tracing
+  docs](https://langfuse.com/docs/tracing) — read for the general
+  "trace = ordered spans with inputs/outputs per agent step" model real
+  production LLM-ops tooling uses, which Milestone 38's `ObservableAgent`
+  reproduces the shape of (without either hosted service, both unreachable
+  from this offline environment).
+- Milestone 36's own `projects/25-planning-agent/src/planning_agent.py`
+  (`build_default_planning_agent`) — read closely to confirm it was the one
+  existing function across Milestones 31-37 that already accepted a
+  caller-supplied `tools` dict, which is the exact seam Milestone 38's
+  `TracedTool`-wrapped tools are slotted into with zero edits to any
+  earlier milestone's code.
+- Milestone 33/34's own `FlakyTool` test fixture
+  (`projects/23-agent-error-recovery/tests/test_recovery_graph.py`) — read
+  and reused (same shape, not copied source) as Milestone 38's own
+  `FlakyTool` double in `tests/test_observable_agent.py`, specifically for
+  its `.calls` counter as the independent ground truth a trace's
+  `tool_call` event count is checked against.

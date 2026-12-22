@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 37 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 38 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,142 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-22 (AM) — Milestone 38: Agent observability (structured step tracing)
+
+**Milestone:** #38 on `ROADMAP.md` — "Agent observability: structured
+tracing of each agent step (tool calls, inputs, outputs) for
+debuggability, tested for completeness." Fresh scheduled session; the
+working directory already held a clone of this repo (pointed at a
+detached `connectivity-test` ref, same recurring environment quirk noted
+in the 2026-12-21 PM entry below — this environment's safety check blocks
+deleting a working directory without live human approval, so instead of
+`rm -rf`+re-clone, ran `git fetch origin`, `git checkout main`,
+`git pull origin main` directly in place). Read README.md/ROADMAP.md/
+PROGRESS.md/LEARNING_VERIFICATION.md/REFERENCES.md in full and ran
+`git log --oneline -40` + `git status` (clean, up to date at `5600ae8`,
+Milestone 37 PM). PROGRESS.md had no `2026-12-22` entry yet, confirming
+this is today's AM session, and Milestone 37 was a real, fully-complete
+session (not an incomplete one needing recovery) — so this session starts
+fresh on Milestone 38, the next unstarted item.
+
+**What was built:**
+- `projects/27-agent-observability/src/tracer.py` — `Tracer`/`TraceEvent`:
+  an append-only, JSON-serializable structured log. `Tracer.step(step_type,
+  label, inputs)` is a context manager; the caller fills in the yielded
+  object's `outputs`/`ok`/`error` as real work completes, and on exit a
+  frozen `TraceEvent` is appended with a real wall-clock timestamp and a
+  real measured duration (`time.perf_counter()`). An exception inside a
+  step is recorded as a failed event and re-raised unchanged — tracing
+  never swallows a real error.
+- `projects/27-agent-observability/src/traced_tool.py` — `TracedTool`:
+  wraps any real tool (`CalculatorTool`, `RagQueryTool`, or a test double)
+  transparently (`.spec` passes through unchanged) and records one
+  `"tool_call"` trace event per real `.call()` — the piece that makes every
+  retry attempt visible, since Milestone 34's `execute_tool_node` calls
+  `tool.call()` from inside a private closure with no public hook, but a
+  `TracedTool` *is* the tool from the graph's point of view.
+- `projects/27-agent-observability/src/observable_agent.py` —
+  `ObservableAgent`: builds a fresh `PlanningAgent` via Milestone 36's
+  completely unchanged `build_default_planning_agent(tools, max_retries)`
+  — the one existing seam in the whole Milestones-31-37 chain that already
+  accepts caller-supplied tools — wired with `TracedTool`-wrapped tools,
+  and records `decompose`/`subtask_result`/`final_reply` steps around each
+  `.run()` call. Zero lines changed in Milestones 31-37's own code.
+- `projects/27-agent-observability/src/observability_access.py` — the
+  usual cross-project import-wiring module, reaching Milestone 36's
+  `build_default_planning_agent` via Milestone 37's `memory_access.py`.
+- `projects/27-agent-observability/scripts/run_observability_demo.py` —
+  real demo (small talk, single tool call, multi-step message, and a
+  retried-then-recovered tool call via a `FlakyTool` double), writing the
+  full structured trace to `reports/observability_demo_trace.json`.
+
+**Completeness, proven against ground truth, not just existence:** the
+real, interesting risk for a tracer is silently dropping or double-logging
+an event during a retry. `tests/test_observable_agent.py::test_retried_tool_call_produces_one_trace_event_per_real_attempt`
+wraps a real `CalculatorTool` in a `FlakyTool` double (same shape as
+Milestones 33/34's own fixture) that counts its own real invocations
+independently of the tracer (`flaky.calls`), then asserts the number of
+recorded `"tool_call"` events exactly equals that counter — for both the
+retry-then-succeed case (2 calls: 1 failure + 1 success) and the
+retries-exhausted case (2 calls, `max_retries=2`, both failures, the graph
+still falls back gracefully). A separate parity test,
+`test_traced_and_untraced_runs_agree_on_the_final_reply`, proves tracing
+changes nothing: a traced and an untraced run of the identical message
+produce a byte-identical `PlanningResult.to_dict()`.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/27-agent-observability/`):
+
+```
+collected 17 items
+
+tests/test_observable_agent.py::test_traced_and_untraced_runs_agree_on_the_final_reply PASSED
+tests/test_observable_agent.py::test_single_successful_tool_call_produces_exactly_one_tool_call_event PASSED
+tests/test_observable_agent.py::test_retried_tool_call_produces_one_trace_event_per_real_attempt PASSED
+tests/test_observable_agent.py::test_retries_exhausted_still_traces_every_real_attempt PASSED
+tests/test_observable_agent.py::test_small_talk_turn_produces_zero_tool_call_events PASSED
+tests/test_observable_agent.py::test_multi_step_message_traces_one_subtask_result_per_real_subtask_in_order PASSED
+tests/test_observable_agent.py::test_run_returns_a_json_serializable_self_contained_trace_slice PASSED
+tests/test_traced_tool.py::test_traced_tool_spec_passes_through_unchanged PASSED
+tests/test_traced_tool.py::test_successful_call_is_traced_with_real_inputs_and_outputs PASSED
+tests/test_traced_tool.py::test_failed_call_is_traced_with_the_real_error_and_the_real_result_still_returned PASSED
+tests/test_traced_tool.py::test_multiple_calls_on_the_same_traced_tool_each_get_their_own_event_in_order PASSED
+tests/test_tracer.py::test_step_records_one_event_with_real_timing_and_sequence PASSED
+tests/test_tracer.py::test_sequence_numbers_increase_monotonically_and_survive_reset PASSED
+tests/test_tracer.py::test_an_exception_inside_a_step_is_recorded_as_failed_and_reraised PASSED
+tests/test_tracer.py::test_events_of_filters_by_step_type_preserving_order PASSED
+tests/test_tracer.py::test_to_dict_and_write_json_round_trip PASSED
+tests/test_tracer.py::test_json_safe_handles_to_dict_objects_and_non_jsonable_fallback PASSED
+
+17 passed in 2.77s
+```
+
+Repo-wide, `python3 scripts/ci_check.py` (from the repo root) ran lint +
+tests for all 27 projects (auto-discovered) plus the repo-wide secret
+scan: **all green** — every one of Milestones 1-37's existing tests still
+passes unchanged, confirming this milestone's new code genuinely added
+nothing invasive. One real lint finding during the session (`ruff`'s
+`UP017`, preferring `datetime.UTC` over `datetime.timezone.utc`) was fixed
+at the source in `tracer.py` before the final green run, not worked
+around.
+
+**Skills covered:** structured/observable tracing design for multi-step
+agent pipelines; the span/trace mental model real LLM-ops tooling
+(LangSmith, Langfuse, OpenTelemetry GenAI conventions) uses; non-invasive
+instrumentation via wrapping at an existing extension seam instead of
+editing lower-layer code; writing a completeness test against an
+independent ground-truth counter rather than a weaker "at least one event"
+check; context-manager-based instrumentation that still correctly records
+and re-raises on failure; JSON-safe serialization of arbitrary structured
+objects for a real log/report file.
+
+**Hands-on assignment for you (beginner-friendly, ~15-20 min):**
+1. `cd projects/27-agent-observability`, run
+   `python3 scripts/run_observability_demo.py`, then open
+   `reports/observability_demo_trace.json`. Find the `retry_demo` section
+   and look at its two `tool_call` events — what's different between them
+   besides `ok`?
+2. Open `tests/test_observable_agent.py` and read
+   `test_retries_exhausted_still_traces_every_real_attempt`. With
+   `max_retries=2` and a tool that always fails, why are there exactly 2
+   `tool_call` events rather than, say, 3 or unlimited? (Hint: look at
+   `route_after_tool` in Milestone 34's `recovery_graph.py`.)
+3. In `src/observable_agent.py`, read the docstring's "What's live vs.
+   what's reconstructed" section. In your own words, explain why a
+   `"decompose"` event's timestamp is less precise than a `"tool_call"`
+   event's timestamp, and why that's an honest trade-off rather than a bug.
+
+Report back in chat what you found — that's what gets logged in
+`LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today.
+
+**Tomorrow (PM session):** Phase 3 continues — Milestone 39, a lightweight
+local model/prompt version registry for the agents built in Milestones
+31-38, with tests for correct version resolution.
+
+---
 
 ## 2026-12-21 (PM) — Milestone 37: Memory/state for agents (short-term conversational context)
 

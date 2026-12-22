@@ -1,0 +1,467 @@
+{
+  "runs": [
+    {
+      "result": {
+        "original_message": "hi there!",
+        "subtasks": [
+          "hi there!"
+        ],
+        "is_multi_step": false,
+        "subtask_results": [
+          {
+            "subtask": "hi there!",
+            "tool_name": null,
+            "ok": true,
+            "reply": "Hi! I can answer questions about the indexed machine-learning knowledge base, or evaluate arithmetic expressions -- ask me anything in either of those areas.",
+            "retries_exhausted": false
+          }
+        ],
+        "final_reply": "Hi! I can answer questions about the indexed machine-learning knowledge base, or evaluate arithmetic expressions -- ask me anything in either of those areas."
+      },
+      "trace": [
+        {
+          "seq": 1,
+          "step_type": "decompose",
+          "label": "decompose_into_subtasks",
+          "inputs": {
+            "message": "hi there!"
+          },
+          "outputs": {
+            "subtasks": [
+              "hi there!"
+            ],
+            "is_multi_step": false
+          },
+          "ok": true,
+          "error": null,
+          "start_iso": "2026-12-22T13:20:22.697647+00:00",
+          "duration_ms": 0.07
+        },
+        {
+          "seq": 2,
+          "step_type": "subtask_result",
+          "label": "subtask[0]",
+          "inputs": {
+            "subtask": "hi there!",
+            "index": 0
+          },
+          "outputs": {
+            "subtask": "hi there!",
+            "tool_name": null,
+            "ok": true,
+            "reply": "Hi! I can answer questions about the indexed machine-learning knowledge base, or evaluate arithmetic expressions -- ask me anything in either of those areas.",
+            "retries_exhausted": false
+          },
+          "ok": true,
+          "error": null,
+          "start_iso": "2026-12-22T13:20:22.697740+00:00",
+          "duration_ms": 0.002
+        },
+        {
+          "seq": 3,
+          "step_type": "final_reply",
+          "label": "final_reply",
+          "inputs": {
+            "message": "hi there!"
+          },
+          "outputs": {
+            "final_reply": "Hi! I can answer questions about the indexed machine-learning knowledge base, or evaluate arithmetic expressions -- ask me anything in either of those areas.",
+            "is_multi_step": false
+          },
+          "ok": true,
+          "error": null,
+          "start_iso": "2026-12-22T13:20:22.697752+00:00",
+          "duration_ms": 0.001
+        }
+      ]
+    },
+    {
+      "result": {
+        "original_message": "What is 12 * 4?",
+        "subtasks": [
+          "What is 12 * 4?"
+        ],
+        "is_multi_step": false,
+        "subtask_results": [
+          {
+            "subtask": "What is 12 * 4?",
+            "tool_name": "calculate",
+            "ok": true,
+            "reply": "12 * 4 = 48",
+            "retries_exhausted": false
+          }
+        ],
+        "final_reply": "12 * 4 = 48"
+      },
+      "trace": [
+        {
+          "seq": 4,
+          "step_type": "tool_call",
+          "label": "calculate",
+          "inputs": {
+            "tool_name": "calculate",
+            "arguments": {
+              "expression": "12 * 4"
+            }
+          },
+          "outputs": {
+            "tool_name": "calculate",
+            "arguments": {
+              "expression": "12 * 4"
+            },
+            "ok": true,
+            "output": {
+              "expression": "12 * 4",
+              "result": 48
+            },
+            "error": null
+          },
+          "ok": true,
+          "error": null,
+          "start_iso": "2026-12-22T13:20:22.698514+00:00",
+          "duration_ms": 0.095
+        },
+        {
+          "seq": 5,
+          "step_type": "decompose",
+          "label": "decompose_into_subtasks",
+          "inputs": {
+            "message": "What is 12 * 4?"
+          },
+          "outputs": {
+            "subtasks": [
+              "What is 12 * 4?"
+            ],
+            "is_multi_step": false
+          },
+          "ok": true,
+          "error": null,
+          "start_iso": "2026-12-22T13:20:22.697902+00:00",
+          "duration_ms": 0.863
+        },
+        {
+          "seq": 6,
+          "step_type": "subtask_result",
+          "label": "subtask[0]",
+          "inputs": {
+            "subtask": "What is 12 * 4?",
+            "index": 0
+          },
+          "outputs": {
+            "subtask": "What is 12 * 4?",
+            "tool_name": "calculate",
+            "ok": true,
+            "reply": "12 * 4 = 48",
+            "retries_exhausted": false
+          },
+          "ok": true,
+          "error": null,
+          "start_iso": "2026-12-22T13:20:22.698788+00:00",
+          "duration_ms": 0.003
+        },
+        {
+          "seq": 7,
+          "step_type": "final_reply",
+          "label": "final_reply",
+          "inputs": {
+            "message": "What is 12 * 4?"
+          },
+          "outputs": {
+            "final_reply": "12 * 4 = 48",
+            "is_multi_step": false
+          },
+          "ok": true,
+          "error": null,
+          "start_iso": "2026-12-22T13:20:22.698799+00:00",
+          "duration_ms": 0.001
+        }
+      ]
+    },
+    {
+      "result": {
+        "original_message": "What is 2 + 2? Also, what is retrieval-augmented generation?",
+        "subtasks": [
+          "What is 2 + 2?",
+          "Also, what is retrieval-augmented generation?"
+        ],
+        "is_multi_step": true,
+        "subtask_results": [
+          {
+            "subtask": "What is 2 + 2?",
+            "tool_name": "calculate",
+            "ok": true,
+            "reply": "2 + 2 = 4",
+            "retries_exhausted": false
+          },
+          {
+            "subtask": "Also, what is retrieval-augmented generation?",
+            "tool_name": "query_knowledge_base",
+            "ok": true,
+            "reply": "Retrieval-Augmented Generation, or RAG, is a pattern for building systems that answer questions using a large language model plus an external knowledge source, instead of relying only on what the model memorized during training. The quality of a RAG system depends heavily on the quality of its chunking and retrieval step: if the wrong chunks are retrieved, even a perfect language model will generate a confidently wrong answer, which is why a RAG evaluation harness that measures retrieval precision and recall separately from generation quality (planned for Milestone 20 in this repository's roadmap) matters so much in practice. [Retrieval-Augmented Generation (RAG)]\n\nSource(s): Retrieval-Augmented Generation (RAG)",
+            "retries_exhausted": false
+          }
+        ],
+        "final_reply": "1. 2 + 2 = 4\n2. Retrieval-Augmented Generation, or RAG, is a pattern for building systems that answer questions using a large language model plus an external knowledge source, instead of relying only on what the model memorized during training. The quality of a RAG system depends heavily on the quality of its chunking and retrieval step: if the wrong chunks are retrieved, even a perfect language model will generate a confidently wrong answer, which is why a RAG evaluation harness that measures retrieval precision and recall separately from generation quality (planned for Milestone 20 in this repository's roadmap) matters so much in practice. [Retrieval-Augmented Generation (RAG)]\n\nSource(s): Retrieval-Augmented Generation (RAG)"
+      },
+      "trace": [
+        {
+          "seq": 8,
+          "step_type": "tool_call",
+          "label": "calculate",
+          "inputs": {
+            "tool_name": "calculate",
+            "arguments": {
+              "expression": "2 + 2"
+            }
+          },
+          "outputs": {
+            "tool_name": "calculate",
+            "arguments": {
+              "expression": "2 + 2"
+            },
+            "ok": true,
+            "output": {
+              "expression": "2 + 2",
+              "result": 4
+            },
+            "error": null
+          },
+          "ok": true,
+          "error": null,
+          "start_iso": "2026-12-22T13:20:22.699098+00:00",
+          "duration_ms": 0.051
+        },
+        {
+          "seq": 9,
+          "step_type": "tool_call",
+          "label": "query_knowledge_base",
+          "inputs": {
+            "tool_name": "query_knowledge_base",
+            "arguments": {
+              "question": "Also, what is retrieval-augmented generation?"
+            }
+          },
+          "outputs": {
+            "tool_name": "query_knowledge_base",
+            "arguments": {
+              "question": "Also, what is retrieval-augmented generation?"
+            },
+            "ok": true,
+            "output": {
+              "answer": "Retrieval-Augmented Generation, or RAG, is a pattern for building systems that answer questions using a large language model plus an external knowledge source, instead of relying only on what the model memorized during training. The quality of a RAG system depends heavily on the quality of its chunking and retrieval step: if the wrong chunks are retrieved, even a perfect language model will generate a confidently wrong answer, which is why a RAG evaluation harness that measures retrieval precision and recall separately from generation quality (planned for Milestone 20 in this repository's roadmap) matters so much in practice. [Retrieval-Augmented Generation (RAG)]",
+              "engine": "imperative",
+              "grounded": true,
+              "question": "Also, what is retrieval-augmented generation?",
+              "sources": [
+                "Retrieval-Augmented Generation (RAG)"
+              ],
+              "supporting_sentences": [
+                "Retrieval-Augmented Generation, or RAG, is a pattern for building systems that answer questions using a large language model plus an external knowledge source, instead of relying only on what the model memorized during training.",
+                "The quality of a RAG system depends heavily on the quality of its chunking and retrieval step: if the wrong chunks are retrieved, even a perfect language model will generate a confidently wrong answer, which is why a RAG evaluation harness that measures retrieval precision and recall separately from generation quality (planned for Milestone 20 in this repository's roadmap) matters so much in practice."
+              ]
+            },
+            "error": null
+          },
+          "ok": true,
+          "error": null,
+          "start_iso": "2026-12-22T13:20:22.699425+00:00",
+          "duration_ms": 5.807
+        },
+        {
+          "seq": 10,
+          "step_type": "decompose",
+          "label": "decompose_into_subtasks",
+          "inputs": {
+            "message": "What is 2 + 2? Also, what is retrieval-augmented generation?"
+          },
+          "outputs": {
+            "subtasks": [
+              "What is 2 + 2?",
+              "Also, what is retrieval-augmented generation?"
+            ],
+            "is_multi_step": true
+          },
+          "ok": true,
+          "error": null,
+          "start_iso": "2026-12-22T13:20:22.698936+00:00",
+          "duration_ms": 6.456
+        },
+        {
+          "seq": 11,
+          "step_type": "subtask_result",
+          "label": "subtask[0]",
+          "inputs": {
+            "subtask": "What is 2 + 2?",
+            "index": 0
+          },
+          "outputs": {
+            "subtask": "What is 2 + 2?",
+            "tool_name": "calculate",
+            "ok": true,
+            "reply": "2 + 2 = 4",
+            "retries_exhausted": false
+          },
+          "ok": true,
+          "error": null,
+          "start_iso": "2026-12-22T13:20:22.705414+00:00",
+          "duration_ms": 0.002
+        },
+        {
+          "seq": 12,
+          "step_type": "subtask_result",
+          "label": "subtask[1]",
+          "inputs": {
+            "subtask": "Also, what is retrieval-augmented generation?",
+            "index": 1
+          },
+          "outputs": {
+            "subtask": "Also, what is retrieval-augmented generation?",
+            "tool_name": "query_knowledge_base",
+            "ok": true,
+            "reply": "Retrieval-Augmented Generation, or RAG, is a pattern for building systems that answer questions using a large language model plus an external knowledge source, instead of relying only on what the model memorized during training. The quality of a RAG system depends heavily on the quality of its chunking and retrieval step: if the wrong chunks are retrieved, even a perfect language model will generate a confidently wrong answer, which is why a RAG evaluation harness that measures retrieval precision and recall separately from generation quality (planned for Milestone 20 in this repository's roadmap) matters so much in practice. [Retrieval-Augmented Generation (RAG)]\n\nSource(s): Retrieval-Augmented Generation (RAG)",
+            "retries_exhausted": false
+          },
+          "ok": true,
+          "error": null,
+          "start_iso": "2026-12-22T13:20:22.705427+00:00",
+          "duration_ms": 0.001
+        },
+        {
+          "seq": 13,
+          "step_type": "final_reply",
+          "label": "final_reply",
+          "inputs": {
+            "message": "What is 2 + 2? Also, what is retrieval-augmented generation?"
+          },
+          "outputs": {
+            "final_reply": "1. 2 + 2 = 4\n2. Retrieval-Augmented Generation, or RAG, is a pattern for building systems that answer questions using a large language model plus an external knowledge source, instead of relying only on what the model memorized during training. The quality of a RAG system depends heavily on the quality of its chunking and retrieval step: if the wrong chunks are retrieved, even a perfect language model will generate a confidently wrong answer, which is why a RAG evaluation harness that measures retrieval precision and recall separately from generation quality (planned for Milestone 20 in this repository's roadmap) matters so much in practice. [Retrieval-Augmented Generation (RAG)]\n\nSource(s): Retrieval-Augmented Generation (RAG)",
+            "is_multi_step": true
+          },
+          "ok": true,
+          "error": null,
+          "start_iso": "2026-12-22T13:20:22.705433+00:00",
+          "duration_ms": 0.001
+        }
+      ]
+    }
+  ],
+  "retry_demo": {
+    "result": {
+      "original_message": "What is 7 + 2?",
+      "subtasks": [
+        "What is 7 + 2?"
+      ],
+      "is_multi_step": false,
+      "subtask_results": [
+        {
+          "subtask": "What is 7 + 2?",
+          "tool_name": "calculate",
+          "ok": true,
+          "reply": "7 + 2 = 9",
+          "retries_exhausted": false
+        }
+      ],
+      "final_reply": "7 + 2 = 9"
+    },
+    "trace": [
+      {
+        "seq": 1,
+        "step_type": "tool_call",
+        "label": "calculate",
+        "inputs": {
+          "tool_name": "calculate",
+          "arguments": {
+            "expression": "7 + 2"
+          }
+        },
+        "outputs": {},
+        "ok": false,
+        "error": "ConnectionError: simulated transient failure #1",
+        "start_iso": "2026-12-22T13:20:22.723032+00:00",
+        "duration_ms": 0.014
+      },
+      {
+        "seq": 2,
+        "step_type": "tool_call",
+        "label": "calculate",
+        "inputs": {
+          "tool_name": "calculate",
+          "arguments": {
+            "expression": "7 + 2"
+          }
+        },
+        "outputs": {
+          "tool_name": "calculate",
+          "arguments": {
+            "expression": "7 + 2"
+          },
+          "ok": true,
+          "output": {
+            "expression": "7 + 2",
+            "result": 9
+          },
+          "error": null
+        },
+        "ok": true,
+        "error": null,
+        "start_iso": "2026-12-22T13:20:22.723404+00:00",
+        "duration_ms": 0.057
+      },
+      {
+        "seq": 3,
+        "step_type": "decompose",
+        "label": "decompose_into_subtasks",
+        "inputs": {
+          "message": "What is 7 + 2?"
+        },
+        "outputs": {
+          "subtasks": [
+            "What is 7 + 2?"
+          ],
+          "is_multi_step": false
+        },
+        "ok": true,
+        "error": null,
+        "start_iso": "2026-12-22T13:20:22.722753+00:00",
+        "duration_ms": 0.852
+      },
+      {
+        "seq": 4,
+        "step_type": "subtask_result",
+        "label": "subtask[0]",
+        "inputs": {
+          "subtask": "What is 7 + 2?",
+          "index": 0
+        },
+        "outputs": {
+          "subtask": "What is 7 + 2?",
+          "tool_name": "calculate",
+          "ok": true,
+          "reply": "7 + 2 = 9",
+          "retries_exhausted": false
+        },
+        "ok": true,
+        "error": null,
+        "start_iso": "2026-12-22T13:20:22.723628+00:00",
+        "duration_ms": 0.002
+      },
+      {
+        "seq": 5,
+        "step_type": "final_reply",
+        "label": "final_reply",
+        "inputs": {
+          "message": "What is 7 + 2?"
+        },
+        "outputs": {
+          "final_reply": "7 + 2 = 9",
+          "is_multi_step": false
+        },
+        "ok": true,
+        "error": null,
+        "start_iso": "2026-12-22T13:20:22.723638+00:00",
+        "duration_ms": 0.001
+      }
+    ],
+    "ground_truth_tool_call_count": 2
+  }
+}
