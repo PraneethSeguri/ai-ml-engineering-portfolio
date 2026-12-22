@@ -437,8 +437,23 @@ Constraints for every milestone:
     (repo-wide: 25 projects, 1,054 tests, all green via
     `python3 scripts/ci_check.py` -- lint clean, secret scan clean).
     *(Done — Day 18 AM)*
-37. [ ] Memory/state for agents: short-term conversational state across turns, tested for
+37. [x] Memory/state for agents: short-term conversational state across turns, tested for
     correct context carry-over and correct reset.
+    Built `ConversationMemory` (remembers the last successful calculator
+    result and the last successful knowledge-base question, both
+    persisting until overwritten by a new result of that same kind or
+    cleared by an explicit `reset()`) and `ConversationalAgent`, which
+    resolves a "that"/"it" follow-up into a plain, self-contained message
+    (e.g. "multiply that by 2" -> "(8.0) * (2)") *before* handing it to
+    Milestone 36's unchanged `PlanningAgent` -- no routing logic in any
+    earlier milestone was modified. A reference with nothing to resolve
+    against gets a direct, honest explanation instead of a confusing
+    generic reply. Found and documented (not fixed, out of this
+    milestone's scope) a pre-existing routing gap: "What is a vector
+    database?" doesn't route to the knowledge-base tool through the
+    unmodified Milestone 31/32 router, reproduced directly against
+    `PlanningAgent` alone. See `projects/26-agent-memory/`, 53/53 new
+    tests passing. *(Done — Day 18 PM)*
 38. [ ] Agent observability: structured tracing of each agent step (tool calls, inputs,
     outputs) for debuggability, tested for completeness.
 39. [ ] MLOps: model/version registry for the agents' underlying models/prompts

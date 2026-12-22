@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 36 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 37 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,145 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-21 (PM) — Milestone 37: Memory/state for agents (short-term conversational context)
+
+**Milestone:** #37 on `ROADMAP.md` — "Memory/state for agents: short-term
+conversational state across turns, tested for correct context carry-over
+and correct reset." Fresh scheduled session; the working directory already
+held a clone of this repo (pointed at `connectivity-test`), so rather than
+deleting it (blocked by this environment's safety check against removing a
+working directory without live human approval), ran `git fetch origin`,
+`git checkout main`, `git pull origin main` directly in place to guarantee
+the absolute latest commit. Read README.md/ROADMAP.md/PROGRESS.md/
+LEARNING_VERIFICATION.md/REFERENCES.md in full and ran `git log --oneline
+-40` + `git status` (clean, up to date at `cf2a7e8`, Milestone 36).
+PROGRESS.md already had today's AM entry (Milestone 36, fully complete —
+not an incomplete/failed session needing recovery), confirming this is
+today's PM session, picking up exactly where the AM entry's own "Tomorrow
+(PM session)" note left off.
+
+**What was built:**
+- `projects/26-agent-memory/src/conversation_memory.py` — `ConversationMemory`:
+  holds `last_numeric_result` (the value of the most recent successful
+  `calculate` tool call) and `last_topic_question` (the text of the most
+  recent successful `query_knowledge_base` question), plus the full
+  `turns` history as `ConversationTurn` records. Both context fields
+  persist across turns **until overwritten by a new result of that same
+  kind** — a knowledge-base turn in between two calculator turns does not
+  erase the still-relevant numeric result — and an explicit `reset()` is
+  the only way to clear everything back to a fresh-conversation state.
+- `projects/26-agent-memory/src/reference_resolution.py` — pure,
+  stateless regex-based functions: `resolve_numeric_reference()` rewrites
+  a known follow-up phrasing ("multiply that by 2", "subtract 3 from
+  that", "that divided by 4", ...) into a plain arithmetic expression
+  (`"(8.0) * (2)"`) evaluated in the correct, order-sensitive way (`(last)
+  <op> (operand)`, so subtract/divide aren't silently reversed);
+  `resolve_topic_reference()` rewrites a phrasing like "tell me more about
+  that" into the literal prior question text. `looks_like_*_followup()`
+  helpers detect the *shape* of a reference independent of whether memory
+  actually has something to resolve it against.
+- `projects/26-agent-memory/src/conversational_agent.py` — `ConversationalAgent`:
+  on each `send()`, resolves any reference against current memory (or, if
+  the message plausibly refers to something that doesn't exist yet in this
+  conversation, returns a direct, honest explanation instead of forwarding
+  a broken message to the planner), runs the resulting plain message
+  through Milestone 36's **unmodified** `PlanningAgent.run()`, and updates
+  memory from the outcome by reading back the final tool name and reply
+  text (via `SubtaskResult`, not a raw, unexposed `ToolResult`).
+  `reset()` clears all state.
+- `projects/26-agent-memory/scripts/run_memory_demo.py` — a real 9-turn
+  conversation: numeric carry-over across an unrelated RAG turn in the
+  middle, topic carry-over, a missing-numeric-context case, an explicit
+  `reset()` mid-conversation, and proof the conversation works normally
+  again immediately after. Full transcript written to
+  `reports/memory_demo_report.json`.
+- `projects/26-agent-memory/README.md` — plain-language explanation,
+  Mermaid architecture diagram, implementation guide with real demo
+  output, honesty notes, and a 6-question interview-prep section.
+
+**A real, honest finding from building the demo (not fixed, documented):**
+The first demo draft used `"What is a vector database?"` as the topic-
+carry-over example and it silently fell through to a generic `DirectReply`
+instead of routing to the knowledge-base tool. Reproduced directly against
+the **unmodified** `PlanningAgent` (bypassing this milestone's memory layer
+entirely) to confirm it's a pre-existing gap in the Milestone 31/32 router,
+not something this milestone introduced — `"What is RAG?"` and `"What is an
+embedding?"` route correctly, `"What is a vector database?"` and `"What is
+a vector store?"` do not. Documented in the README and the demo now uses
+`"What is RAG?"` instead, so the topic-carry-over demonstration isn't
+obscured by an unrelated bug.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/26-agent-memory/`):
+
+```
+53 passed in 2.57s
+```
+
+9 tests cover `ConversationMemory` directly (fresh-state defaults, each
+field updating only from its own kind of turn, a non-matching turn *not*
+clearing an existing field, overwrite-on-new-result, the
+`was_reference_resolved` flag, `to_dict()`, and `reset()` including re-use
+immediately afterward). 24 cover `reference_resolution.py` (every
+supported numeric phrasing including case-insensitivity and a negative
+starting value, a dedicated subtract/divide operand-order regression check
+that actually evaluates the resulting expression, "no prior value" and
+"unrecognized phrasing" returning `None`, every supported topic phrasing,
+and both `looks_like_*_followup` cue-detection helpers). 14 cover
+`ConversationalAgent` end-to-end against the real `CalculatorTool` +
+`RagQueryTool` stack: byte-for-byte pass-through for ordinary messages, a
+single numeric follow-up, a *chain* of follow-ups resolving against the
+latest result each time, an unrelated RAG turn not erasing numeric context,
+missing-context replies for both reference kinds, topic follow-up re-asking
+the exact prior question, and `reset()` genuinely clearing both kinds of
+context with the agent fully usable again afterward.
+
+**Repo-wide verification:** `python3 scripts/ci_check.py` — all 26
+projects' lint + tests pass (1,107 tests total, up from 1,054 before this
+milestone), repo-wide secret scan clean.
+
+**Skills covered:** short-term conversational state design (what to
+remember, what triggers an update vs. a clear), rule-based reference/
+anaphora resolution implemented as message rewriting rather than router
+modification (so no earlier milestone's tested routing logic needs
+changing), designing and testing an explicit reset boundary for
+conversational state, order-sensitive operator handling in a generated
+expression, and reproducing a newly-surfaced limitation against the
+unmodified lower layer before concluding it isn't a regression this
+milestone introduced.
+
+**Hands-on assignment for you (beginner-friendly, ~20-30 min):**
+1. `cd projects/26-agent-memory` and run `python3 -m pytest tests/ -v` —
+   confirm you see the same `53 passed`.
+2. Run `python3 scripts/run_memory_demo.py` and open
+   `reports/memory_demo_report.json`. Find the turn for `"What is RAG?"`
+   followed by `"tell me more about that"` — why is the `resolved_message`
+   for the second turn identical to the `user_message` of the first, and
+   why are their `final_reply` values exactly the same text?
+3. Open `src/reference_resolution.py` and find the
+   `_NUMERIC_REFERENCE_PATTERNS` tuple. Predict (then verify by running the
+   tests) what `resolve_numeric_reference("subtract that from 5", 10.0)`
+   returns — is "subtract that from 5" one of the recognized phrasings?
+   Why might a real user find that a surprising gap?
+4. Open `tests/test_conversational_agent.py` and find
+   `test_an_unrelated_rag_turn_does_not_erase_the_numeric_context`. In your
+   own words, explain why this test matters for a conversational agent
+   that handles more than one "kind" of follow-up.
+
+Report back in chat what you found for #2 and #3 — that's what gets logged
+in `LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today. (Cosmetic
+note carried forward unchanged from 2026-12-04: the GitHub repo's default
+branch is still `connectivity-test` rather than `main`; automation is
+unaffected since every session targets `main` explicitly.)
+
+**Tomorrow (AM session):** Milestone 38 — "Agent observability: structured
+tracing of each agent step (tool calls, inputs, outputs) for
+debuggability, tested for completeness."
+
+---
 
 ## 2026-12-21 (AM) — Milestone 36: Planning agent (task decomposition)
 

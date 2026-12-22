@@ -1,0 +1,103 @@
+[
+  {
+    "turn_index": 0,
+    "user_message": "5 + 3",
+    "resolved_message": "5 + 3",
+    "final_reply": "5 + 3 = 8",
+    "tool_name": "calculate",
+    "numeric_result": 8.0,
+    "topic_question": null,
+    "was_reference_resolved": false
+  },
+  {
+    "turn_index": 1,
+    "user_message": "multiply that by 2",
+    "resolved_message": "(8.0) * (2)",
+    "final_reply": "(8.0) * (2) = 16.0",
+    "tool_name": "calculate",
+    "numeric_result": 16.0,
+    "topic_question": null,
+    "was_reference_resolved": true
+  },
+  {
+    "turn_index": 2,
+    "user_message": "What is overfitting?",
+    "resolved_message": "What is overfitting?",
+    "final_reply": "Overfitting happens when a model learns the noise and idiosyncrasies of its training data instead of the underlying pattern that generalizes to new data. A classic sign of overfitting is a model that scores very highly on training data but much worse on held-out validation or test data. Common ways to reduce overfitting include: gathering more training data, simplifying the model (fewer parameters, shallower trees, stronger regularization such as L1/L2 penalties), using cross-validation to pick hyperparameters instead of the test set, and techniques like dropout for neural networks. [What is Overfitting]\n\nSource(s): What is Overfitting",
+    "tool_name": "query_knowledge_base",
+    "numeric_result": null,
+    "topic_question": "What is overfitting?",
+    "was_reference_resolved": false
+  },
+  {
+    "turn_index": 3,
+    "user_message": "add 4 to that",
+    "resolved_message": "(16.0) + (4)",
+    "final_reply": "(16.0) + (4) = 20.0",
+    "tool_name": "calculate",
+    "numeric_result": 20.0,
+    "topic_question": null,
+    "was_reference_resolved": true
+  },
+  {
+    "turn_index": 4,
+    "user_message": "What is RAG?",
+    "resolved_message": "What is RAG?",
+    "final_reply": "The quality of a RAG system depends heavily on the quality of its chunking and retrieval step: if the wrong chunks are retrieved, even a perfect language model will generate a confidently wrong answer, which is why a RAG evaluation harness that measures retrieval precision and recall separately from generation quality (planned for Milestone 20 in this repository's roadmap) matters so much in practice. Retrieval-Augmented Generation, or RAG, is a pattern for building systems that answer questions using a large language model plus an external knowledge source, instead of relying only on what the model memorized during training. RAG is popular in real engineering teams because it lets a system answer questions about private, changing, or very recent data without retraining the underlying language model, and because the retrieved chunks can be shown to the user as citations, which makes the answer's provenance checkable instead of a black box. [Retrieval-Augmented Generation (RAG)]\n\nSource(s): Retrieval-Augmented Generation (RAG)",
+    "tool_name": "query_knowledge_base",
+    "numeric_result": null,
+    "topic_question": "What is RAG?",
+    "was_reference_resolved": false
+  },
+  {
+    "turn_index": 5,
+    "user_message": "tell me more about that",
+    "resolved_message": "What is RAG?",
+    "final_reply": "The quality of a RAG system depends heavily on the quality of its chunking and retrieval step: if the wrong chunks are retrieved, even a perfect language model will generate a confidently wrong answer, which is why a RAG evaluation harness that measures retrieval precision and recall separately from generation quality (planned for Milestone 20 in this repository's roadmap) matters so much in practice. Retrieval-Augmented Generation, or RAG, is a pattern for building systems that answer questions using a large language model plus an external knowledge source, instead of relying only on what the model memorized during training. RAG is popular in real engineering teams because it lets a system answer questions about private, changing, or very recent data without retraining the underlying language model, and because the retrieved chunks can be shown to the user as citations, which makes the answer's provenance checkable instead of a black box. [Retrieval-Augmented Generation (RAG)]\n\nSource(s): Retrieval-Augmented Generation (RAG)",
+    "tool_name": "query_knowledge_base",
+    "numeric_result": null,
+    "topic_question": "What is RAG?",
+    "was_reference_resolved": true
+  },
+  {
+    "event": "reset",
+    "memory_before_reset": {
+      "last_numeric_result": 20.0,
+      "last_topic_question": "What is RAG?"
+    },
+    "memory_after_reset": {
+      "last_numeric_result": null,
+      "last_topic_question": null
+    }
+  },
+  {
+    "turn_index": 0,
+    "user_message": "multiply that by 2",
+    "resolved_message": "multiply that by 2",
+    "final_reply": "I don't have a previous calculation result in this conversation to refer to -- ask me a full expression instead (e.g. '5 + 3'), or ask a calculation once before referring back to 'that' or 'it'.",
+    "tool_name": null,
+    "numeric_result": null,
+    "topic_question": null,
+    "was_reference_resolved": false
+  },
+  {
+    "turn_index": 1,
+    "user_message": "10 - 2",
+    "resolved_message": "10 - 2",
+    "final_reply": "10 - 2 = 8",
+    "tool_name": "calculate",
+    "numeric_result": 8.0,
+    "topic_question": null,
+    "was_reference_resolved": false
+  },
+  {
+    "turn_index": 2,
+    "user_message": "multiply that by 3",
+    "resolved_message": "(8.0) * (3)",
+    "final_reply": "(8.0) * (3) = 24.0",
+    "tool_name": "calculate",
+    "numeric_result": 24.0,
+    "topic_question": null,
+    "was_reference_resolved": true
+  }
+]

@@ -783,3 +783,20 @@ verify-before-writing discipline as every other milestone's references.
   confirmed both were genuine, pre-existing gaps in that module's existing
   logic (a keyword-substring miss, a question-phrase-match miss) rather
   than anything introduced by this milestone's new decomposition layer.
+- [Python `re` module docs](https://docs.python.org/3/library/re.html) —
+  reused understanding (not new to this repo) for Milestone 37's
+  `reference_resolution.py`, specifically case-insensitive matching
+  (`re.IGNORECASE`) and `\b` word boundaries to avoid a pattern like
+  `\bit\b` matching inside an unrelated word.
+- Milestone 36's own `projects/25-planning-agent/src/planning_agent.py`
+  (`PlanningAgent`, `SubtaskResult`) — read in full and reused completely
+  unchanged as the thing Milestone 37's `ConversationalAgent` hands a
+  (possibly reference-resolved) message to; confirmed via the pass-through
+  tests that a message with no reference reaches it byte-for-byte
+  unmodified.
+- Milestone 23's own `projects/23-agent-error-recovery/src/recovery_graph.py`
+  `render_node` — read to confirm the exact, stable textual contract
+  (`f"{expression} = {value}"`) a successful calculator reply is rendered
+  as, which Milestone 37's `conversational_agent.py` parses the numeric
+  result back out of rather than reaching past `SubtaskResult` into a raw,
+  unexposed `ToolResult`.
