@@ -1,0 +1,257 @@
+{
+  "generated_at": 1798032092.5235183,
+  "sessions": [
+    {
+      "session_id": "7e8c82c0-8bb6-47b5-baf0-cab09ce0ecfc",
+      "kind": "calculator_followups",
+      "turns": [
+        {
+          "request": "what is 12 + 8",
+          "status": 200,
+          "response": {
+            "session_id": "7e8c82c0-8bb6-47b5-baf0-cab09ce0ecfc",
+            "trace": [
+              {
+                "duration_ms": 0.103,
+                "error": null,
+                "inputs": {
+                  "arguments": {
+                    "expression": "12 + 8"
+                  },
+                  "tool_name": "calculate"
+                },
+                "label": "calculate",
+                "ok": true,
+                "outputs": {
+                  "arguments": {
+                    "expression": "12 + 8"
+                  },
+                  "error": null,
+                  "ok": true,
+                  "output": {
+                    "expression": "12 + 8",
+                    "result": 20
+                  },
+                  "tool_name": "calculate"
+                },
+                "seq": 1,
+                "start_iso": "2026-12-23T13:21:32.527033+00:00",
+                "step_type": "tool_call"
+              }
+            ],
+            "turn": {
+              "final_reply": "12 + 8 = 20",
+              "numeric_result": 20.0,
+              "resolved_message": "what is 12 + 8",
+              "tool_name": "calculate",
+              "topic_question": null,
+              "turn_index": 0,
+              "user_message": "what is 12 + 8",
+              "was_reference_resolved": false
+            }
+          }
+        },
+        {
+          "request": "multiply that by 3",
+          "status": 200,
+          "response": {
+            "session_id": "7e8c82c0-8bb6-47b5-baf0-cab09ce0ecfc",
+            "trace": [
+              {
+                "duration_ms": 0.096,
+                "error": null,
+                "inputs": {
+                  "arguments": {
+                    "expression": "(20.0) * (3)"
+                  },
+                  "tool_name": "calculate"
+                },
+                "label": "calculate",
+                "ok": true,
+                "outputs": {
+                  "arguments": {
+                    "expression": "(20.0) * (3)"
+                  },
+                  "error": null,
+                  "ok": true,
+                  "output": {
+                    "expression": "(20.0) * (3)",
+                    "result": 60.0
+                  },
+                  "tool_name": "calculate"
+                },
+                "seq": 2,
+                "start_iso": "2026-12-23T13:21:32.528478+00:00",
+                "step_type": "tool_call"
+              }
+            ],
+            "turn": {
+              "final_reply": "(20.0) * (3) = 60.0",
+              "numeric_result": 60.0,
+              "resolved_message": "(20.0) * (3)",
+              "tool_name": "calculate",
+              "topic_question": null,
+              "turn_index": 1,
+              "user_message": "multiply that by 3",
+              "was_reference_resolved": true
+            }
+          }
+        },
+        {
+          "request": "subtract 10 from that",
+          "status": 200,
+          "response": {
+            "session_id": "7e8c82c0-8bb6-47b5-baf0-cab09ce0ecfc",
+            "trace": [
+              {
+                "duration_ms": 0.062,
+                "error": null,
+                "inputs": {
+                  "arguments": {
+                    "expression": "(60.0) - (10)"
+                  },
+                  "tool_name": "calculate"
+                },
+                "label": "calculate",
+                "ok": true,
+                "outputs": {
+                  "arguments": {
+                    "expression": "(60.0) - (10)"
+                  },
+                  "error": null,
+                  "ok": true,
+                  "output": {
+                    "expression": "(60.0) - (10)",
+                    "result": 50.0
+                  },
+                  "tool_name": "calculate"
+                },
+                "seq": 3,
+                "start_iso": "2026-12-23T13:21:32.529912+00:00",
+                "step_type": "tool_call"
+              }
+            ],
+            "turn": {
+              "final_reply": "(60.0) - (10) = 50.0",
+              "numeric_result": 50.0,
+              "resolved_message": "(60.0) - (10)",
+              "tool_name": "calculate",
+              "topic_question": null,
+              "turn_index": 2,
+              "user_message": "subtract 10 from that",
+              "was_reference_resolved": true
+            }
+          }
+        }
+      ],
+      "final_history": {
+        "last_numeric_result": 50.0,
+        "last_topic_question": null,
+        "session_id": "7e8c82c0-8bb6-47b5-baf0-cab09ce0ecfc",
+        "turn_count": 3,
+        "turns": [
+          {
+            "final_reply": "12 + 8 = 20",
+            "numeric_result": 20.0,
+            "resolved_message": "what is 12 + 8",
+            "tool_name": "calculate",
+            "topic_question": null,
+            "turn_index": 0,
+            "user_message": "what is 12 + 8",
+            "was_reference_resolved": false
+          },
+          {
+            "final_reply": "(20.0) * (3) = 60.0",
+            "numeric_result": 60.0,
+            "resolved_message": "(20.0) * (3)",
+            "tool_name": "calculate",
+            "topic_question": null,
+            "turn_index": 1,
+            "user_message": "multiply that by 3",
+            "was_reference_resolved": true
+          },
+          {
+            "final_reply": "(60.0) - (10) = 50.0",
+            "numeric_result": 50.0,
+            "resolved_message": "(60.0) - (10)",
+            "tool_name": "calculate",
+            "topic_question": null,
+            "turn_index": 2,
+            "user_message": "subtract 10 from that",
+            "was_reference_resolved": true
+          }
+        ]
+      }
+    },
+    {
+      "session_id": "74ed6447-19b9-458d-a842-8303b2807caa",
+      "kind": "knowledge_base_question",
+      "turns": [
+        {
+          "request": "What is overfitting?",
+          "status": 200,
+          "response": {
+            "session_id": "74ed6447-19b9-458d-a842-8303b2807caa",
+            "trace": [
+              {
+                "duration_ms": 2.725,
+                "error": null,
+                "inputs": {
+                  "arguments": {
+                    "question": "What is overfitting?"
+                  },
+                  "tool_name": "query_knowledge_base"
+                },
+                "label": "query_knowledge_base",
+                "ok": true,
+                "outputs": {
+                  "arguments": {
+                    "question": "What is overfitting?"
+                  },
+                  "error": null,
+                  "ok": true,
+                  "output": {
+                    "answer": "Overfitting happens when a model learns the noise and idiosyncrasies of its training data instead of the underlying pattern that generalizes to new data. A classic sign of overfitting is a model that scores very highly on training data but much worse on held-out validation or test data. Common ways to reduce overfitting include: gathering more training data, simplifying the model (fewer parameters, shallower trees, stronger regularization such as L1/L2 penalties), using cross-validation to pick hyperparameters instead of the test set, and techniques like dropout for neural networks. [What is Overfitting]",
+                    "engine": "imperative",
+                    "grounded": true,
+                    "question": "What is overfitting?",
+                    "sources": [
+                      "What is Overfitting"
+                    ],
+                    "supporting_sentences": [
+                      "Overfitting happens when a model learns the noise and idiosyncrasies of its training data instead of the underlying pattern that generalizes to new data.",
+                      "A classic sign of overfitting is a model that scores very highly on training data but much worse on held-out validation or test data.",
+                      "Common ways to reduce overfitting include: gathering more training data, simplifying the model (fewer parameters, shallower trees, stronger regularization such as L1/L2 penalties), using cross-validation to pick hyperparameters instead of the test set, and techniques like dropout for neural networks."
+                    ]
+                  },
+                  "tool_name": "query_knowledge_base"
+                },
+                "seq": 1,
+                "start_iso": "2026-12-23T13:21:32.532634+00:00",
+                "step_type": "tool_call"
+              }
+            ],
+            "turn": {
+              "final_reply": "Overfitting happens when a model learns the noise and idiosyncrasies of its training data instead of the underlying pattern that generalizes to new data. A classic sign of overfitting is a model that scores very highly on training data but much worse on held-out validation or test data. Common ways to reduce overfitting include: gathering more training data, simplifying the model (fewer parameters, shallower trees, stronger regularization such as L1/L2 penalties), using cross-validation to pick hyperparameters instead of the test set, and techniques like dropout for neural networks. [What is Overfitting]\n\nSource(s): What is Overfitting",
+              "numeric_result": null,
+              "resolved_message": "What is overfitting?",
+              "tool_name": "query_knowledge_base",
+              "topic_question": "What is overfitting?",
+              "turn_index": 0,
+              "user_message": "What is overfitting?",
+              "was_reference_resolved": false
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "isolation_check": {
+    "status": 200,
+    "final_reply": "I don't have a previous calculation result in this conversation to refer to -- ask me a full expression instead (e.g. '5 + 3'), or ask a calculation once before referring back to 'that' or 'it'."
+  },
+  "health": {
+    "active_sessions": 3,
+    "status": "ok"
+  }
+}

@@ -853,3 +853,31 @@ verify-before-writing discipline as every other milestone's references.
   "v1", and to confirm the existing `LLMClient` abstraction already
   separates "which generation backend" from "how the RAG pipeline calls it"
   — exactly the seam a model-version registry is meant to sit behind.
+
+## 2026-12-23 (AM) — Milestone 40 (API layer for the Phase 3 agent)
+
+- Milestone 37's own `projects/26-agent-memory/src/conversational_agent.py`
+  and Milestone 38's own `projects/27-agent-observability/src/
+  observable_agent.py` — read side by side to find the *same* underlying
+  seam (`build_default_planning_agent(tools, max_retries)` accepting
+  caller-supplied tools) each milestone already used for a different
+  purpose, confirming the two could be chained without editing either.
+- Milestone 23's own `projects/23-agent-error-recovery/src/recovery_graph.py`
+  (`build_default_recovery_agent_graph`) and Milestone 36's own
+  `projects/25-planning-agent/src/planning_agent.py`
+  (`PlanningAgent.__init__(graph=...)`) — read to confirm `PlanningAgent`
+  accepts a pre-built graph directly, the exact seam
+  `build_default_planning_agent` sits on top of and the one this
+  milestone's `TracedConversationalAgent` relies on transitively.
+- [Python docs: the import system — module caching](https://docs.python.org/3/reference/import.html#the-module-cache) —
+  re-read while diagnosing the real `ImportError: cannot import name
+  'create_app' from 'app'` this session hit, to confirm (not assume) that
+  `sys.modules` is keyed by bare module name process-wide regardless of
+  `sys.path` search order — the exact mechanism behind the real
+  `agent_access.py`/`app.py`/`api_schemas.py` name collision this
+  milestone found and fixed by renaming its own new modules.
+- Flask's own [`test_client()` docs](https://flask.palletsprojects.com/en/latest/testing/) —
+  re-confirmed the same real-request-through-real-routing testing
+  approach Milestones 3/19/25 already use (no mocked view functions) is
+  the right tool for asserting on this project's new session-based routes
+  end to end.

@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 39 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 40 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,188 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-23 (AM) — Milestone 40: API layer for the Phase 3 agent
+
+**Milestone:** #40 on `ROADMAP.md` — "API layer for the Phase 3 agent
+(FastAPI), tested like Milestone 25." Fresh scheduled session. Cloned the
+repo fresh to `/home/claude/ai-ml-engineering-portfolio` (`git clone` +
+`git checkout main` + `git pull origin main`), confirmed clean/up to date
+at `44fe831` (Milestone 39). Read README.md/ROADMAP.md/PROGRESS.md/
+LEARNING_VERIFICATION.md/REFERENCES.md in full and ran `git log --oneline
+-40` + `git status`. PROGRESS.md had only a PM entry for 2026-12-22
+(Milestone 39), no AM entry for 2026-12-23 yet, so this is the AM session;
+next unstarted milestone per ROADMAP.md was #40.
+
+**Toolchain check (repeated this session, same discipline as every prior
+API milestone):** `python3 -c "import fastapi"` → `ModuleNotFoundError`;
+no PyPI network access to install it. Built with Flask + Pydantic instead,
+exactly the substitution Milestones 3/19/25 already made.
+
+**What was built:** `projects/29-agent-api-service/` — a session-based,
+hardened HTTP API in front of the Phase 3 agent, combining two things that
+had never been combined before:
+
+- `src/traced_conversational_agent.py` — `TracedConversationalAgent`, the
+  one genuinely new agent class this milestone adds. It chains two
+  existing, documented extension seams that were each built for a
+  different purpose: Milestone 36's `build_default_planning_agent(tools,
+  max_retries)` (which accepts caller-supplied tools) and Milestone 37's
+  `ConversationalAgent(planning_agent=...)` (which accepts a
+  caller-supplied `PlanningAgent`). Wrapping the tools in Milestone 38's
+  `TracedTool` before handing them through both seams gives a
+  conversational agent — "that"/"it" memory and all — whose every tool
+  call is fully traced, with zero edits to any class in Milestones 31-38.
+  Parity-tested directly: `TestParityWithConversationalAgent` proves a
+  traced and an untraced agent built from the same tools produce
+  byte-identical replies, resolved messages, and extracted memory values
+  across both single-turn and multi-turn "that"-reference conversations.
+- `src/session_store.py` — `SessionStore`, an in-process, thread-safe
+  (`threading.Lock`) registry mapping a session ID to its own
+  `TracedConversationalAgent`. Documented explicitly as in-process-only
+  (no persistence across a restart, no cross-process sharing, no expiry)
+  — an intentional scope limit, not an oversight.
+- `src/agent_api_schemas.py` — Pydantic `SendMessageRequest` (1-4000 char
+  message, blank-rejecting), same validation discipline as Milestone 25's
+  `QueryRequest`.
+- `src/agent_api_app.py` — the Flask API itself: `GET /health`,
+  `POST /sessions`, `GET /sessions/<id>`, `DELETE /sessions/<id>`,
+  `POST /sessions/<id>/messages`. Hardened exactly like Milestone 25:
+  Milestone 12's `RateLimiter` (unchanged) for sliding-window rate
+  limiting, a `MAX_CONTENT_LENGTH` body-size ceiling, and Milestone 14's
+  `configure_logging` (unchanged) for structured JSON request logs that
+  deliberately never record raw message/reply text — only metadata
+  (`tool_name`, `reply_length`, `trace_event_count`,
+  `was_reference_resolved`).
+- **Real, measured design decision:** `RagQueryTool` builds the entire
+  Milestone 25 RAG pipeline in its constructor (measured ~55ms for both
+  tools together in this session's own smoke test) — expensive enough
+  that rebuilding it per session would be real, avoidable, measurable
+  overhead in a multi-user service. `agent_api_app.create_app()` builds
+  `CalculatorTool`/`RagQueryTool` exactly once, process-wide, and
+  `SessionStore` threads those *same* shared instances into every new
+  session's lightweight per-session wiring (a fresh `Tracer` + `TracedTool`
+  wraps + `PlanningAgent`/`ConversationalAgent` construction, none of
+  which does real I/O).
+
+**Real bug found and fixed this session (not hypothetical):** building
+this project's own `agent_access.py`/`app.py`/`api_schemas.py` modules
+(the repo's established naming convention for a project's cross-project
+import-wiring module and a Flask app module) produced a real
+`ImportError: cannot import name 'create_app' from 'app'` the first time
+`agent_api_app.py` (then named `app.py`) was imported. Root cause,
+diagnosed from the traceback: this project's dependency chain (via
+Milestones 26 → 25 → 24 → … → 20) reaches Milestone 20's own
+`agent_access.py` and Milestone 14's own `app.py`/`api_schemas.py` — exact
+name collisions with the new modules this project was adding. Because this
+repo's cross-project imports are flat module-name `sys.path` inserts
+(documented in every `*_access.py` module's own docstring), Python's
+`sys.modules` cache is keyed by bare module name *process-wide*: whichever
+file named `app.py` finishes importing first "wins" that name for every
+later `import app`/`from app import ...` anywhere in the process,
+regardless of `sys.path` order. Fixed by renaming every new module in this
+project to a name unique across the whole repo (verified with a
+repo-wide `find` for each name before finalizing):
+`conversational_api_access.py`, `agent_api_app.py`,
+`agent_api_schemas.py`. Documented in the project README's "Key design
+decisions" section as a real, non-obvious trap of this repo's own import
+convention, so a future milestone doesn't hit it blind.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/29-agent-api-service/`):
+
+```
+50 passed in 1.64s
+```
+
+Covering: `TracedConversationalAgent` parity with plain `ConversationalAgent`
+(single-turn, multi-turn reference resolution, small talk/no-tool-call),
+trace completeness (tool-call count matching the tool's own ground-truth
+counter), `reset()` behavior (clears memory, keeps the tracer), session
+independence; `SessionStore` create/get/delete/list, independent
+memory/traces per session; the full Flask API — session lifecycle, single-
+and multi-turn conversations over real HTTP (including a RAG-routed
+question and a calculator "that" follow-up), 404s for unknown sessions,
+422s for blank/missing/oversized messages, 400 for non-JSON bodies, 429
+rate limiting with an injectable clock (and recovery once the window
+advances), 413 for an oversized body, `X-Request-ID`/`X-RateLimit-*`
+headers, a 503 health check when tool construction is monkeypatched to
+fail, and the structured-log privacy test (a planted canary string in a
+real request, asserted absent from real captured log output).
+
+**Repo-wide verification:** `python3 scripts/ci_check.py` — all 29
+projects' lint (`ruff check .`) clean and all 29 projects' test suites
+green (the new project's 50/50 plus every pre-existing project unchanged),
+plus the repo-wide secret scan clean. Also ran `scripts/run_agent_api_demo.py`
+for a real multi-session demo (`reports/agent_api_demo_report.json`):
+session 1 drives a real 3-turn calculator conversation with "that"
+resolution (`12 + 8` → `* 3` → `- 10` = `50.0`), session 2 asks a real
+in-domain knowledge-base question (`"What is overfitting?"`, correctly
+routed to `query_knowledge_base`), and a fresh session 3 proves it has no
+memory of session 1's result.
+
+**Honest finding, documented rather than hidden:** the demo script's first
+real RAG-routing attempt used `"What is a vector database?"`, which
+reproduced a pre-existing routing gap this project inherits unchanged from
+Milestone 31/32's keyword router (first documented in Milestone 37's own
+README) — that exact phrasing falls through to a direct
+"I can't help with that" reply instead of calling the knowledge-base tool.
+Not a regression from this milestone's own new code (confirmed: the same
+gap exists calling the unmodified Milestone 36 `PlanningAgent` directly,
+with no Milestone 40 code involved). Swapped the demo's question to one
+confirmed to route correctly and documented the gap explicitly in both the
+demo script and the project README's "Known limitations" section, rather
+than silently picking an easier example.
+
+**Skills covered:** composing two independently-built extension seams
+(tool-injection + planning-agent-injection) to get a capability
+(traced, memory-carrying conversation) that neither seam's original
+milestone built alone; session-based API design for a stateful agent vs.
+a stateless RAG endpoint; sharing an expensive, process-wide resource
+across many cheap per-request/per-session objects; diagnosing and fixing a
+real Python module-caching/name-collision bug from a traceback rather than
+guessing; structured-logging privacy discipline (metadata, never raw
+conversational content) carried from Milestone 14/25 into a new domain;
+Flask + Pydantic API hardening (rate limiting, size limits, structured
+logs) reused unchanged across a fourth milestone (3, 19, 25, now 40).
+
+**Hands-on assignment for you (beginner-friendly, ~20-30 min):**
+1. `cd projects/29-agent-api-service && python3 -m pytest tests/ -v` —
+   confirm you see the same `50 passed`.
+2. Run `python3 scripts/run_agent_api_demo.py` and open
+   `reports/agent_api_demo_report.json`. Find `isolation_check` near the
+   bottom. Explain in your own words why session 3's reply says "I don't
+   have a previous calculation result" even though session 1, built from
+   the exact same shared tools, successfully computed `50.0` moments
+   earlier in the same process.
+3. Open `src/traced_conversational_agent.py` and read the
+   `TracedConversationalAgent.__init__` method next to
+   `src/session_store.py`'s `SessionStore.create()`. Which objects are
+   shared across every session, and which are rebuilt fresh per session?
+   What would break (or just get slow) if `CalculatorTool()`/
+   `RagQueryTool()` were instead built fresh inside `SessionStore.create()`
+   for every new session?
+4. Read the README's "Module-naming collision, found and fixed this
+   milestone" section, then open `projects/20-tool-using-agent-basics/src/
+   agent_access.py` and `projects/14-rag-api-service/src/app.py` side by
+   side with this project's `src/conversational_api_access.py` and
+   `src/agent_api_app.py`. In your own words, why does renaming the *new*
+   files (rather than, say, changing `sys.path` insertion order) actually
+   fix the collision for good?
+
+Report back in chat what you found for #2 and #3 — that's what gets logged
+in `LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today.
+
+**Tomorrow (PM session):** Phase 3 continues — Milestone 41, AWS project
+#3: an event-driven piece (Lambda-style function via LocalStack) triggered
+by the agent pipeline, tested against the emulator. `boto3`/`localstack`
+have been uninstallable in every prior check this environment has made
+(Milestones 10, 15, 26); will re-check fresh rather than assume, same
+discipline as every milestone so far.
+
+---
 
 ## 2026-12-22 (PM) — Milestone 39: MLOps model/prompt version registry
 

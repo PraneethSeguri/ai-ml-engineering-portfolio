@@ -484,7 +484,28 @@ Constraints for every milestone:
     own documented recall gap). 39/39 new tests passing (repo-wide: 28
     projects, 1037+ tests, all green via `python3 scripts/ci_check.py` --
     lint clean, secret scan clean). *(Done — Day 19 PM)*
-40. [ ] API layer for the Phase 3 agent (FastAPI), tested like Milestone 25.
+40. [x] API layer for the Phase 3 agent (FastAPI), tested like Milestone 25.
+    FastAPI still uninstallable (re-checked this session, same offline
+    constraint as every prior API milestone); built with Flask + Pydantic,
+    same substitution as Milestones 3/19/25. Built `projects/29-agent-api-service`:
+    a new `TracedConversationalAgent` chaining two existing seams
+    (Milestone 36's `build_default_planning_agent(tools, ...)` and
+    Milestone 37's `ConversationalAgent(planning_agent=...)`) so every
+    session gets Milestone 38-style tracing *and* Milestone 37's "that"/"it"
+    memory together for the first time, plus a session-based, hardened
+    Flask API (`SessionStore`, rate limiting/size limits/structured logging
+    reused unchanged from Milestones 12/14/25) exposing it over HTTP.
+    Shared, process-wide tool instances (built once) vs. per-session
+    tracers/agents (rebuilt cheaply per session) keeps Milestone 25's real
+    RAG-pipeline build cost paid exactly once regardless of session count.
+    Found and fixed a real cross-project `sys.modules` name-collision bug
+    this session (three of this repo's existing flat module names --
+    `agent_access.py`, `app.py`, `api_schemas.py` -- silently shadowed the
+    ones this project's own dependency chain needed), documented in the
+    project README as a real, reproducible trap of this repo's own import
+    convention. 50/50 new tests passing (repo-wide: 29 projects, all green
+    via `python3 scripts/ci_check.py` -- lint clean, secret scan clean).
+    *(Done — Day 20 AM)*
 41. [ ] AWS project #3: event-driven piece (e.g. Lambda-style function via LocalStack)
     triggered by the agent pipeline, tested against the emulator.
 42. [ ] GCP project #3: equivalent event-driven/serverless piece on GCP free tier or
