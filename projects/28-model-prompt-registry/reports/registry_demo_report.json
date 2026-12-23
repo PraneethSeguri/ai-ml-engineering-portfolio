@@ -1,0 +1,58 @@
+{
+  "components": {
+    "answer_generator": {
+      "versions": [
+        "v1",
+        "v2"
+      ],
+      "active": "v1"
+    },
+    "decomposer_openers_prompt": {
+      "versions": [
+        "v1",
+        "v2"
+      ],
+      "active": "v1"
+    }
+  },
+  "resolution_modes_demo": {
+    "active_version_id": "v1",
+    "resolve_default_version": "v1",
+    "resolve_exact_v1_version": "v1",
+    "resolve_exact_v2_version": "v2",
+    "resolve_latest_version": "v2",
+    "note": "'latest' already equals 'v2' here even though active is still 'v1' -- v2 exists and is resolvable by id/'latest', but was never promoted."
+  },
+  "answer_generator_behavior_demo": {
+    "question": "What causes overfitting in a model?",
+    "v1_config": {
+      "max_sentences": 3,
+      "min_similarity": 0.08
+    },
+    "v2_config": {
+      "max_sentences": 5,
+      "min_similarity": 0.05
+    },
+    "v1_answer": "Overfitting happens when a model memorizes training data noise. Regularization techniques like dropout reduce overfitting. Cross-validation helps detect overfitting early. [overfitting.md]",
+    "v1_sentence_count": 3,
+    "v2_answer": "Overfitting happens when a model memorizes training data noise. Regularization techniques like dropout reduce overfitting. Cross-validation helps detect overfitting early. A model that overfits performs poorly on new, unseen data. [overfitting.md]",
+    "v2_sentence_count": 4
+  },
+  "decomposer_behavior_demo": {
+    "message": "What is RAG and summarize chunking",
+    "v1_result": [
+      "What is RAG and summarize chunking"
+    ],
+    "v2_result": [
+      "What is RAG",
+      "summarize chunking"
+    ],
+    "note": "v1 is the shipped Milestone 36 opener list and does not split this message (documented limitation); v2 adds 'summarize' and splits it."
+  },
+  "promote_and_rollback_demo": {
+    "active_before": "v1",
+    "active_after_promoting_v2": "v2",
+    "default_build_max_sentences_after_promotion": 5,
+    "active_after_rollback_to_v1": "v1"
+  }
+}

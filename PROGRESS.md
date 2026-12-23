@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 38 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 39 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,146 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-22 (PM) — Milestone 39: MLOps model/prompt version registry
+
+**Milestone:** #39 on `ROADMAP.md` — "MLOps: model/version registry for the
+agents' underlying models/prompts (lightweight, local), with tests for
+correct version resolution." Fresh scheduled session; the working directory
+already held a clone of this repo (pointed at a detached `connectivity-test`
+ref, the same recurring environment quirk noted in several prior entries —
+this environment's safety check blocks deleting a working directory without
+live human approval, so instead of `rm -rf`+re-clone, ran `git fetch
+origin`, `git checkout main`, `git pull origin main` directly in place).
+Read README.md/ROADMAP.md/PROGRESS.md/LEARNING_VERIFICATION.md/
+REFERENCES.md in full and ran `git log --oneline -40` + `git status` (clean,
+up to date at `e1cd236`, Milestone 38). PROGRESS.md already had today's AM
+entry (Milestone 38, fully complete — not an incomplete/failed session
+needing recovery), confirming this is today's PM session, picking up
+exactly where the AM entry's "Tomorrow (PM session)" note left off:
+Milestone 39.
+
+**What was built** (`projects/28-model-prompt-registry/`):
+- `src/registry.py` — `ModelVersionRegistry`: a dependency-free, in-memory
+  registry of `(component, version) -> artifact` with real metadata (a real
+  wall-clock ISO timestamp, a monotonic per-component sequence number). Three
+  distinct, independently-tested resolution modes: **active** (the pinned
+  "what should a live caller use" pointer — `resolve(component)`), **latest**
+  (`resolve(component, "latest")`, the most recently registered version
+  regardless of active), and **exact** (`resolve(component, "v1")`). The
+  first version ever registered for a component auto-becomes active (so a
+  single-version component always resolves); every later version only
+  becomes active via an explicit `activate=True` or `set_active()` call —
+  i.e. registering a new version never silently puts it "into production."
+  `set_active()` also serves as rollback (promote, observe, demote back).
+  Duplicate version ids and the reserved `"latest"` alias as a real version
+  id are both hard errors (`DuplicateVersionError`,
+  `ReservedVersionAliasError`), not silent overwrites.
+- `src/registry_access.py` — cross-project wiring reaching Milestone 8's
+  `ExtractiveAnswerGenerator` directly and Milestone 36's `task_decomposer`
+  module *object* (via `importlib`, not a static import) so this project's
+  "v1" of the decomposer's opener word list is read live off
+  `task_decomposer._REQUEST_OPENERS` rather than copy-pasted — zero drift
+  risk if Milestone 36 is ever revised.
+- `src/component_versions.py` — `build_default_registry()`: registers two
+  real versions of two real artifacts. `answer_generator` v1 = Milestone 8's
+  actual shipped constructor defaults (`max_sentences=3,
+  min_similarity=0.08`, active); v2 = a real higher-recall tuning
+  (`max_sentences=5, min_similarity=0.05`, registered but not promoted).
+  `decomposer_openers_prompt` v1 = the live Milestone 36 opener tuple
+  (active); v2 = v1 plus five words (`summarize`, `explain`, `list`,
+  `describe`, `compare`) that close the *exact* recall gap Milestone 36's
+  own module docstring names as a known limitation ("What is RAG and
+  summarize chunking" not splitting).
+- `src/versioned_components.py` — `build_answer_generator()` and
+  `build_decomposer()`: resolve a version from the registry and build a real,
+  usable object/function from it. `build_decomposer()` reuses Milestone 36's
+  own private strategy-1-through-5 helpers/regexes completely unchanged
+  (reached off the live module object) and only rebuilds strategy 6's regex
+  from the resolved opener word list — a version change can only ever affect
+  strategy 6, matching Milestone 36's own "first strategy that fires wins"
+  design exactly.
+- `scripts/run_registry_demo.py` — real end-to-end demo: resolution-mode
+  comparison, both components' v1-vs-v2 real behavioral diff, and a
+  promote-then-rollback walkthrough, written to
+  `reports/registry_demo_report.json`.
+
+**Proven with real, behavior-changing integration tests, not just config
+lookups:** `tests/test_versioned_components.py` builds the real Milestone 8
+`ExtractiveAnswerGenerator` from both resolved versions and asserts v2
+genuinely returns more supporting sentences than v1 on a deliberately
+borderline corpus (`test_v1_and_v2_generators_produce_different_real_answers_on_borderline_context`)
+— not just that the constructor kwargs differ. For the decomposer, one test
+pins that v1 *still* reproduces Milestone 36's own documented limitation
+sentence unsplit (`test_v1_decomposer_still_has_milestone_36s_documented_recall_gap`
+— proving this registry isn't quietly claiming v1 is better than what
+actually shipped), and a second proves v2 splits that exact sentence
+correctly (`test_v2_decomposer_closes_the_documented_recall_gap`). A third
+test proves strategies 1-5 are byte-identical between opener versions
+(`test_strategies_1_through_5_are_unaffected_by_openers_version`), confirming
+the opener version can only ever change strategy 6.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/28-model-prompt-registry/`):
+
+```
+collected 39 items
+...
+39 passed in 0.08s
+```
+
+Repo-wide, `python3 scripts/ci_check.py` (from the repo root) ran lint +
+tests for all 28 projects (auto-discovered) plus the repo-wide secret scan:
+**all green** — 1037+ tests passing across every milestone 1-39, confirming
+this milestone's new code reads but never edits Milestone 8's or Milestone
+36's existing files. One real lint finding during the session (an unused
+import of `DECOMPOSER_OPENERS_COMPONENT` left over from an earlier draft of
+`scripts/run_registry_demo.py`) was caught by `ruff check .` and fixed at
+the source before the final green run.
+
+The repo's `scripts/ci_check.py` full run (28 projects) legitimately takes
+~3-4 minutes wall-clock; this session's default 2-minute command timeout was
+hit once on the first attempt and the command was simply re-run with a
+longer timeout rather than treated as a failure — the run itself was never
+interrupted mid-way, and the second, longer-timeout run completed cleanly
+end-to-end.
+
+**Skills covered:** MLOps model/prompt version registries (the same concept
+MLflow Model Registry / SageMaker Model Registry / a team's internal model
+catalog implement); the critical distinction between a "latest" pointer and
+an "active"/production pointer, and why conflating them is a classic silent
+deployment bug; reaching into another module's internals safely and
+honestly (via a live module object, not a stale copy) to parameterize
+exactly one piece of existing behavior without duplicating or risking drift
+from the rest; writing registry tests that verify genuinely divergent real
+behavior between versions, not just differing config values; designing
+promote/rollback as explicit, auditable actions rather than implicit
+side effects of registration.
+
+**Hands-on assignment for you (beginner-friendly, ~15-20 min):**
+1. `cd projects/28-model-prompt-registry`, run
+   `python3 scripts/run_registry_demo.py`, then open
+   `reports/registry_demo_report.json`. Look at `resolution_modes_demo` —
+   why does `resolve_latest_version` already say `"v2"` while
+   `active_version_id` still says `"v1"`?
+2. Open `tests/test_registry.py` and read
+   `TestLatestVersusActiveDivergence::test_latest_diverges_from_active_after_an_unpromoted_registration`.
+   In your own words, why would a registry that didn't distinguish "latest"
+   from "active" be dangerous in a real production system?
+3. In `src/versioned_components.py`, read `build_decomposer()`'s docstring.
+   Why does changing the `decomposer_openers_prompt` version only ever
+   affect strategy 6, and never strategies 1-5?
+
+Report back in chat what you found — that's what gets logged in
+`LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today.
+
+**Tomorrow (2026-12-23, AM session):** Phase 3 continues — Milestone 40, a
+FastAPI-based API layer for the Phase 3 agent, tested the same way Milestone
+25's Flask RAG API was.
+
+---
 
 ## 2026-12-22 (AM) — Milestone 38: Agent observability (structured step tracing)
 

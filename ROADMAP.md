@@ -474,8 +474,16 @@ Constraints for every milestone:
     17/17 new tests passing (repo-wide: 27 projects, all green via
     `python3 scripts/ci_check.py` -- lint clean, secret scan clean).
     *(Done — Day 19 AM)*
-39. [ ] MLOps: model/version registry for the agents' underlying models/prompts
-    (lightweight, local), with tests for correct version resolution.
+39. [x] MLOps: model/version registry for the agents' underlying models/prompts
+    (lightweight, local), with tests for correct version resolution. Built
+    `projects/28-model-prompt-registry`: a generic `ModelVersionRegistry`
+    (active/latest/exact-version resolution, promotion, rollback) versioning
+    two real artifacts -- Milestone 8's `ExtractiveAnswerGenerator` config
+    and Milestone 36's decomposer opener-word "prompt" -- with a real v2 of
+    each (higher-recall generator; opener list that closes Milestone 36's
+    own documented recall gap). 39/39 new tests passing (repo-wide: 28
+    projects, 1037+ tests, all green via `python3 scripts/ci_check.py` --
+    lint clean, secret scan clean). *(Done — Day 19 PM)*
 40. [ ] API layer for the Phase 3 agent (FastAPI), tested like Milestone 25.
 41. [ ] AWS project #3: event-driven piece (e.g. Lambda-style function via LocalStack)
     triggered by the agent pipeline, tested against the emulator.

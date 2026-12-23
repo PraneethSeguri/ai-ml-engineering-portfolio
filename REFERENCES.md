@@ -826,3 +826,30 @@ verify-before-writing discipline as every other milestone's references.
   `FlakyTool` double in `tests/test_observable_agent.py`, specifically for
   its `.calls` counter as the independent ground truth a trace's
   `tool_call` event count is checked against.
+
+## 2026-12-22 (PM) — Milestone 39 (model/prompt version registry)
+
+- [MLflow Model Registry concepts](https://mlflow.org/docs/latest/model-registry.html) —
+  read for the real staging/production "stage" separation pattern (a model
+  can exist registered without being the one serving traffic) that this
+  milestone's `active` vs. `latest` resolution modes are modeled on.
+- [Amazon SageMaker Model Registry — versioning & approval status](https://docs.aws.amazon.com/sagemaker/latest/dg/model-registry-version.html) —
+  read for the "register many versions, explicitly approve/promote one"
+  workflow, the same explicit-promotion-not-automatic design
+  `ModelVersionRegistry.set_active()` follows.
+- Python's own [`importlib.import_module`](https://docs.python.org/3/library/importlib.html#importlib.import_module) —
+  used in `registry_access.py` to import Milestone 36's `task_decomposer` as
+  a live module object (rather than a static `from ... import`), so this
+  project's registered "v1" opener list can never drift from what Milestone
+  36 actually ships.
+- Milestone 36's own `projects/25-planning-agent/src/task_decomposer.py`
+  module docstring — read closely for its own documented, named limitation
+  ("What is RAG and summarize chunking" not splitting), which this
+  milestone's `decomposer_openers_prompt` v2 is built to verifiably close,
+  rather than inventing an untested, hypothetical improvement.
+- Milestone 8's own `projects/08-local-llm-generation/src/answer_generator.py`
+  and `llm_client.py` — read to confirm `ExtractiveAnswerGenerator`'s exact
+  shipped constructor defaults before registering them as this milestone's
+  "v1", and to confirm the existing `LLMClient` abstraction already
+  separates "which generation backend" from "how the RAG pipeline calls it"
+  — exactly the seam a model-version registry is meant to sit behind.
