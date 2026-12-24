@@ -1,0 +1,99 @@
+{
+  "generated_at": 1798075542.4608169,
+  "sections": [
+    {
+      "name": "real_multi_turn_conversation_through_full_pipeline",
+      "turns": [
+        {
+          "message": "what is 12 * 7?",
+          "reply": "12 * 7 = 84",
+          "tool_name": "calculate",
+          "was_reference_resolved": false,
+          "published_message_id": "156883c8-6121-439f-b9d1-9372ccd76699",
+          "poll_result": {
+            "succeeded": [
+              "156883c8-6121-439f-b9d1-9372ccd76699"
+            ],
+            "failed": []
+          }
+        },
+        {
+          "message": "multiply that by 2",
+          "reply": "(84.0) * (2) = 168.0",
+          "tool_name": "calculate",
+          "was_reference_resolved": true,
+          "published_message_id": "a489ccf7-3ad6-44d3-8dbd-db5464e682d8",
+          "poll_result": {
+            "succeeded": [
+              "a489ccf7-3ad6-44d3-8dbd-db5464e682d8"
+            ],
+            "failed": []
+          }
+        },
+        {
+          "message": "search the docs for onboarding steps",
+          "reply": "Hi! I can answer questions about the indexed machine-learning knowledge base, or evaluate arithmetic expressions -- ask me anything in either of those areas.",
+          "tool_name": null,
+          "was_reference_resolved": false,
+          "published_message_id": "74866d41-6135-4620-9613-01c79dd83548",
+          "poll_result": {
+            "succeeded": [
+              "74866d41-6135-4620-9613-01c79dd83548"
+            ],
+            "failed": []
+          }
+        }
+      ],
+      "final_analytics": {
+        "total_turns_processed": 3,
+        "reference_resolved_count": 1,
+        "total_trace_events": 2,
+        "turns_with_trace_errors": 0,
+        "tool_usage_counts": {
+          "calculate": 2,
+          "none": 1
+        },
+        "turns_per_session": {
+          "139917394155504": 3
+        }
+      }
+    },
+    {
+      "name": "retry_then_dead_letter_walkthrough",
+      "passes": [
+        {
+          "pass": 1,
+          "invoked": [
+            "8cb0cbfa-0fca-4b4e-8a1d-86326a2829bc"
+          ],
+          "failed": [
+            "8cb0cbfa-0fca-4b4e-8a1d-86326a2829bc"
+          ],
+          "redriven_to_dlq": []
+        },
+        {
+          "pass": 2,
+          "invoked": [
+            "8cb0cbfa-0fca-4b4e-8a1d-86326a2829bc"
+          ],
+          "failed": [
+            "8cb0cbfa-0fca-4b4e-8a1d-86326a2829bc"
+          ],
+          "redriven_to_dlq": []
+        },
+        {
+          "pass": 3,
+          "invoked": [],
+          "failed": [],
+          "redriven_to_dlq": [
+            "8cb0cbfa-0fca-4b4e-8a1d-86326a2829bc"
+          ]
+        }
+      ],
+      "handler_invocation_count": 2,
+      "handler_error_count": 2,
+      "dlq_message_count": 1,
+      "dlq_message_body": "this message will always fail"
+    }
+  ]
+}

@@ -506,8 +506,26 @@ Constraints for every milestone:
     convention. 50/50 new tests passing (repo-wide: 29 projects, all green
     via `python3 scripts/ci_check.py` -- lint clean, secret scan clean).
     *(Done — Day 20 AM)*
-41. [ ] AWS project #3: event-driven piece (e.g. Lambda-style function via LocalStack)
+41. [x] AWS project #3: event-driven piece (e.g. Lambda-style function via LocalStack)
     triggered by the agent pipeline, tested against the emulator.
+    boto3/LocalStack still uninstallable (re-checked this session, same offline
+    constraint as every prior AWS substitution). Built `projects/30-agent-event-pipeline`:
+    a new `lambda_emulator.py`/`lambda_http_emulator.py` (the latter reusing
+    the real AWS Lambda invoke path, `POST /2015-03-31/functions/<name>/invocations`,
+    unlike the S3/SQS emulators' invented routes) plus a new
+    `EventSourceMapping` that polls Milestone 26's real `SqsBackend`/`SqsQueue`
+    (completely unchanged) and invokes a registered Lambda-style function per
+    message -- reusing Milestone 26's redrive-before-receive ordering and its
+    real visibility-timeout/dead-letter-queue machinery rather than
+    reimplementing retry logic. `AgentEventPipeline` wires a real Milestone 40
+    `TracedConversationalAgent` (unchanged) so every conversation turn
+    publishes a real event (tool used, reference-resolved flag, trace event
+    count) that a Lambda-style analytics handler consumes into an aggregated
+    `AnalyticsStore` -- proven end-to-end, not just per-component, including a
+    test that walks three real polling passes to a genuine DLQ redrive. 43/43
+    new tests passing (repo-wide: 30 projects, all green via
+    `python3 scripts/ci_check.py` -- lint clean, secret scan clean).
+    *(Done — Day 20 PM)*
 42. [ ] GCP project #3: equivalent event-driven/serverless piece on GCP free tier or
     emulator for the agent pipeline.
 43. [ ] Security basics for agents: input sanitization against prompt injection in tool

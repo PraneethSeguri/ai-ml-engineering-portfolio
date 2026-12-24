@@ -881,3 +881,31 @@ verify-before-writing discipline as every other milestone's references.
   approach Milestones 3/19/25 already use (no mocked view functions) is
   the right tool for asserting on this project's new session-based routes
   end to end.
+
+## 2026-12-23 (PM) — Milestone 41 (AWS event-driven pipeline: Lambda-style + SQS)
+
+- [AWS Lambda Developer Guide: Using Lambda with Amazon SQS](https://docs.aws.amazon.com/lambda/latest/dg/with-sqs.html) —
+  read to confirm the real semantics `event_source_mapping.py` reproduces:
+  an SQS-triggered Lambda's batch item is only removed from the queue once
+  the function returns successfully for it, and a failure leaves the item
+  to become visible again after the queue's own visibility timeout — the
+  real mechanism this project's `EventSourceMapping.poll_once()` models
+  (delete-on-success, leave-on-failure) rather than inventing a different
+  retry scheme.
+- [AWS Lambda Developer Guide: Lambda function invocation types & context object](https://docs.aws.amazon.com/lambda/latest/dg/csharp-context.html) —
+  re-read (language-API-agnostic for the fields that matter) to confirm
+  the real shape of `context.function_name`/`context.aws_request_id`/
+  `context.get_remaining_time_in_millis()`, which `lambda_emulator.
+  LambdaContext` mirrors directly rather than inventing field names.
+- [AWS Lambda API Reference: Invoke](https://docs.aws.amazon.com/lambda/latest/dg/API_Invoke.html) —
+  confirmed the real invoke HTTP path (`POST /2015-03-31/functions/
+  <FunctionName>/invocations`) and that a handler-level failure returns
+  HTTP 200 with an `X-Amz-Function-Error`/`FunctionError` indicator rather
+  than a 4xx/5xx status — directly informed `lambda_http_emulator.py`'s
+  route and its 200-with-`FunctionError` vs. 404-for-unknown-function
+  distinction, tested explicitly in `tests/test_lambda_http_emulator.py`.
+- Milestone 26's own `projects/15-aws-sqs-ingestion-queue/src/
+  ingestion_queue_workflow.py` — re-read specifically for its documented
+  "redrive before receive, not after" ordering and the reasoning behind
+  it, reused verbatim (not reinvented) in this project's own
+  `EventSourceMapping.poll_once()`.

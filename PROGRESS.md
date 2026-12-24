@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 40 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 41 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,138 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-23 (PM) — Milestone 41: AWS event-driven pipeline (Lambda-style + SQS) triggered by the agent
+
+**Milestone:** #41 on `ROADMAP.md` — "AWS project #3: event-driven piece
+(e.g. Lambda-style function via LocalStack) triggered by the agent
+pipeline, tested against the emulator." Fresh scheduled session. Cloned
+the repo fresh to `/home/claude/ai-ml-engineering-portfolio` (`git clone`
++ `git checkout main` + `git pull origin main`), confirmed clean/up to
+date at `3be7e52` (Milestone 40). Read README.md/ROADMAP.md/PROGRESS.md/
+LEARNING_VERIFICATION.md/REFERENCES.md and ran `git log --oneline -40` +
+`git status`. PROGRESS.md already had today's AM entry (Milestone 40), so
+this is the PM session; next unstarted milestone per ROADMAP.md was #41.
+
+**Toolchain check (same discipline as every prior AWS milestone):**
+`python3 -c "import boto3"` and `python3 -c "import localstack"` both →
+`ModuleNotFoundError`; no PyPI network access to install either. Built
+real, from-scratch emulators instead, exactly the substitution
+Milestones 10/26 already made for S3/SQS.
+
+**What was built:** `projects/30-agent-event-pipeline/` — the first
+project in this repo to reach into both the AWS-emulator branch
+(Milestone 26's SQS) and the agent branch (Milestone 40's traced
+conversational agent) and wire them together into one genuinely
+event-driven pipeline, with no code in either branch modified:
+
+- `src/lambda_emulator.py` — `LambdaRuntime`/`LambdaFunction`/
+  `LambdaContext`: a minimal, in-process emulation of AWS Lambda's real
+  invocation contract (`handler(event, context) -> dict`, a context with
+  real `function_name`/`aws_request_id`/`get_remaining_time_in_millis()`,
+  per-function invocation/success/error counters). A handler exception is
+  wrapped, not swallowed, as `LambdaInvocationError` — the same
+  don't-lose-the-original-exception discipline Milestone 15's
+  `SqsClientError` chain uses.
+- `src/lambda_http_emulator.py` — a Flask wrapper that, unlike the S3/SQS
+  emulators' invented JSON routes, reuses the **real** AWS Lambda invoke
+  path shape verbatim: `POST /2015-03-31/functions/<name>/invocations`,
+  because that part of Lambda's API genuinely already is a simple
+  JSON-in/JSON-out HTTP POST.
+- `src/event_source_mapping.py` — `EventSourceMapping`: the piece that
+  actually makes this event-driven. Polls a real Milestone 26 `SqsQueue`
+  and invokes a registered Lambda-style function once per message,
+  deleting on success and leaving the message alone on failure so the
+  queue's own visibility-timeout/redrive machinery (unchanged) retries it
+  and eventually dead-letters it. Reuses Milestone 26's own documented
+  "redrive before receive, not after" ordering, for the identical reason
+  (an overdrawn message's visibility timeout was just reset by the receive
+  that pushed it over the limit, so checking for overdrawn messages must
+  happen before this pass's receive or the redrive check would starve
+  forever).
+- `src/agent_turn_events.py` — the real business logic: builds a JSON
+  event from a real `ConversationTurn` (Milestone 37) and real
+  `TraceEvent`s (Milestone 38) after every agent turn, and a Lambda
+  handler (`build_agent_turn_analytics_handler`) that parses it into an
+  `AnalyticsStore` tracking tool-usage counts, reference-resolution
+  counts, and per-session turn counts. A malformed event raises rather
+  than being silently dropped, so the dead-letter path this milestone adds
+  is provably reachable, not just theoretical.
+- `src/agent_event_pipeline.py` — `AgentEventPipeline`/
+  `build_default_agent_event_pipeline`: the end-to-end wiring.
+  `handle_turn()` drives one real agent turn, publishes its event to a
+  real SQS-style queue (with a real DLQ wired in), and drains the queue so
+  the Lambda-style function processes it — all three observable in one
+  call for testability (a real deployment would make the last step
+  independently scheduled/asynchronous; documented honestly in the
+  project README as the one deliberately synchronous piece).
+
+**Real, verified outcome (not hypothetical):** `scripts/run_demo.py`
+drives a real 3-turn conversation (including a "multiply that by 2"
+reference-resolution turn) through the full pipeline, and separately
+forces a message to fail twice against a real `max_receive_count=2` queue
+and walks it through three real polling passes to a genuine DLQ redrive —
+the saved `reports/agent_event_pipeline_demo_report.json` shows the exact
+sequence: pass 1 fails (left in queue), pass 2 fails again, pass 3 redrives
+to the DLQ with zero further invocations, and the DLQ really holds the
+original message body (`"this message will always fail"`).
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/30-agent-event-pipeline/`): **43 passed in 0.1s**, covering the
+Lambda emulator (registration, invocation counters, context
+fields/timeout, non-dict-return/exception handling), the HTTP emulator
+(the real AWS invoke path, the `FunctionError` vs. 404 distinction), the
+event source mapping (success path, failure/retry path, the full 3-pass
+retry-then-dead-letter walkthrough, `drain()`'s bounded-loop safety
+valve), the event/analytics layer (payload shape, malformed-event
+rejection, aggregation across sessions/tools), and end-to-end integration
+against a real `TracedConversationalAgent` (real calculate turns, a real
+"that"-reference-resolved turn, independent analytics state across
+separate pipeline instances).
+
+**Repo-wide check:** `python3 scripts/ci_check.py` from the repo root —
+30 projects, every project's suite green (1037+ tests total across the
+repo), lint clean, secret scan clean. One real lint fix needed and applied
+this session: `ruff check --fix` reordered a few `isort`-flagged import
+blocks in the new project's own files (nothing behavioral).
+
+**Skills covered:** AWS event-driven architecture (SQS + Lambda +
+event source mapping), the Lambda invocation contract (context object,
+handler exceptions vs. invoke-level errors), composing two independent,
+previously-unconnected parts of a codebase without modifying either,
+at-least-once delivery semantics and dead-letter queues applied to a new
+domain (agent telemetry, not document ingestion), decoupling a
+request's critical path from downstream analytics processing, and
+writing retry/redrive tests against explicit injected clock values
+instead of real sleeps.
+
+**Hands-on assignment for you (beginner-friendly, ~20-30 min):**
+1. `cd projects/30-agent-event-pipeline && python3 -m pytest tests/ -v` —
+   confirm you see `43 passed`.
+2. Run `python3 scripts/run_demo.py` and open
+   `reports/agent_event_pipeline_demo_report.json`. Find the
+   `retry_then_dead_letter_walkthrough` section — which pass number is the
+   message actually moved to the DLQ on, and why not on pass 1 or 2?
+3. Open `src/event_source_mapping.py` and find the comment explaining why
+   `redrive_expired_overdraws()` is called *before* `receive_messages()`
+   in `poll_once()`. In your own words, what would go wrong if that order
+   were reversed?
+4. Open `src/lambda_http_emulator.py` and compare its `invoke()` route to
+   `projects/15-aws-sqs-ingestion-queue/src/sqs_emulator.py`'s routes. Why
+   does the Lambda emulator reuse AWS's real URL path while the SQS one
+   invents its own?
+
+Report back in chat what you found for #2 and #3 — that's what gets logged
+in `LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today.
+
+**Tomorrow:** Phase 3 continues — Milestone 42, a GCP-equivalent
+event-driven/serverless piece (Cloud Functions/Pub-Sub style, emulated or
+free-tier) for the agent pipeline, mirroring today's AWS Lambda+SQS
+pattern the way Milestone 16 mirrored Milestone 10 for storage.
+
+---
 
 ## 2026-12-23 (AM) — Milestone 40: API layer for the Phase 3 agent
 
