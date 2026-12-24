@@ -909,3 +909,47 @@ verify-before-writing discipline as every other milestone's references.
   "redrive before receive, not after" ordering and the reasoning behind
   it, reused verbatim (not reinvented) in this project's own
   `EventSourceMapping.poll_once()`.
+
+## Milestone 42: GCP event-driven pipeline (Pub/Sub + Cloud Functions)
+
+- [Google Cloud Pub/Sub: Subscriber overview — pull subscriptions, ack
+  deadlines, and acknowledgment](https://cloud.google.com/pubsub/docs/subscriber) —
+  confirmed the real pull/ack/nack contract (`ack_id`, ack deadline
+  extension, explicit negative acknowledgment) that
+  `pubsub_emulator.Subscription.pull/ack/nack` models directly.
+- [Google Cloud Pub/Sub: Dead letter topics](https://cloud.google.com/pubsub/docs/handling-failures#dead_letter_topic) —
+  confirmed `maxDeliveryAttempts` is tracked per-subscription (not
+  per-queue) and that the dead-letter target is an ordinary topic, not a
+  special resource type — directly informed `DeadLetterPolicy` taking a
+  plain `Topic` instance and `test_dead_letter_policy_forwards_after_
+  max_delivery_attempts` asserting it can be pulled from with a normal
+  subscription.
+- [Google Cloud Pub/Sub: At-least-once delivery and ordering](https://cloud.google.com/pubsub/docs/subscriber#at-least-once-delivery) —
+  confirmed Pub/Sub's documented at-least-once (not exactly-once-by-
+  default) guarantee, the same reasoning this project's module docstrings
+  use to justify why a handler must not swallow a malformed event rather
+  than silently dropping it.
+- [Google Cloud Functions (2nd gen): Write Pub/Sub functions](https://cloud.google.com/functions/docs/calling/pubsub) —
+  confirmed the real CloudEvent `.data` shape a Pub/Sub-triggered function
+  receives (`{"message": {"data": "<base64>", "attributes": ..., 
+  "messageId": ..., "publishTime": ...}, "subscription": ...}`) and that
+  `message.data` is base64-encoded on arrival — directly informed
+  `cloud_function_emulator.build_cloud_event`/`decode_pubsub_message_data`
+  and the dedicated round-trip test for that encoding step.
+- [CloudEvents specification v1.0](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md) —
+  confirmed the `id`/`source`/`type`/`time` envelope fields Google Cloud
+  Functions' CloudEvent implementation carries, modeled in
+  `CloudEventContext`.
+- [Google Cloud Pub/Sub: Quotas and limits — dead letter policy](https://cloud.google.com/pubsub/quotas#resource_limits) —
+  confirmed real GCP enforces `maxDeliveryAttempts` between 5 and 100;
+  noted honestly in `pubsub_emulator.py`'s module docstring that this
+  emulator does not enforce that GCP-side quota minimum since it is a
+  provisioning/validation detail, not a mechanical one, and tests use
+  smaller values (2-3) specifically to keep dead-letter walkthroughs fast
+  and deterministic.
+- Milestone 41's own `projects/30-agent-event-pipeline/src/
+  agent_turn_events.py` — re-read and reused **unchanged**
+  (`build_agent_turn_event`/`parse_agent_turn_event`) via
+  `agent_gcp_access.py`, specifically to demonstrate that a well-designed
+  event payload is cloud-agnostic and only the transport envelope around
+  it needs to differ between AWS and GCP.

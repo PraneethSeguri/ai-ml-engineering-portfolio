@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 41 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 42 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,154 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-24 (AM) — Milestone 42: GCP event-driven pipeline (Pub/Sub + Cloud Functions) triggered by the agent
+
+**Milestone:** #42 on `ROADMAP.md` — "GCP project #3: equivalent
+event-driven/serverless piece on GCP free tier or emulator for the agent
+pipeline." Fresh scheduled session. Cloned the repo fresh to
+`/home/claude/ai-ml-engineering-portfolio` (`git fetch` + `git checkout
+main` + `git pull origin main`), confirmed clean/up to date at `6d65cd3`
+(Milestone 41). Read README.md/ROADMAP.md/PROGRESS.md/
+LEARNING_VERIFICATION.md/REFERENCES.md and ran `git log --oneline -40` +
+`git status`. PROGRESS.md's latest entry was 2026-12-23 (PM) — Milestone
+41 — with no 2026-12-24 entry yet, so this is the AM session; next
+unstarted milestone per ROADMAP.md was #42.
+
+**Toolchain check (same discipline as every prior cloud milestone):**
+`python3 -c "import google.cloud.pubsub_v1"` and `python3 -c "import
+google.cloud"` both → `ModuleNotFoundError`; no PyPI network access to
+install `google-cloud-pubsub` or `functions-framework`. GCP's real local
+Pub/Sub emulator also isn't a Python package — it's a Java jar bundled
+with the `gcloud` CLI (`gcloud beta emulators pubsub start`), unfetchable
+offline here either. Built a real, from-scratch emulator instead, the same
+substitution every prior AWS/GCP milestone (10, 11, 26, 27, 41) has made.
+
+**What was built:** `projects/31-agent-gcp-event-pipeline/` — the GCP
+counterpart to Milestone 41's AWS pipeline, built to genuinely demonstrate
+GCP's own event-driven semantics rather than renaming Milestone 41's SQS
+classes:
+
+- `src/pubsub_emulator.py` — `PubSubBackend`/`Topic`/`Subscription`/
+  `DeadLetterPolicy`: real native multi-subscription fan-out (one publish
+  → every attached subscription gets an independent copy with its own ack
+  state), per-subscription ack deadlines, an explicit immediate `nack()`
+  RPC (a real, documented Pub/Sub capability SQS has no equivalent for),
+  and delivery-attempt-keyed dead-lettering to a plain dead-letter
+  *topic* (not a special resource type — confirmed against GCP's own
+  docs and modeled faithfully, including a test that pulls the
+  dead-lettered message back out through an ordinary subscription on the
+  DLQ topic).
+- `src/cloud_function_emulator.py` — the real 2nd-gen, Pub/Sub-triggered
+  Cloud Functions CloudEvent contract, including the documented
+  base64-encoded `message.data` gotcha (`build_cloud_event`/
+  `decode_pubsub_message_data`, round-trip tested).
+- `src/pubsub_event_trigger.py` — `PubSubEventTrigger`: pulls from a
+  subscription, builds the real CloudEvent envelope, invokes the Cloud
+  Function, and explicitly **acks on success / nacks on failure**
+  (immediate redelivery signal, unlike Milestone 41's "leave it alone and
+  wait out the visibility timeout").
+- `src/agent_gcp_access.py`/`src/agent_turn_events_gcp.py` — cross-project
+  wiring reusing Milestone 40's real `TracedConversationalAgent`
+  (unchanged) and Milestone 41's own unchanged JSON event-payload
+  functions (`build_agent_turn_event`/`parse_agent_turn_event`) — the
+  event *payload* is cloud-agnostic; only the transport envelope differs
+  — plus two independent Cloud Function handlers: `GcpAnalyticsStore`
+  (tool usage/reference-resolution/trace-error aggregation, mirroring
+  Milestone 41's analytics shape) and `AuditLogStore` (an untouched,
+  append-only raw-event log).
+- `src/agent_gcp_event_pipeline.py` — `AgentGcpEventPipeline`: wires one
+  real agent to one topic with **two** independent subscriptions feeding
+  two independent consumers from a **single publish per turn** — the one
+  genuinely new capability this milestone demonstrates that Milestone
+  41's single-queue AWS pipeline cannot do without a second publish call
+  or an SNS fan-out layer in front of two SQS queues.
+
+**Real, verified outcome (not hypothetical):** `scripts/run_demo.py`
+drives a real 3-turn conversation (including a "that"-reference
+resolution turn) through the full pipeline and shows **both** independent
+stores (`GcpAnalyticsStore`, `AuditLogStore`) correctly reflecting all 3
+turns from 3 total publishes (one per turn, not two) — the saved
+`reports/agent_gcp_event_pipeline_demo_report.json` has the full output.
+The script separately forces a message to fail against a real
+`max_delivery_attempts=2` subscription and walks it through three real
+polling passes to a genuine dead-letter topic: pass 1 invokes and nacks,
+pass 2 invokes and nacks again (now at `delivery_attempt=2`), pass 3
+invokes nothing but dead-letters the message — and the dead-letter topic
+really holds `"this message will always fail"`, pulled back out and
+verified byte-for-byte.
+
+**A real bug found and fixed this session:** `PubSubEventTrigger.drain()`
+aggregated `invoked`/`acked`/`nacked`/`errors` across passes but not
+`dead_lettered_message_ids` — a copy-paste omission that silently hid a
+successful dead-letter outcome from any caller using `drain()` instead of
+manually calling `pull_once()` in a loop. Caught by
+`test_drain_walks_a_permanently_failing_message_to_the_dlq`, which
+asserts on the *aggregated* result rather than only on subscription state
+after the fact; traced with a standalone debug script comparing manual
+per-pass state against `drain()`'s own output line by line before finding
+the missing `.extend()` call. Fixed and re-verified both the unit test and
+the full demo script's dead-letter section.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/31-agent-gcp-event-pipeline/`):
+
+```
+44 passed in 0.12s
+```
+
+Breakdown: 17 tests on `pubsub_emulator.py` (fan-out independence, ack
+deadline expiry, explicit nack, dead-letter policy and its validation, max
+`pull()` batch size), 6 on `cloud_function_emulator.py` (base64 round-trip,
+exception wrapping with the original cause preserved), 6 on
+`pubsub_event_trigger.py` (ack/nack/dead-letter walk including the fixed
+`drain()` aggregation), 9 on `agent_turn_events_gcp.py` (both handlers,
+malformed-event rejection, independent-store isolation, real file I/O via
+`save_json`), and 6 integration tests on the full pipeline against the
+real shared agent fixture — including forced failures on *each* of the two
+independent subscriptions walked all the way to a real dead-letter-topic
+message.
+
+**Repo-wide verification:** `python3 scripts/ci_check.py` — all 31
+projects' lint (`ruff check .`) and tests pass, repo-wide secret scan
+clean. (Initial run on the new project found 4 auto-fixable `ruff` lint
+issues — import ordering and two `typing.Callable`/quoted-forward-
+reference style issues — fixed with `ruff check --fix .` and
+re-verified.)
+
+**Skills covered:** GCP Pub/Sub's native multi-subscription fan-out vs.
+SQS's point-to-point queue model, the real base64-encoded CloudEvent
+envelope a Pub/Sub-triggered Cloud Function receives, an explicit
+immediate `nack()` RPC vs. relying on a visibility-timeout-style deadline
+elapsing, delivery-attempt-keyed dead-lettering to a plain topic rather
+than a special queue construct, keeping an event payload cloud-agnostic
+while only its transport envelope changes between providers, and
+debugging a real aggregation bug in a `drain()`-style bounded-loop helper
+by comparing it against a known-correct manual trace.
+
+**Hands-on assignment for you (beginner-friendly, ~20-30 min):** posted in
+`projects/31-agent-gcp-event-pipeline/README.md`'s "Interview prep"
+section and summarized in today's `LEARNING_VERIFICATION.md` row — the
+three questions to investigate are: why
+`test_fan_out_means_one_publish_reaches_both_independent_consumers` only
+calls `topic.publish()` once yet both stores end up with 2 recorded turns;
+what `decode_pubsub_message_data` would return if a handler were
+accidentally given raw (non-base64) bytes instead of a real CloudEvent;
+and why `pubsub_event_trigger.py` calls `subscription.nack()` explicitly
+on a handler failure instead of simply not acking, the way Milestone 41's
+AWS mapping does.
+
+**Blockers requiring the human owner's action:** none new today.
+`google-cloud-pubsub`/`functions-framework` remain uninstallable offline
+and GCP's real local Pub/Sub emulator (a `gcloud`-bundled Java jar) isn't
+fetchable here either — same confirmed constraint as every prior cloud
+milestone, worked around the same way.
+
+**Tomorrow (PM session):** Phase 3 continues — Milestone 43, security
+basics for agents (input sanitization against prompt injection in tool
+inputs, tested with adversarial-style inputs), per `ROADMAP.md`.
+
+---
 
 ## 2026-12-23 (PM) — Milestone 41: AWS event-driven pipeline (Lambda-style + SQS) triggered by the agent
 

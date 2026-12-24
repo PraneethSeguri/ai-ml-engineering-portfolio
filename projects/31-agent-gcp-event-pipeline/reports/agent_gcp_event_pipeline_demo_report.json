@@ -1,0 +1,157 @@
+{
+  "generated_at": 1798118756.2899227,
+  "sections": [
+    {
+      "name": "real_multi_turn_conversation_fanned_out_to_two_consumers",
+      "turns": [
+        {
+          "message": "what is 12 * 7?",
+          "reply": "12 * 7 = 84",
+          "tool_name": "calculate",
+          "was_reference_resolved": false,
+          "published_message_id": "d89a3c0d-dccc-42de-90c9-57e33ef9240b",
+          "analytics_pull_result": {
+            "acked": [
+              "d89a3c0d-dccc-42de-90c9-57e33ef9240b"
+            ],
+            "nacked": []
+          },
+          "audit_log_pull_result": {
+            "acked": [
+              "d89a3c0d-dccc-42de-90c9-57e33ef9240b"
+            ],
+            "nacked": []
+          }
+        },
+        {
+          "message": "multiply that by 2",
+          "reply": "(84.0) * (2) = 168.0",
+          "tool_name": "calculate",
+          "was_reference_resolved": true,
+          "published_message_id": "7a0e3bab-2799-47d9-bee1-97c441a6418a",
+          "analytics_pull_result": {
+            "acked": [
+              "7a0e3bab-2799-47d9-bee1-97c441a6418a"
+            ],
+            "nacked": []
+          },
+          "audit_log_pull_result": {
+            "acked": [
+              "7a0e3bab-2799-47d9-bee1-97c441a6418a"
+            ],
+            "nacked": []
+          }
+        },
+        {
+          "message": "search the docs for onboarding steps",
+          "reply": "Hi! I can answer questions about the indexed machine-learning knowledge base, or evaluate arithmetic expressions -- ask me anything in either of those areas.",
+          "tool_name": null,
+          "was_reference_resolved": false,
+          "published_message_id": "f40a4995-a24b-4b9f-a530-56ed3d26c09b",
+          "analytics_pull_result": {
+            "acked": [
+              "f40a4995-a24b-4b9f-a530-56ed3d26c09b"
+            ],
+            "nacked": []
+          },
+          "audit_log_pull_result": {
+            "acked": [
+              "f40a4995-a24b-4b9f-a530-56ed3d26c09b"
+            ],
+            "nacked": []
+          }
+        }
+      ],
+      "final_analytics": {
+        "total_turns_processed": 3,
+        "reference_resolved_count": 1,
+        "total_trace_events": 2,
+        "turns_with_trace_errors": 0,
+        "tool_usage_counts": {
+          "calculate": 2,
+          "none": 1
+        },
+        "turns_per_session": {
+          "140705875842720": 3
+        }
+      },
+      "final_audit_log": {
+        "entry_count": 3,
+        "entries": [
+          {
+            "session_id": "140705875842720",
+            "turn_index": 0,
+            "tool_name": "calculate",
+            "was_reference_resolved": false,
+            "reply_length": 11,
+            "trace_event_count": 1,
+            "trace_step_types": [
+              "tool_call"
+            ],
+            "trace_had_error": false
+          },
+          {
+            "session_id": "140705875842720",
+            "turn_index": 1,
+            "tool_name": "calculate",
+            "was_reference_resolved": true,
+            "reply_length": 20,
+            "trace_event_count": 1,
+            "trace_step_types": [
+              "tool_call"
+            ],
+            "trace_had_error": false
+          },
+          {
+            "session_id": "140705875842720",
+            "turn_index": 2,
+            "tool_name": null,
+            "was_reference_resolved": false,
+            "reply_length": 157,
+            "trace_event_count": 0,
+            "trace_step_types": [],
+            "trace_had_error": false
+          }
+        ]
+      },
+      "note": "Every turn above was published to the Pub/Sub topic exactly once; both the analytics store and the audit log store independently reflect all turns, because one publish fans out to both subscriptions natively -- no second publish call was made."
+    },
+    {
+      "name": "retry_then_dead_letter_walkthrough",
+      "passes": [
+        {
+          "pass": 1,
+          "invoked": [
+            "65711d01-a1f4-41a4-91fa-26ad3ca85284"
+          ],
+          "nacked": [
+            "65711d01-a1f4-41a4-91fa-26ad3ca85284"
+          ],
+          "dead_lettered": []
+        },
+        {
+          "pass": 2,
+          "invoked": [
+            "65711d01-a1f4-41a4-91fa-26ad3ca85284"
+          ],
+          "nacked": [
+            "65711d01-a1f4-41a4-91fa-26ad3ca85284"
+          ],
+          "dead_lettered": []
+        },
+        {
+          "pass": 3,
+          "invoked": [],
+          "nacked": [],
+          "dead_lettered": [
+            "65711d01-a1f4-41a4-91fa-26ad3ca85284"
+          ]
+        }
+      ],
+      "handler_invocation_count": 2,
+      "handler_error_count": 2,
+      "dlq_message_count": 1,
+      "dlq_message_data": "this message will always fail"
+    }
+  ]
+}

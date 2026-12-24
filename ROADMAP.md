@@ -526,8 +526,30 @@ Constraints for every milestone:
     new tests passing (repo-wide: 30 projects, all green via
     `python3 scripts/ci_check.py` -- lint clean, secret scan clean).
     *(Done — Day 20 PM)*
-42. [ ] GCP project #3: equivalent event-driven/serverless piece on GCP free tier or
-    emulator for the agent pipeline.
+42. [x] GCP project #3: equivalent event-driven/serverless piece on GCP free tier or
+    emulator for the agent pipeline. `google.cloud`/`functions-framework` still
+    uninstallable offline (re-checked this session, same constraint as every
+    prior cloud substitution), and GCP's own real local Pub/Sub emulator is a
+    Java jar bundled with `gcloud`, also unfetchable offline. Built
+    `projects/31-agent-gcp-event-pipeline`: a real, from-scratch `pubsub_emulator.py`
+    (native multi-subscription fan-out, per-subscription ack deadlines, an
+    explicit immediate `nack()` RPC, delivery-attempt-keyed dead-lettering to a
+    plain dead-letter *topic*) and `cloud_function_emulator.py` (the real 2nd-gen
+    Pub/Sub-triggered CloudEvent contract, including the documented
+    base64-encoded `message.data` gotcha) wired together by `pubsub_event_trigger.py`.
+    `AgentGcpEventPipeline` reuses Milestone 40's real `TracedConversationalAgent`
+    (unchanged) and Milestone 41's own unchanged JSON event-payload functions, and
+    publishes each turn **once** to a topic with **two** independent subscriptions
+    (`agent-turn-analytics-sub`, `agent-turn-audit-log-sub`) feeding two
+    independent Cloud-Function-style consumers -- the one genuinely new
+    capability this milestone demonstrates that Milestone 41's single-queue AWS
+    pipeline has no equivalent for without a second publish call. Found and fixed
+    a real bug this session: `PubSubEventTrigger.drain()` wasn't aggregating
+    `dead_lettered_message_ids` across passes, caught by a test asserting the
+    dead-letter walkthrough's end-to-end outcome rather than only per-pass
+    behavior. 44/44 new tests passing (repo-wide: 31 projects, all green via
+    `python3 scripts/ci_check.py` -- lint clean, secret scan clean).
+    *(Done — Day 21 AM)*
 43. [ ] Security basics for agents: input sanitization against prompt injection in tool
     inputs, tested with adversarial-style inputs.
 44. [ ] Load/stress-style test (local, free) of the agent API to document realistic
