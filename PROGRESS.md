@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 43 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 44 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,111 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-25 (AM) — Milestone 44: Load/stress test of the agent API
+
+**Milestone:** #44 on `ROADMAP.md` — "Load/stress-style test (local, free)
+of the agent API to document realistic latency/throughput characteristics
+— real numbers, not estimates."
+
+**What was built:** `projects/33-agent-api-load-test/`, a real load-testing
+harness for Milestone 40's agent API:
+
+- `src/live_server.py` — `LiveServer`, a context manager that serves the
+  real, unmodified `agent_api_app.create_app()` via Werkzeug's real
+  `make_server(..., threaded=True)` dev server on a real, freshly-allocated
+  localhost TCP port in a background thread. This is the one genuinely new
+  piece of infrastructure this milestone needed: every prior API
+  milestone's tests (3/19/25/40) deliberately use Flask's `test_client()`,
+  which never touches a real socket and therefore can't answer "what
+  happens under real concurrent HTTP load."
+- `src/load_generator.py` — `run_load_test()`, a real
+  `ThreadPoolExecutor` + `requests.Session`-per-worker concurrent HTTP
+  driver. Wall-clock time is measured around the whole run (not summed
+  from per-request latencies), so throughput correctly reflects genuine
+  overlap between concurrent workers.
+- `src/metrics.py` — dependency-free nearest-rank `percentile()` (the same
+  method tools like k6/wrk report by default) and `aggregate()`, kept free
+  of any networking/threading so its arithmetic can be unit-tested against
+  known, hand-computed values rather than only through noisy real timings.
+- `src/scenarios.py` — four realistic session-based workloads built on the
+  API's real contract (create a session, then send turns): health check,
+  calculator conversation, RAG conversation, mixed conversation.
+- `scripts/run_load_test.py` — the real benchmark: builds the real tools
+  once (including the real Milestone 25 RAG pipeline), sweeps all four
+  workloads across concurrency levels 1/5/10/25/50, then runs a dedicated
+  burst scenario against the API's real default rate limit (60 req/60s).
+  Writes `reports/load_test_report.json`.
+
+**Real, measured results — not estimated:**
+- Zero request failures across the entire main throughput sweep (rate
+  limit set generously high there specifically so it measures real
+  agent/tool compute capacity, not the rate limiter).
+- Throughput plateaus around 400-600 req/s per workload once concurrency
+  passes ~10-25, rather than climbing linearly — matched against
+  Werkzeug's own documented single-process-dev-server limitation and
+  called out explicitly as such in the README, rather than reported as an
+  unexplained number.
+- p99 latency grows roughly linearly with concurrency past that plateau
+  (e.g. `rag_conversation` p99: 5.7ms at concurrency 1 -> 235.7ms at
+  concurrency 50), consistent with real request queuing, not errors.
+- RAG conversations are consistently the most expensive real path (p99
+  235.7ms vs. 129.9ms for calculator-only at concurrency 50) — real
+  evidence the retrieval+generation tool call costs more than the
+  closed-form arithmetic evaluator, as expected.
+- Dedicated rate-limit burst scenario: 100 real requests against the API's
+  actual default limit of 60/60s produced exactly 60 successes and 40 real
+  HTTP 429 responses.
+
+**Test results** (`python3 -m pytest tests/ -v` from
+`projects/33-agent-api-load-test/`): **30/30 passed**, including a
+dedicated concurrency-proof test against a throwaway fixed-0.2s-sleep
+Flask endpoint (20 concurrent requests finish in roughly one 0.2s window,
+not ~4s) backing the harness itself, independent of `metrics.py`'s pure
+math tests and the live-agent integration tests (request-count
+consistency, latency ordering `p50 <= p99 <= max`, real 429s under a real
+low-rate-limit burst). Repo-wide: `python3 scripts/ci_check.py` —
+**33 projects, all green** (lint clean, secret scan clean). No failures
+needed fixing this session; everything passed on first full run.
+
+**Skills covered:** real-socket vs. in-process WSGI testing, concurrent
+load generation with `ThreadPoolExecutor`, nearest-rank percentile
+statistics, separating "throughput capacity" measurement from
+"rate-limiter correctness" measurement as distinct, differently-configured
+scenarios, and distinguishing a real infrastructure limitation (dev-server
+ceiling) from a code bug using documented evidence rather than guessing.
+
+**Hands-on assignment for you (beginner-friendly, ~20-30 min):**
+1. `cd projects/33-agent-api-load-test`, run `python3 -m pytest tests/ -v`
+   and confirm `30 passed`, then run `python3 scripts/run_load_test.py`
+   yourself and open `reports/load_test_report.json`. Find the
+   `rag_conversation` entry at `concurrency: 50` and compare its `p99`
+   latency to `calculator_conversation` at the same concurrency. Which is
+   higher, and does that match what you'd expect given what each tool
+   actually does (arithmetic vs. real retrieval + generation)?
+2. Open `tests/test_load_generator_concurrency.py` and read
+   `test_sequential_baseline_is_meaningfully_slower_than_concurrent`. In
+   your own words, why does this test need to exist *in addition to*
+   `test_concurrent_requests_overlap_instead_of_queueing` — what would it
+   mean if only the concurrent test existed and passed, but this
+   sequential one was missing?
+3. Look at the throughput numbers across concurrency 1/5/10/25/50 for any
+   one workload in your own report. They plateau rather than keep
+   climbing. Before reading the README's explanation, write down your own
+   guess for why, then check it against the "Honest findings" section —
+   were you right that it's a Werkzeug dev-server limitation rather than a
+   bug in the load-testing code itself?
+
+Report back in chat what you found for #1 and #3 — that's what gets
+logged in `LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today.
+
+**Tomorrow:** Milestone 45 — the Phase 3 capstone: a documented, tested
+multi-tool LangGraph agent service combining Milestones 31-44 (the last
+milestone of Phase 3 before Phase 4's larger capstone work begins).
+
+---
 
 ## 2026-12-24 (PM) — Milestone 43: Security basics for agents (prompt-injection defense)
 

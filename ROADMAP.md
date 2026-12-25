@@ -566,8 +566,31 @@ Constraints for every milestone:
     `projects/32-agent-prompt-injection-defense/`, 30/30 new tests passing
     (repo-wide: 32 projects, all green via `python3 scripts/ci_check.py` --
     lint clean, secret scan clean). *(Done — Day 21 PM)*
-44. [ ] Load/stress-style test (local, free) of the agent API to document realistic
+44. [x] Load/stress-style test (local, free) of the agent API to document realistic
     latency/throughput characteristics — real numbers, not estimates.
+    Built `projects/33-agent-api-load-test`: `LiveServer` serves the real,
+    unmodified Milestone 40 Flask app via Werkzeug's real dev server on a
+    real localhost socket (Flask's own `test_client()`, used by every
+    prior API milestone's tests, never touches a real socket and can't
+    answer a real concurrency question), driven by a real
+    `ThreadPoolExecutor` + `requests` load generator across four realistic
+    session-based workloads (health check, calculator chat, RAG chat,
+    mixed chat) at concurrency 1/5/10/25/50. Real measured results: 0
+    errors across the whole throughput sweep; throughput plateaus around
+    400-600 rps per workload (matched against Werkzeug's own documented
+    single-process-dev-server limitation, not treated as an unexplained
+    number); RAG conversations consistently the most expensive path (p99
+    235.7ms vs. 129.9ms for calculator-only at concurrency 50); a
+    dedicated burst scenario against the API's real default rate limit
+    (60 req/60s) produced exactly 60 successes and 40 real HTTP 429s out
+    of 100 attempted requests. A genuine concurrency-proof test (20
+    concurrent real requests to a throwaway fixed-0.2s-sleep endpoint
+    finish in ~1x that window, not ~20x) backs the harness itself,
+    separately from `metrics.py`'s pure percentile/throughput math (tested
+    against hand-computed values, no network/threads). See
+    `projects/33-agent-api-load-test/`, 30/30 new tests passing (repo-wide:
+    33 projects, all green via `python3 scripts/ci_check.py` -- lint
+    clean, secret scan clean). *(Done — Day 22 AM)*
 45. [ ] Phase 3 capstone: a documented, tested multi-tool LangGraph agent service
     combining Milestones 31–44.
 

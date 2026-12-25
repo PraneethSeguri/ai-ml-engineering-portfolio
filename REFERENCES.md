@@ -984,3 +984,31 @@ verify-before-writing discipline as every other milestone's references.
   `test_output_scanner.py`'s malicious-document injection tests, so the
   indirect-injection proof-of-vulnerability uses the same code path a real
   ingested document would actually go through, not an invented shortcut.
+
+### Milestone 44 — Load/stress test of the agent API
+- [Werkzeug documentation — "Application Deployment" / dev server caveats](https://werkzeug.palletsprojects.com/en/stable/serving/) —
+  confirmed Werkzeug's own `make_server`/`run_simple` dev server is
+  explicitly documented as single-process and not meant for production
+  traffic, which is what this project's measured throughput plateau
+  (rather than linear scaling with concurrency) turned out to match —
+  used to write the README's honest "is this a bug?" interpretation
+  rather than reporting the plateau as an unexplained number.
+- [k6 documentation — "Thresholds" and percentile metrics](https://grafana.com/docs/k6/latest/using-k6/metrics/reference/) —
+  confirmed nearest-rank percentiles (p50/p90/p95/p99) are the standard
+  vocabulary real load-testing tools report by default, which is why
+  `metrics.percentile()` implements that exact method rather than
+  linear-interpolation percentiles, so this project's numbers are
+  directly comparable to what a reader would see from a real tool like
+  k6 or wrk.
+- [Python docs — `socket.bind(('', 0))` idiom for picking a free port](https://docs.python.org/3/library/socket.html) —
+  the standard-library-documented technique `live_server.py`'s
+  `_pick_free_port()` uses to find an unused localhost port before
+  handing it to Werkzeug's real dev server.
+- Milestone 40's own `agent_api_app.py` and `test_app.py` — read closely
+  to confirm `/health` is deliberately exempt from the rate limiter
+  (so monitoring is never itself rate-limited), which is why this
+  project's dedicated rate-limit scenario uses `calculator_workload`
+  (which does hit `/sessions`) rather than the cheaper health-check
+  workload -- a health-check burst could never produce a single real 429
+  no matter how low the configured limit, and would have silently tested
+  nothing.
