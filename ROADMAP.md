@@ -550,8 +550,22 @@ Constraints for every milestone:
     behavior. 44/44 new tests passing (repo-wide: 31 projects, all green via
     `python3 scripts/ci_check.py` -- lint clean, secret scan clean).
     *(Done — Day 21 AM)*
-43. [ ] Security basics for agents: input sanitization against prompt injection in tool
-    inputs, tested with adversarial-style inputs.
+43. [x] Security basics for agents: input sanitization against prompt injection in tool
+    inputs, tested with adversarial-style inputs. Built
+    `projects/32-agent-prompt-injection-defense`: a signature/heuristic
+    `injection_detector.py` (6 real attack families, weighted patterns, max-
+    not-summed risk scoring) behind `SanitizingTool` (wraps Milestone
+    31/32's real, unmodified `RagQueryTool`/`CalculatorTool` the same
+    "wrap, don't edit" way Milestone 38's `TracedTool` already does for
+    tracing) for *direct* injection, plus `output_scanner.py` for *indirect*
+    injection via a malicious document actually inserted into a real live
+    vector store (Milestone 30's own runtime-ingestion code path). Real,
+    measured results: 20/20 adversarial payloads blocked before the real
+    tool ever ran, 10/10 of Milestone 17's real benign questions passed
+    through and were genuinely answered. See
+    `projects/32-agent-prompt-injection-defense/`, 30/30 new tests passing
+    (repo-wide: 32 projects, all green via `python3 scripts/ci_check.py` --
+    lint clean, secret scan clean). *(Done — Day 21 PM)*
 44. [ ] Load/stress-style test (local, free) of the agent API to document realistic
     latency/throughput characteristics — real numbers, not estimates.
 45. [ ] Phase 3 capstone: a documented, tested multi-tool LangGraph agent service

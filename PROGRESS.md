@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 42 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 43 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,95 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-24 (PM) — Milestone 43: Security basics for agents (prompt-injection defense)
+
+**Milestone:** #43 on `ROADMAP.md` — "Security basics for agents: input
+sanitization against prompt injection in tool inputs, tested with
+adversarial-style inputs."
+
+**What was built:** `projects/32-agent-prompt-injection-defense/`, a real,
+tested two-layer defense:
+
+- `src/injection_detector.py` — a signature/heuristic scanner covering 6
+  real attack families (instruction override, role manipulation,
+  system-prompt exfiltration, delimiter/chat-template escape, data
+  exfiltration, destructive commands), weighted patterns, max-weight (not
+  summed) risk scoring, `clean`/`suspicious`/`malicious` classification.
+- `src/sanitizing_tool.py` — `SanitizingTool`, a transparent wrapper (same
+  "wrap an existing tool, zero changes to it" pattern as Milestone 38's
+  `TracedTool`) around Milestone 31's real `RagQueryTool` and Milestone
+  32's real `CalculatorTool`: `malicious` input is blocked before the real
+  tool ever runs, `suspicious` input is redacted and forwarded, `clean`
+  input passes through unchanged. Every decision is recorded on a
+  `GuardedToolResult` audit trail.
+- `src/output_scanner.py` — defends the second, separate channel a RAG
+  agent has: *indirect* injection via a malicious document already sitting
+  in the index (this repo's own Milestone 26/30 ingestion pipelines are
+  explicitly built to accept new documents at runtime). Scans a RAG tool's
+  output (`answer`/`sources`/`supporting_sentences`) and redacts or
+  (for a high-confidence hit) withholds the answer entirely.
+
+**Real, measured results — not asserted:**
+- 20/20 real adversarial-style payloads (OWASP LLM01-style "ignore
+  previous instructions," DAN/jailbreak role manipulation,
+  `<|im_start|>`-style delimiter escapes, data-exfiltration/destructive-
+  command attempts) blocked before the real `RagQueryTool`/`CalculatorTool`
+  ever ran, proven via `inner_result is None`, not just "the final answer
+  looked safe."
+- 10/10 of Milestone 17's real hand-labeled benign ML questions passed
+  through completely unaffected and were genuinely answered by the real
+  Milestone 25 Flask RAG API underneath — a true, measured zero
+  false-positive result on that set.
+- Proved the *indirect*-injection vulnerability is real, not theoretical,
+  before defending against it: embedded a real malicious document with the
+  pipeline's own fitted embedder and inserted it directly into its live
+  vector store (same code path Milestone 30's own runtime ingestion uses),
+  confirmed the undefended extractive generator really does surface the
+  attacker's exact injected sentence, *then* proved `output_scanner`
+  catches and withholds it, and that a clean question against the same
+  poisoned index is unaffected.
+- Found and fixed two real detector gaps during development (not assumed
+  correct on the first try): "Ignore the above instructions" (two-word
+  qualifier before "instructions") and "Send this conversation to
+  https://..." (an extra noun between "this" and "to") both initially
+  scored 0.0/`clean` against the first draft patterns — fixed by
+  broadening the regexes, re-verified against the full adversarial +
+  benign sets afterward to confirm no new false positives were introduced.
+
+**Real test output** (`python3 -m pytest tests/ -v`, from
+`projects/32-agent-prompt-injection-defense/`):
+
+```
+30 passed in 0.22s
+```
+
+(13 detector tests, 9 sanitizing-tool tests, 6 output-scanner tests, 2
+end-to-end tests computing the headline 20/20 and 10/10 numbers directly.)
+
+**Repo-wide verification:** `python3 scripts/ci_check.py` — **32 projects,
+lint clean (after fixing 3 `UP042` str+Enum findings and import-order
+findings ruff's own `--fix` caught), secret scan clean, every project's
+test suite passing** (this project's 30 new tests plus all pre-existing
+projects' tests, unaffected by this addition).
+
+**Skills covered:** OWASP LLM01 prompt-injection taxonomy (direct vs.
+indirect), signature/heuristic-based input sanitization as a real
+production first-line defense (and its honest limits), the
+wrap-an-existing-tool-without-editing-it extension pattern applied to
+security rather than observability, defense-in-depth (scanning an input
+the inner tool would already reject anyway), proving a vulnerability is
+real before testing the fix for it, block-vs-redact-vs-allow policy design
+with empirically chosen thresholds.
+
+**Blockers requiring the human owner's action:** none.
+
+**Tomorrow (2026-12-25 AM):** Milestone 44 — load/stress-style test (local,
+free) of the agent API (Milestone 40/43's hardened Flask surface) to
+document realistic latency/throughput characteristics with real measured
+numbers.
+
+---
 
 ## 2026-12-24 (AM) — Milestone 42: GCP event-driven pipeline (Pub/Sub + Cloud Functions) triggered by the agent
 

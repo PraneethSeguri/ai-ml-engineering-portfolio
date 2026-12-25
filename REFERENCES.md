@@ -953,3 +953,34 @@ verify-before-writing discipline as every other milestone's references.
   `agent_gcp_access.py`, specifically to demonstrate that a well-designed
   event payload is cloud-agnostic and only the transport envelope around
   it needs to differ between AWS and GCP.
+
+### Milestone 43 — Agent prompt-injection defense
+- [OWASP Top 10 for LLM Applications — LLM01: Prompt Injection](https://owasp.org/www-project-top-10-for-large-language-model-applications/) —
+  the taxonomy (direct vs. indirect injection) `injection_detector.py`'s
+  six `InjectionCategory` values and this project's README are built
+  around; confirmed this is still the current, actively maintained
+  industry-standard framing for the risk this milestone targets.
+- [Simon Willison, "Prompt injection: what's the worst that can happen?"](https://simonwillison.net/2023/Apr/14/worst-that-can-happen/) —
+  the plain-language explainer that directly informed this project's
+  "direct vs. indirect" framing and the choice to build a dedicated
+  indirect-injection test (`test_output_scanner.py`) against a real
+  poisoned vector store rather than only testing the input side.
+- [Microsoft Learn — Azure AI Content Safety, "Prompt Shields" / jailbreak detection](https://learn.microsoft.com/azure/ai-services/content-safety/concepts/jailbreak-detection) —
+  confirmed that a signature/heuristic layer like this project's
+  `injection_detector.py` is a real, standard production first line of
+  defense (not a toy), used directly to write this project's "Honest scope
+  note" rather than overselling the detector as a complete solution.
+- Milestone 17's own `projects/07-vector-db-chunks/data/eval_queries.py`
+  (`EVAL_QUERIES`) — reused verbatim as this project's `BENIGN_QUESTIONS`
+  false-positive-check set (via `tests/payloads.py`), so the "0 false
+  positives" claim is measured against questions this repo already
+  treats as its canonical in-domain examples, not a set written to make
+  the detector look good.
+- Milestone 30's own `projects/19-phase2-rag-capstone/src/
+  capstone_pipeline.py` (`process_ingestion_queue`) — read closely to
+  reuse its exact "embed with the already-fitted embedder, append to the
+  already-open collection" runtime-ingestion pattern
+  (`pipeline._embedder.encode(...)` + `pipeline._collection.add(...)`) for
+  `test_output_scanner.py`'s malicious-document injection tests, so the
+  indirect-injection proof-of-vulnerability uses the same code path a real
+  ingested document would actually go through, not an invented shortcut.
