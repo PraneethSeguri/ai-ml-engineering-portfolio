@@ -1012,3 +1012,33 @@ verify-before-writing discipline as every other milestone's references.
   workload -- a health-check burst could never produce a single real 429
   no matter how low the configured limit, and would have silently tested
   nothing.
+
+### Milestone 45 — Phase 3 capstone (combined, secured, registry-driven LangGraph agent service)
+- [LangGraph documentation — "Graphs" concept guide](https://langchain-ai.github.io/langgraph/concepts/low_level/) —
+  confirmed a graph's nodes can themselves invoke other, independently
+  compiled graphs/runnables (the real-world basis for LangGraph's
+  sub-graph support), which is what this project's own docstring calls a
+  "graph of graphs" when describing why `converse` delegates into
+  Milestone 34's separately-compiled recovery graph rather than
+  re-expressing its nodes inline.
+- [OWASP Top 10 for LLM Applications — LLM01: Prompt Injection](https://owasp.org/www-project-top-10-for-large-language-model-applications/) —
+  re-consulted (first used by Milestone 43) to confirm direct prompt
+  injection (an attacker's instruction embedded in the user-facing input
+  channel itself) is a distinct, named category from indirect injection
+  (via a retrieved document) — the distinction this milestone's
+  `security_gate` (direct, message-level) and `RegistryDrivenRagTool`'s
+  output scan (indirect, document-level) are each built to cover.
+- Milestone 39's own `versioned_components.py` and `component_versions.py`
+  — read closely to confirm `build_answer_generator()`/`build_decomposer()`
+  already returned real, usable objects/functions from a resolved
+  registry version (not just metadata) — the exact, pre-existing seam
+  this milestone's `RegistryDrivenRagTool`/`RegistryPlanningAgent` needed
+  to actually wire a resolved version into live pipeline/decomposition
+  behavior, rather than inventing a new resolution mechanism.
+- Milestone 34's own `recovery_graph.py` and Milestone 43's
+  `sanitizing_tool.py` — read closely side by side to confirm the exact
+  attribute mismatch (`ToolResult.output` vs. `GuardedToolResult` having
+  no `.output` at all) that `security_guarded_tool.py`'s adapter exists
+  to bridge, and to confirm adapting at the call-result boundary (rather
+  than editing either existing class) was sufficient to preserve both
+  milestones' own test suites unchanged.

@@ -591,8 +591,27 @@ Constraints for every milestone:
     `projects/33-agent-api-load-test/`, 30/30 new tests passing (repo-wide:
     33 projects, all green via `python3 scripts/ci_check.py` -- lint
     clean, secret scan clean). *(Done — Day 22 AM)*
-45. [ ] Phase 3 capstone: a documented, tested multi-tool LangGraph agent service
+45. [x] Phase 3 capstone: a documented, tested multi-tool LangGraph agent service
     combining Milestones 31–44.
+    Built `projects/34-phase3-langgraph-capstone`: a new, genuinely top-level
+    `langgraph_shim` graph (`security_gate -> converse -> audit_output`, with
+    a conditional `blocked_render` branch) sitting one layer above Milestone
+    34's unchanged recovery graph -- a real graph-of-graphs. New adapters
+    (`SecurityGuardedTool`, `RegistryDrivenRagTool`, `RegistryPlanningAgent`)
+    make Milestone 39's registry genuinely drive live behavior for the first
+    time (two different answer-generator versions measurably produce
+    different-length RAG answers; two different decomposer-opener versions
+    measurably split -- or don't split -- the exact sentence Milestone 36's
+    own docstring names as a known gap), and make Milestone 43's injection
+    defense catch both a top-level direct-injection message (blocked before
+    the planner/tools/memory are ever touched) and a tool-level indirect
+    attack (a malicious RAG question routed by the real planner), proven
+    against real, not stubbed, routing. Served behind a session-based,
+    hardened Flask API reusing Milestone 40's rate-limiting/logging/session
+    shape unchanged. See `projects/34-phase3-langgraph-capstone/`, 37/37 new
+    tests passing (repo-wide: 34 projects, all green via `python3
+    scripts/ci_check.py` -- lint clean, secret scan clean). *(Done — Day 22
+    PM)*
 
 ## Phase 4 — Capstone, MLOps Polish & Portfolio (Milestones 46–60, ~Days 23–30)
 46. [ ] Capstone design doc: architecture for one larger agentic-RAG system combining
