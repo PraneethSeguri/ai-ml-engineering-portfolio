@@ -614,8 +614,16 @@ Constraints for every milestone:
     PM)*
 
 ## Phase 4 — Capstone, MLOps Polish & Portfolio (Milestones 46–60, ~Days 23–30)
-46. [ ] Capstone design doc: architecture for one larger agentic-RAG system combining
+46. [x] Capstone design doc: architecture for one larger agentic-RAG system combining
     Phases 1–3 (classical ML service + RAG + agent), written before coding starts.
+    Product framing: "Clinical Research Assistant" (an agent routing between a reused
+    RAG tool and a new tool wrapping Project 01's real trained classifier), with the
+    key in-process-vs-HTTP tool-composition decision made and justified against
+    Milestone 34/44's existing failure-injection/load-test guarantees, a new-vs-reused
+    component table, and a session-by-session Milestone 47-56 build plan. See
+    `projects/35-capstone-design-doc/README.md` (Mermaid diagram verified to actually
+    render via `mmdc`; repo-wide `python3 scripts/ci_check.py` re-confirmed all 34
+    existing projects still pass). *(Done — Day 23 AM)*
 47. [ ] Capstone build part 1: core service skeleton + integration tests scaffolding.
 48. [ ] Capstone build part 2: wire in the RAG pipeline (Phase 2) as a capstone component.
 49. [ ] Capstone build part 3: wire in the agent/LangGraph layer (Phase 3) as a component.

@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 45 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 46 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,115 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-26 (AM) — Milestone 46: Phase 4 capstone design doc
+
+**Milestone:** #46 on `ROADMAP.md` — "Capstone design doc: architecture
+for one larger agentic-RAG system combining Phases 1–3 (classical ML
+service + RAG + agent), written before coding starts." The first
+milestone of Phase 4, and the only milestone in the whole 60-milestone
+program that is deliberately documentation-only by the roadmap's own
+wording — real coding resumes at Milestone 47.
+
+**What was built:** `projects/35-capstone-design-doc/README.md`, a full
+design doc for the Phase 4 capstone:
+
+- **A concrete product framing** — "Clinical Research Assistant": an
+  agent that routes between a RAG tool (grounded answers over a research
+  document corpus, reusing Milestones 9–19/39/45 unchanged) and a new
+  tool wrapping Project 01's real trained classical-ML classifier (never
+  previously exposed as an agent tool), plus the existing calculator
+  tool, all behind one conversational, session-based API. Chosen over a
+  generic "wire the three phases together" framing because it gives the
+  Phase 1 model and the Phase 2 RAG pipeline a genuine shared reason to
+  be tools of the same agent (heterogeneous tool routing, the actual
+  integration skill this capstone is meant to prove), and because it
+  gives Milestones 55/56 (cost and security passes) something concrete
+  and realistic to analyze honestly.
+- **A Mermaid architecture diagram** (rendered and verified locally with
+  `mmdc` before committing — confirmed it actually renders, not just
+  that the fence is present) showing the full component graph: client →
+  capstone API → security gate → LangGraph-shape graph → planning agent
+  → three tools (RAG / new diagnosis tool / calculator) → the real Phase
+  1 and Phase 2 stacks underneath.
+- **The one architectural decision the whole build depends on, made
+  explicit and justified**: tool calls stay in-process (the agent imports
+  `RagPipeline` and the classical-ML model's validation/prediction code
+  directly, exactly the precedent Milestone 45's `RegistryDrivenRagTool`
+  already set), while Phase 1's and Phase 2's own HTTP APIs keep running
+  as independently addressable services for deployment (Milestone 53's
+  Compose pass). Justified concretely: switching tool calls to live HTTP
+  would invalidate Milestone 34's and Milestone 44's already-proven
+  deterministic failure-injection and load-test guarantees, which depend
+  on in-process calls.
+- **A concrete new-vs-reused component table** — only two genuinely new
+  pieces are needed (a `DiagnosisTool` adapter around Project 01's model,
+  and a 3-way router extending Milestone 32's 2-tool routing logic);
+  everything else (security gate, memory, tracer, registry-driven RAG
+  tool, planning agent) is reused byte-for-byte from Milestone 45.
+- **A session-by-session build plan for Milestones 47–56**, each scoped
+  to one realistic session's worth of work in dependency order (skeleton
+  → RAG wiring → agent wiring → ML tool wiring → end-to-end tests → MLOps
+  → packaging → cloud integration → cost analysis → security review),
+  so those ten sessions build against a concrete spec instead of
+  re-deciding scope/architecture each morning.
+- **Risks flagged now, before they're discovered mid-build**: a named
+  adversarial routing test case (an ML-domain question that is *not*
+  actually a classification request), the real shape problem of fitting
+  30 structured numeric features into a chat turn, and an honest
+  "Docker's availability is unknown until that session checks" flag
+  (following the same transparency precedent Milestone 3 set when Flask
+  had to substitute for FastAPI).
+
+**Real verification done, not just written:** the Mermaid diagram block
+was extracted from the README and rendered standalone with
+`mmdc -i diagram.mmd -o diagram.png` — it produced a real PNG with no
+syntax errors, confirming it will actually render on GitHub rather than
+show as a broken code fence. `python3 scripts/ci_check.py` was re-run
+repo-wide afterward to confirm this doc-only addition didn't touch or
+break anything in the 34 existing, already-tested projects:
+
+```
+[PASS] 34-phase3-langgraph-capstone: tests      ( 1.70s)  37 passed in 1.18s
+[PASS] repo: secret scan                        ( 0.20s)  clean -- no credential-shaped strings found
+
+ci_check: all checks passed.
+```
+(Full output: all 34 projects' lint + tests passed, same as the prior
+session's run — nothing regressed. Project 35 has no `tests/` directory
+by design, since it ships no code, and was correctly skipped by the
+auto-discovery in `scripts/ci_check.py` rather than silently counted as a
+false pass.)
+
+**Skills covered:** writing an architecture/design doc *before* an
+integration build starts (the real-world equivalent of a design doc
+getting reviewed before a multi-team project kicks off), deciding and
+justifying an in-process-vs-HTTP composition boundary with a concrete
+reliability trade-off (not just a style preference), scoping a large
+multi-session build into dependency-ordered, independently-testable
+milestones, and verifying a Mermaid diagram actually renders rather than
+assuming valid syntax.
+
+**Hands-on assignment for you (beginner-friendly, ~15-20 min):** see
+`projects/35-capstone-design-doc/README.md`'s "Hands-on assignment for
+you" section — trace through the architecture diagram by hand for a
+prompt-injection message and say which nodes never run as a result;
+explain in one sentence why wrapping Project 01's *existing* trained
+model as a tool is safer/faster than training a new model just for the
+capstone; and pick one flagged risk and write what you'd test first,
+before comparing against Milestone 47/50's actual session.
+
+**Blockers requiring the human owner's action:** none new today.
+
+**Tomorrow (PM session, 2026-12-26):** Milestone 47 — capstone core
+service skeleton (`projects/36-capstone-service/`): the
+`security_gate -> route -> act -> audit_output` graph stubbed with a
+no-op `act` node, plus integration-test scaffolding proving the
+skeleton's control flow (security blocks/passes correctly, routing picks
+the right of 3 branches for 3 synthetic intents) before any real tool is
+wired in — per this design doc's Milestone 47 spec above.
+
+---
 
 ## 2026-12-25 (PM) — Milestone 45: Phase 3 capstone (combined, secured, registry-driven LangGraph agent service)
 

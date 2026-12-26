@@ -1042,3 +1042,20 @@ verify-before-writing discipline as every other milestone's references.
   to bridge, and to confirm adapting at the call-result boundary (rather
   than editing either existing class) was sufficient to preserve both
   milestones' own test suites unchanged.
+
+## 2026-12-26 (AM) — Milestone 46 (Phase 4 capstone design doc)
+
+- [Mermaid flowchart syntax](https://mermaid.js.org/syntax/flowchart.html) —
+  used for the capstone architecture diagram; verified to actually render
+  (not just parse as a fenced code block) with the locally-installed `mmdc`
+  CLI before committing.
+- [Architecture Decision Records (ADR) concept](https://adr.github.io/) —
+  the general practice this design doc's "Decisions and trade-offs" and
+  "What could go wrong" sections are modeled on: writing down *why* a
+  choice was made and what was rejected, not just the choice itself, so a
+  future session doesn't silently re-litigate it.
+- Internal: `projects/34-phase3-langgraph-capstone/` (Milestone 45) — the
+  direct precedent for this design doc's in-process tool-composition
+  decision; `RegistryDrivenRagTool` already proved that pattern works at
+  this scale, which is why Milestone 46 extends it rather than proposing
+  HTTP-based tool calls.
