@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 46 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 47 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,102 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-26 (PM) — Milestone 47: Capstone build part 1 (core service skeleton + routing)
+
+**Milestone:** #47 on `ROADMAP.md` — "Capstone build part 1: core service
+skeleton + integration tests scaffolding." The first real build session of
+the Milestone 46 design doc's 47-56 build plan.
+
+**What was built:** `projects/36-capstone-service/`:
+
+- `src/capstone_graph.py` — a new top-level graph,
+  `security_gate -> route -> act -> audit_output` (with the conditional
+  `blocked_render` branch), the same `StateGraph`/`START`/`END` shim
+  Milestones 33/34/45 already use. `security_gate` and `audit_output` are
+  Milestone 43's injection scanner reused byte-for-byte (same pattern
+  Milestone 45's own top-level graph already proved). `act` is a
+  deliberate, clearly-labeled no-op (`"[stub] would call ... next"`) —
+  per this milestone's scope, no real tool is wired in until Milestones
+  48-50.
+- `src/routing.py` — the one genuinely new piece this milestone adds: a
+  3-way `classify_route(message)` extending Milestone 32's 2-way
+  arithmetic-vs-RAG priority rule to a third branch
+  (`diagnosis_request`), for a tool (the future Milestone 50 classifier)
+  that needs *structured numeric* input, not free text — a routing
+  problem no prior milestone had. Priority order: arithmetic first
+  (reusing Milestone 32's `_find_arithmetic_expression` unchanged), then
+  a non-question diagnosis-verb-plus-clinical-noun-or-structured-payload
+  check (new), then any remaining question (reusing Milestone 31's
+  `_looks_like_a_question` unchanged), then a chitchat fallback.
+- `tests/conftest.py` — shared `tracer`/`deps`/`compiled_graph` fixtures
+  for spinning up the skeleton graph in tests, per the design doc's exact
+  spec wording.
+
+**The real new work in this milestone was the routing-ambiguity defense,
+not just the graph wiring.** The Milestone 46 design doc flagged, in
+advance, a specific risk: "a message that could plausibly be either a RAG
+question or a diagnosis request (e.g. 'what does a high mean radius mean
+for a tumor?' — informational, not a classification request)." Built
+`classify_route` so a question-check runs *before* the diagnosis-verb
+check, and wrote that exact example plus a second, narrower instance
+("How do doctors diagnose breast cancer in general?" — contains a
+diagnosis verb but is still a genuine question) as dedicated regression
+tests in `tests/test_routing.py`, pinned before any real tool exists
+downstream to make the bug look harmless.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/36-capstone-service/`):
+
+```
+collected 22 items
+tests/test_capstone_graph.py::test_clean_calculate_message_takes_the_route_and_act_path PASSED
+tests/test_capstone_graph.py::test_research_question_takes_the_research_branch PASSED
+tests/test_capstone_graph.py::test_diagnosis_request_takes_the_diagnosis_branch PASSED
+tests/test_capstone_graph.py::test_chitchat_message_takes_the_chitchat_branch PASSED
+tests/test_capstone_graph.py::test_malicious_message_takes_the_blocked_path_and_never_reaches_route PASSED
+tests/test_capstone_graph.py::test_suspicious_message_is_redacted_but_still_routes PASSED
+tests/test_capstone_graph.py::test_output_scan_is_attached_on_every_clean_path PASSED
+tests/test_capstone_graph.py::test_deps_routed_list_records_every_turns_route_in_order PASSED
+tests/test_capstone_graph.py::test_three_synthetic_intents_each_reach_a_distinct_stub_reply PASSED
+tests/test_routing.py (13 tests, including both adversarial
+  "does_not_misroute_to_diagnosis" regression cases) PASSED
+
+22 passed in 0.03s
+```
+
+Repo-wide verification (`python3 scripts/ci_check.py`, all 35 discovered
+projects including this new one): **1,215 tests passed, 0 failed**, ruff
+lint clean on every project, secret scan clean. The Mermaid architecture
+diagram was extracted and rendered standalone with `mmdc` before
+committing (produced a real 76 KB PNG, no syntax errors) — same
+verification discipline Milestone 46 used for its own diagram. The
+`scripts/demo_skeleton.py` manual-exploration script was also run for
+real; its printed output (7 example messages, including both adversarial
+cases) is reproduced verbatim in the project README as the "what to
+expect" reference.
+
+**Skills covered:** building an explicit control-flow graph (security
+gate → route → stub action → output audit) *before* any real tool exists
+to plug into it, so a routing or security regression can be caught
+independently of tool-call correctness; extending a tested 2-way
+priority-ordered router to a 3-way one without breaking the original
+precedent; writing adversarial regression tests for a specific,
+documented ambiguity risk *in advance* of the session that will make the
+bug easy to miss (Milestone 48, once a real RAG tool exists to route
+to); verifying a Mermaid diagram renders rather than assuming valid
+syntax.
+
+**Blockers requiring the human owner's action:** none new today.
+
+**Tomorrow (AM session, 2026-12-27):** Milestone 48 — wire in the real
+RAG pipeline as the `research_question` branch's tool, reusing Milestone
+45's `RegistryDrivenRagTool` byte-for-byte; integration test proves a real
+research-corpus question produces a cited, guardrail-passed answer
+through this new top-level graph (not just Milestone 45's graph
+directly), per the Milestone 46 design doc's build plan.
+
+---
 
 ## 2026-12-26 (AM) — Milestone 46: Phase 4 capstone design doc
 

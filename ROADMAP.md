@@ -624,7 +624,23 @@ Constraints for every milestone:
     `projects/35-capstone-design-doc/README.md` (Mermaid diagram verified to actually
     render via `mmdc`; repo-wide `python3 scripts/ci_check.py` re-confirmed all 34
     existing projects still pass). *(Done — Day 23 AM)*
-47. [ ] Capstone build part 1: core service skeleton + integration tests scaffolding.
+47. [x] Capstone build part 1: core service skeleton + integration tests scaffolding.
+    `projects/36-capstone-service/` created: `capstone_graph.py`'s
+    `security_gate -> route -> act -> audit_output` graph built with a
+    no-op `act` node (clearly-labeled `"[stub]"` replies, real tool wiring
+    starts at Milestone 48), `conftest.py` fixtures for spinning up the
+    graph in tests, and a brand-new `routing.py` (`classify_route`) that
+    extends Milestone 32's 2-way arithmetic-vs-RAG priority rule to a 3-way
+    decision (arithmetic / diagnosis request / research question /
+    chitchat fallback) -- no prior milestone ever routed across a
+    structured-numeric-input tool and two free-text tools at once. Pinned
+    both adversarial "routing ambiguity" cases the Milestone 46 design doc
+    flagged in advance (a domain-adjacent question must not be mistaken
+    for a classification request) as dedicated regression tests before any
+    real tool exists to route to. See `projects/36-capstone-service/`,
+    22/22 new tests passing (repo-wide: 35 projects, 1,215 tests, all
+    green via `python3 scripts/ci_check.py` -- lint clean, secret scan
+    clean). *(Done — Day 23 PM)*
 48. [ ] Capstone build part 2: wire in the RAG pipeline (Phase 2) as a capstone component.
 49. [ ] Capstone build part 3: wire in the agent/LangGraph layer (Phase 3) as a component.
 50. [ ] Capstone build part 4: wire in the classical ML service (Phase 1) as a component.
