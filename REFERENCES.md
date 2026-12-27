@@ -1059,3 +1059,23 @@ verify-before-writing discipline as every other milestone's references.
   decision; `RegistryDrivenRagTool` already proved that pattern works at
   this scale, which is why Milestone 46 extends it rather than proposing
   HTTP-based tool calls.
+
+## 2026-12-27 (AM) — Milestone 48 (Capstone build part 2: real RAG wiring)
+
+- [`importlib.util` — "Importing a source file directly"](https://docs.python.org/3/library/importlib.html#importing-a-source-file-directly) —
+  the standard-library recipe used to load Milestone 34's
+  `registry_rag_tool.py` by explicit file path (`spec_from_file_location`
+  + `module_from_spec` + `exec_module`), specifically to avoid putting
+  Milestone 34's `src/` directory on `sys.path` and silently shadowing
+  this project's own same-named `capstone_access.py`/`capstone_graph.py`.
+- [Python docs — "The Import System: searching"](https://docs.python.org/3/reference/import.html#the-module-cache) —
+  explains why `sys.modules` is checked *before* `sys.path`, which is the
+  exact mechanism this project relies on for `registry_rag_tool.py`'s own
+  `from capstone_access import (...)` to resolve to this project's module
+  while that module is still mid-import.
+- Internal: `projects/34-phase3-langgraph-capstone/src/registry_rag_tool.py`
+  (Milestone 45) — the tool class reused byte-for-byte this session; its
+  own module docstring and `tests/test_registry_rag_tool.py` were read
+  directly as the reference for how to construct and call it correctly
+  (registry-resolved `answer_generator`, `ToolResult` contract, output
+  scanning before return).

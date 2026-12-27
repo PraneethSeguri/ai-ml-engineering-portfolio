@@ -1,27 +1,32 @@
-# Milestone 47 — Capstone Service Skeleton (`projects/36-capstone-service/`)
+# Milestones 47-48 — Capstone Service: Skeleton + Real RAG Wiring (`projects/36-capstone-service/`)
 
 ## What this is, in plain language
 
-This is the first real build session of the Phase 4 capstone described in
+This is the Phase 4 capstone described in
 [`projects/35-capstone-design-doc/README.md`](../35-capstone-design-doc/README.md)
 (Milestone 46) — the "Clinical Research Assistant": one conversational
-agent that will eventually route between a RAG tool (grounded answers over
-a research-document corpus), a new tool wrapping Project 01's trained
+agent that routes between a RAG tool (grounded answers over a
+research-document corpus), a new tool wrapping Project 01's trained
 breast-cancer classifier, and a calculator, with every turn security-gated
 and audited.
 
-This milestone does **not** wire in any of those real tools yet — that is
-Milestones 48 (RAG), 49 (the agent/planning layer) and 50 (the new
-diagnosis tool), exactly as the design doc's Milestone 47-56 build plan
-lays out. Instead, this session builds the **skeleton**: the top-level
-graph's control flow, with a no-op `act` node standing in for "call a real
-tool," plus a brand-new 3-way router that decides which of those future
-tools a message *would* need. The idea — the same "prove the frame before
-the content" order Milestone 33 used for the original LangGraph shim — is
-to get the control-flow seams (security gate, routing, auditing) fully
-tested *before* adding the real tool calls that depend on them, so a
-routing bug or a security-gate regression can never hide behind "well, the
-RAG answer looked fine."
+Milestone 47 built the **skeleton**: the top-level graph's control flow,
+with a no-op `act` node standing in for "call a real tool," plus a
+brand-new 3-way router that decides which of three future tools a message
+*would* need. The idea — the same "prove the frame before the content"
+order Milestone 33 used for the original LangGraph shim — was to get the
+control-flow seams (security gate, routing, auditing) fully tested
+*before* adding the real tool calls that depend on them.
+
+**Milestone 48 wires in the first real tool**: the `research_question`
+branch now calls a real, live `RegistryDrivenRagTool` (reused
+byte-for-byte from Milestone 45) instead of returning a `"[stub]"` reply.
+A question routed to `research_question` gets a real, grounded, cited
+answer from the Milestone 16 research corpus, scanned twice for indirect
+prompt injection (once inside the tool itself, once again by this
+project's own `audit_output` node, now fed the tool's real sources). The
+`calculate` and `diagnosis_request` branches are still deliberate stubs —
+Milestones 49 and 50 wire those in next.
 
 ## Architecture
 
@@ -29,19 +34,20 @@ RAG answer looked fine."
 flowchart TB
     START(["START"]) --> GATE["security_gate\n(Milestone 43 scanner, reused unchanged)"]
     GATE -->|blocked| BLOCKED["blocked_render\n(fixed refusal reply)"]
-    GATE -->|clean| ROUTE["route\n(NEW -- routing.classify_route)"]
+    GATE -->|clean| ROUTE["route\n(routing.classify_route)"]
     BLOCKED --> END1(["END"])
-    ROUTE --> ACT["act\n(NO-OP STUB this milestone --\nreal tool calls start at Milestone 48+)"]
-    ACT --> AUDIT["audit_output\n(Milestone 43 output scanner, reused unchanged)"]
+    ROUTE --> ACT["act\n(per-route dispatch)"]
+    ACT --> AUDIT["audit_output\n(Milestone 43 output scanner --\nnow fed real RAG sources)"]
     AUDIT --> END2(["END"])
 
     subgraph Routes["routing.classify_route(message) decides one of:"]
-        R1["calculate\n(arithmetic -- Milestone 48+ wires\nin the existing calculator)"]
-        R2["diagnosis_request\n(NEW decision boundary --\nMilestone 50 wires in the real tool)"]
-        R3["research_question\n(Milestone 48 wires in the real RAG tool)"]
-        R4["chitchat\n(fallback -- no tool)"]
+        R1["calculate\n([stub] -- Milestone 49+ wires\nin the existing calculator)"]
+        R2["diagnosis_request\n([stub] -- Milestone 50 wires\nin the real classifier tool)"]
+        R3["research_question\nREAL as of Milestone 48:\nRegistryDrivenRagTool\n(Milestone 45, reused unchanged)\n-> real RagPipeline\n-> Milestone 16 corpus"]
+        R4["chitchat\n(fixed reply -- no tool)"]
     end
     ROUTE -.-> Routes
+    R3 -.->|cited answer +\nsources| ACT
 ```
 
 ## Implementation guide
@@ -53,10 +59,9 @@ cd projects/36-capstone-service
 python3 -m pytest tests/ -v
 ```
 
-There is no server or demo script yet — this milestone is pure control
-flow, exercised entirely through `tests/`. A `scripts/demo_skeleton.py`
-that prints routing decisions for a handful of example messages is
-included for manual exploration:
+`scripts/demo_skeleton.py` prints routing decisions (and, for
+`research_question`, a real cited answer) for a handful of example
+messages, for manual exploration:
 
 ```bash
 python3 scripts/demo_skeleton.py
@@ -64,12 +69,49 @@ python3 scripts/demo_skeleton.py
 
 ### Key design decisions and trade-offs
 
-- **`act` is a deliberate no-op, not a mock.** Its stub replies are
-  prefixed `"[stub]"` so no test or demo output can be mistaken for a real
-  tool result. This mirrors Milestone 3's precedent of transparently
-  labeling a substitution rather than quietly faking a real result.
-- **The new `route` node is the one genuinely new piece this milestone
-  adds**, per the design doc's own "New components this introduces"
+- **`act` is a deliberate no-op for routes with no real tool yet, not a
+  mock.** Its `calculate`/`diagnosis_request` stub replies are prefixed
+  `"[stub]"` so no test or demo output can be mistaken for a real tool
+  result. This mirrors Milestone 3's precedent of transparently labeling
+  a substitution rather than quietly faking a real result.
+- **Milestone 48 reuses Milestone 45's `RegistryDrivenRagTool`
+  byte-for-byte**, loaded directly from
+  `projects/34-phase3-langgraph-capstone/src/registry_rag_tool.py` rather
+  than reimplemented — exactly what the Milestone 46 design doc's build
+  plan calls for. That one class already builds a real `RagPipeline` from
+  a registry-resolved `answer_generator` version and scans/sanitizes every
+  answer for indirect prompt injection before it leaves the tool, so this
+  project gets all of that for free and never has to keep a second copy
+  of that wiring in sync.
+- **A module-name collision between this project and Milestone 34 had to
+  be worked around deliberately.** Both projects have their own
+  `capstone_access.py` and `capstone_graph.py`. Reusing Milestone 34's
+  `src/` directory on `sys.path` the way every other dependency is pulled
+  in would silently shadow *this* project's own same-named modules (a
+  real bug caught while wiring this milestone in: `conftest.py` started
+  importing Milestone 34's `capstone_graph.py` instead of this project's
+  own). The fix: `capstone_access.py` loads Milestone 34's
+  `registry_rag_tool.py` by explicit file path via `importlib.util`
+  instead of adding its directory to `sys.path` at all — it still gets to
+  do `from capstone_access import (...)` and resolve to *this* module
+  (via Python's own `sys.modules` cache for a module still mid-import),
+  without ever touching the global import path.
+- **The `act` node's real-tool call never crashes the turn.** If the RAG
+  tool reports a real failure (`ToolResult.ok is False`), `act_node`
+  returns a safe, clearly-worded fallback reply instead of propagating the
+  exception — tested directly in
+  `tests/test_research_question_rag_wiring.py::test_rag_tool_failure_falls_back_to_a_safe_reply_instead_of_crashing`
+  against a fake failing tool, not just the tool's own already-tested
+  happy path.
+- **`CapstoneGraphDeps.rag_tool` is a per-session dependency, built once.**
+  Same "expensive cold start (chunk/embed/index the whole corpus) paid
+  once, cheap-to-rebuild graph" split every RAG tool in this repo follows
+  — proven directly by
+  `test_rag_tool_is_built_once_and_reused_across_turns`, and still
+  overridable by a caller who wants to pin a specific
+  `answer_generator` version (`test_rag_tool_can_be_pinned_to_a_specific_answer_generator_version`).
+- **The new `route` node is the one genuinely new piece Milestone 47
+  added**, per the design doc's own "New components this introduces"
   table: no prior milestone ever routed across a *structured-numeric*
   tool input (the future diagnosis tool) and two free-text tools
   (calculator, RAG) at once — Milestone 32's own router only ever chose
@@ -125,6 +167,9 @@ python3 scripts/demo_skeleton.py
 | Milestone 27 | `tracer.Tracer` | per-node structured tracing |
 | Milestone 32 | `multi_tool_planner._find_arithmetic_expression` | the `calculate` route check |
 | Milestone 31 | `function_calling._looks_like_a_question` | the `research_question` route check |
+| Milestone 45 | `registry_rag_tool.RegistryDrivenRagTool` (byte-for-byte) | `act` node's `research_question` branch — real RAG tool |
+| Milestone 39 | `component_versions.build_default_registry` / `versioned_components.ANSWER_GENERATOR_COMPONENT` | resolves which `answer_generator` version the RAG tool is built from |
+| Milestone 9 | `pipeline.RagPipeline` (via `RegistryDrivenRagTool`) | the real retrieval pipeline over the Milestone 16 corpus |
 
 ## Interview prep
 
@@ -180,17 +225,53 @@ malicious message's trace is exactly `["security_gate", "blocked_render"]`
 and never touches `route` or `act` at all, which is a stronger guarantee
 than just checking the final reply text.
 
+**Q: Why reuse Milestone 45's `RegistryDrivenRagTool` instead of writing a
+new RAG tool for this project?**
+A: Because it already does exactly what this branch needs — a real
+`RagPipeline` built from a registry-resolved `answer_generator` version,
+with Milestone 43's indirect-injection scan applied before an answer ever
+leaves the tool — and the design doc explicitly calls for reusing it
+byte-for-byte. Writing a second copy would mean two places that could
+drift out of sync every time the RAG pipeline or the injection scanner
+changes. I loaded the actual class file with `importlib.util` rather than
+copy-pasting its code, so this project always runs the real, current
+version of that tool.
+
+**Q: You mentioned a module-name collision — what happened and how did
+you catch it?**
+A: Milestone 34's project and this one both have a `capstone_access.py`
+and a `capstone_graph.py` (reasonable, since both are top-level capstone
+graphs). My first attempt added Milestone 34's `src/` directory straight
+onto `sys.path`, the same way every other dependency project is pulled
+in. That's fine for every other project because their module names are
+unique — but for these two, Python's import system just finds whichever
+same-named file comes first on the path. I caught it immediately because
+`pytest` failed with an `ImportError` for a symbol (`ConversationalAgent`)
+that only exists in Milestone 34's own `capstone_graph.py`, not mine —
+the traceback pointed straight at `34-phase3-langgraph-capstone/src/
+capstone_graph.py`, which told me the wrong file was being imported. The
+fix was to stop putting that whole directory on the path and instead load
+just the one file I needed (`registry_rag_tool.py`) by its exact path.
+
+**Q: How do you keep a bad RAG retrieval from crashing a whole turn?**
+A: `RegistryDrivenRagTool.call` already never lets an internal pipeline
+exception escape — it catches it and returns a `ToolResult` with
+`ok=False` and an error message instead. My `act_node` checks that flag:
+on success it builds a cited reply from the real answer and sources; on
+failure it returns a clearly-worded "couldn't find a grounded answer"
+reply instead, and the turn still completes and still gets audited. I
+tested that path directly with a fake tool that always reports failure,
+rather than only testing the real tool's happy path.
+
 **Q: What would you build next, and why in that order?**
-A: Milestone 48 wires the real RAG pipeline in behind the
-`research_question` branch, reusing Milestone 45's
-`RegistryDrivenRagTool` byte-for-byte — that's the lowest-risk real tool
-to add first, since it's a straight reuse. Milestone 49 brings in the
-planning/memory layer so multi-step requests get decomposed per sub-task.
-Milestone 50 is deliberately last among the tool-wiring sessions because
-it's the only genuinely new tool (the diagnosis classifier) and has the
-hardest input-shape problem — fitting 30 structured numeric features into
-a chat turn — so I wanted the easier, already-proven integrations done
-first.
+A: Milestone 49 brings in the planning/memory layer so multi-step
+requests get decomposed per sub-task, reusing the same real RAG tool this
+milestone just wired in as one of the planner's tools. Milestone 50 is
+deliberately last among the tool-wiring sessions because it's the only
+genuinely new tool (the diagnosis classifier) and has the hardest
+input-shape problem — fitting 30 structured numeric features into a chat
+turn — so I wanted the easier, already-proven integrations (RAG, then the
+planner reusing it) done first.
 
 ## Hands-on assignment for you (beginner-friendly, ~15-20 min)
 
@@ -209,6 +290,21 @@ first.
    in their name) and write, in your own words, why that exact wording
    is a realistic thing a real user might type — not just a contrived
    edge case.
+4. Run `python3 scripts/demo_skeleton.py` and compare the real answer it
+   prints for `"What is a vector database?"` against the one for `"How do
+   doctors diagnose breast cancer in general?"`. The second one's reply
+   says the retrieved documents "don't appear to contain information
+   relevant enough" — open `tests/test_research_question_rag_wiring.py`
+   and find the fallback path this is (or isn't) an example of. Is this a
+   bug, or working as designed? (Hint: compare it to
+   `test_rag_tool_failure_falls_back_to_a_safe_reply_instead_of_crashing`
+   — is a low-similarity retrieval the same kind of failure as a tool
+   error, or a different, expected outcome of a real, honest pipeline?)
+5. Open `tests/test_research_question_rag_wiring.py` and read
+   `test_different_research_questions_produce_genuinely_different_answers`.
+   In one sentence, explain why asserting the two answers are *different*
+   is a better test than just asserting the pipeline "ran without
+   crashing."
 
-Report back in chat what you found for #1 and #2 — that's what gets
+Report back in chat what you found for #1, #2, and #4 — that's what gets
 logged in `LEARNING_VERIFICATION.md` as actually verified by you.

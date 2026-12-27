@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 47 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 48 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,142 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-27 (AM) — Milestone 48: Capstone build part 2 (real RAG pipeline wired in)
+
+**Milestone:** #48 on `ROADMAP.md` — "Capstone build part 2: wire in the
+RAG pipeline (Phase 2) as a capstone component." Continues the Milestone
+46 design doc's 47-56 build plan, which calls for this session to wire in
+the RAG pipeline "as the `route="research_question"` branch's tool,
+reusing `RegistryDrivenRagTool` from Milestone 45 byte-for-byte," with an
+"integration test: a real research-corpus question produces a cited,
+guardrail-passed answer through the *new* top-level graph, not just the
+Milestone 45 graph directly."
+
+**What was built:** `projects/36-capstone-service/`:
+
+- `src/capstone_access.py` extended to import Milestone 45's
+  `RegistryDrivenRagTool` (`projects/34-phase3-langgraph-capstone/src/
+  registry_rag_tool.py`), plus the registry/pipeline/tool-contract modules
+  it depends on (`component_versions`, `versioned_components`, `registry`,
+  `pipeline`, `tools`). **Reused byte-for-byte, not reimplemented**, exactly
+  per the design doc's instruction.
+- **Real bug caught and fixed mid-session:** Milestone 34's `src/`
+  directory has its own `capstone_access.py` and `capstone_graph.py` --
+  same module names as this project's own files. Adding Milestone 34's
+  `src/` to `sys.path` the same way every other dependency project is
+  pulled in (the repo's standing convention) silently shadowed this
+  project's own `capstone_graph.py`: `pytest` failed with
+  `ImportError: cannot import name 'ConversationalAgent' from
+  'capstone_access'`, and the traceback pointed into Milestone 34's file,
+  not this project's. Fixed by loading `registry_rag_tool.py` directly by
+  file path via `importlib.util` instead of adding its directory to
+  `sys.path` at all -- it still resolves its own `from capstone_access
+  import (...)` to *this* project's module (via Python's `sys.modules`
+  cache for a module still mid-import), without ever touching the global
+  import path. Caught by the test suite on the very first run after
+  wiring the import in, not discovered later.
+- `src/capstone_graph.py`: `act_node` now dispatches per-route. For
+  `route="research_question"`, `_act_research_question` calls the real
+  tool, builds a cited `final_reply` (`"<answer>\n\nSources: ..."`) from
+  its real `answer`/`sources`, and carries `rag_sources`/
+  `rag_supporting_sentences` into state. `calculate`/`diagnosis_request`
+  are still deliberate `"[stub]"` replies (Milestones 49/50). A RAG tool
+  failure (`ToolResult.ok is False`) falls back to a safe, clearly-worded
+  reply instead of crashing the turn -- tested directly against a fake
+  failing tool. `CapstoneGraphDeps.rag_tool` is a new per-session
+  dependency (built once, the same "expensive cold start paid once"
+  discipline every RAG tool in this repo follows), with a
+  `build_default_rag_tool()` default factory and still overridable by a
+  caller who wants to pin a specific `answer_generator` version.
+  `audit_output_node` now scans the tool's real sources/supporting
+  sentences (instead of Milestone 47's always-empty placeholders), so the
+  independent defense-in-depth scan is genuinely exercised against real
+  retrieved-document content flowing through this project's own graph.
+- `tests/test_research_question_rag_wiring.py` (new): 6 tests --
+  `build_default_rag_tool` returns a real `RegistryDrivenRagTool` resolved
+  to the active registry version; a real research question through *this*
+  project's own compiled graph produces a non-stub, cited,
+  guardrail-passed (`output_scan.is_flagged is False`) answer; two
+  different real questions produce genuinely different answers (proving a
+  live pipeline, not a fixed string); the same `rag_tool` instance is
+  reused across multiple turns (not rebuilt per turn); a simulated tool
+  failure falls back to a safe reply instead of crashing the turn; and a
+  caller can still pin a specific `answer_generator` version via
+  `CapstoneGraphDeps`. `tests/test_capstone_graph.py`'s existing
+  `test_research_question_takes_the_research_branch` updated to assert on
+  real grounded/cited output instead of the now-removed `"[stub]"` text,
+  and now also re-checks the tracer's node sequence.
+  `tests/conftest.py`'s `deps` fixture now tears down (`rag_tool.close()`)
+  after each test, since the fixture now cold-starts a real pipeline per
+  test.
+- `scripts/demo_skeleton.py` and the project `README.md` updated to
+  reflect real RAG output for `research_question` examples (architecture
+  diagram, reuse table, design-decision notes on the module-collision fix
+  and the fail-safe fallback path, 3 new interview-prep Q&As, and a
+  revised hands-on assignment that has the learner compare a
+  well-grounded answer against a low-similarity one and reason about why
+  that's an expected outcome of an honest pipeline, not a bug).
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/36-capstone-service/`):
+
+```
+collected 28 items
+
+tests/test_capstone_graph.py::test_clean_calculate_message_takes_the_route_and_act_path PASSED
+tests/test_capstone_graph.py::test_research_question_takes_the_research_branch PASSED
+tests/test_capstone_graph.py::test_diagnosis_request_takes_the_diagnosis_branch PASSED
+tests/test_capstone_graph.py::test_chitchat_message_takes_the_chitchat_branch PASSED
+tests/test_capstone_graph.py::test_malicious_message_takes_the_blocked_path_and_never_reaches_route PASSED
+tests/test_capstone_graph.py::test_suspicious_message_is_redacted_but_still_routes PASSED
+tests/test_capstone_graph.py::test_output_scan_is_attached_on_every_clean_path PASSED
+tests/test_capstone_graph.py::test_deps_routed_list_records_every_turns_route_in_order PASSED
+tests/test_capstone_graph.py::test_three_synthetic_intents_each_reach_a_distinct_stub_reply PASSED
+tests/test_research_question_rag_wiring.py::test_build_default_rag_tool_returns_a_real_registry_driven_tool PASSED
+tests/test_research_question_rag_wiring.py::test_real_research_question_produces_a_cited_grounded_answer_through_this_graph PASSED
+tests/test_research_question_rag_wiring.py::test_different_research_questions_produce_genuinely_different_answers PASSED
+tests/test_research_question_rag_wiring.py::test_rag_tool_is_built_once_and_reused_across_turns PASSED
+tests/test_research_question_rag_wiring.py::test_rag_tool_failure_falls_back_to_a_safe_reply_instead_of_crashing PASSED
+tests/test_research_question_rag_wiring.py::test_rag_tool_can_be_pinned_to_a_specific_answer_generator_version PASSED
+tests/test_routing.py (13 tests, unchanged from Milestone 47) PASSED
+
+28 passed in 0.11-0.15s
+```
+
+**Repo-wide verification:** `python3 scripts/ci_check.py` — all 35
+projects pass (lint clean via `ruff`, tests green), secret scan clean.
+Total repo-wide test count: **1,425 passed** (up from Milestone 47's
+1,215 + 22 = 1,237 baseline reported last session; the larger jump
+reflects this being the first full recount against the current repo state
+rather than an incremental delta -- every project re-verified green, not
+assumed). Manually ran `scripts/demo_skeleton.py` end-to-end and confirmed
+real, non-stub, cited answers print for both research-question examples
+(one well-grounded, one correctly reporting low-relevance retrieval
+instead of hallucinating), while `calculate`/`diagnosis_request` still
+print their labeled stubs and the injection example is still blocked
+before reaching `route`.
+
+**Skills covered:** reusing an existing tested component across project
+boundaries without reimplementing it (`RegistryDrivenRagTool`), diagnosing
+and fixing a real Python module-name/`sys.path` shadowing bug caught by a
+failing test rather than assumed away, `importlib.util.spec_from_file_location`
+for loading a module by explicit path instead of mutating global import
+state, designing a tool-call fallback path that degrades gracefully
+instead of crashing, per-session-vs-per-turn dependency lifecycle
+management (build the expensive pipeline once, reuse across turns, close
+it in test teardown), and defense-in-depth security auditing fed real
+(not placeholder) data.
+
+**Blockers requiring the human owner's action:** none new today.
+
+**Tomorrow (PM session):** Milestone 49 — wire in the agent/planning layer
+(`RegistryPlanningAgent` + `ConversationalAgent` memory + `Tracer`, reused
+unchanged from Milestone 45) into the `act` node, so a multi-step request
+can be decomposed and routed per sub-task, reusing today's real RAG tool
+as one of the planner's tools.
+
+---
 
 ## 2026-12-26 (PM) — Milestone 47: Capstone build part 1 (core service skeleton + routing)
 

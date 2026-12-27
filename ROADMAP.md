@@ -641,7 +641,23 @@ Constraints for every milestone:
     22/22 new tests passing (repo-wide: 35 projects, 1,215 tests, all
     green via `python3 scripts/ci_check.py` -- lint clean, secret scan
     clean). *(Done — Day 23 PM)*
-48. [ ] Capstone build part 2: wire in the RAG pipeline (Phase 2) as a capstone component.
+48. [x] Capstone build part 2: wire in the RAG pipeline (Phase 2) as a capstone component.
+    `projects/36-capstone-service/`'s `route="research_question"` branch now
+    calls a real, live `RegistryDrivenRagTool` (reused byte-for-byte from
+    Milestone 45) instead of returning a `"[stub]"` reply -- a real
+    research-corpus question produces a cited, guardrail-passed answer
+    through this project's *own* top-level graph, not just Milestone 45's
+    separate one. Fixed a real module-name collision caught mid-session
+    (Milestone 34's `src/` also has its own `capstone_access.py`/
+    `capstone_graph.py`; adding it to `sys.path` the usual way silently
+    shadowed this project's own modules) by loading `registry_rag_tool.py`
+    directly by file path instead. `act_node`'s real-tool call never
+    crashes the turn on a tool failure (tested against a fake failing
+    tool); `audit_output_node` now scans the tool's real sources/
+    supporting sentences instead of always-empty placeholders. See
+    `projects/36-capstone-service/`, 6/6 new tests passing (repo-wide: 35
+    projects, 1,425 tests, all green via `python3 scripts/ci_check.py` --
+    lint clean, secret scan clean). *(Done — Day 24 AM)*
 49. [ ] Capstone build part 3: wire in the agent/LangGraph layer (Phase 3) as a component.
 50. [ ] Capstone build part 4: wire in the classical ML service (Phase 1) as a component.
 51. [ ] Capstone end-to-end test suite across all three integrated components.

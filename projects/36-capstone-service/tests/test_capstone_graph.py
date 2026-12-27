@@ -25,10 +25,19 @@ def test_clean_calculate_message_takes_the_route_and_act_path(compiled_graph, tr
 
 
 def test_research_question_takes_the_research_branch(compiled_graph, tracer):
+    # Milestone 48: this route now calls a real `RegistryDrivenRagTool`
+    # against the real Milestone 16 corpus instead of returning a
+    # "[stub]" reply, so this test asserts on real, grounded, cited
+    # output rather than a fixed string.
     state = run_capstone_turn(compiled_graph, "What is a vector database?")
 
     assert state["route"] == RESEARCH_ROUTE
-    assert "RAG tool" in state["final_reply"]
+    assert "[stub]" not in state["final_reply"]
+    assert state["final_reply"]  # a real, non-empty grounded answer
+    assert "Sources:" in state["final_reply"]
+    assert state["rag_sources"]  # at least one real cited source
+    node_types = [e.step_type for e in tracer.events]
+    assert node_types == ["security_gate", "route", "act", "audit_output"]
 
 
 def test_diagnosis_request_takes_the_diagnosis_branch(compiled_graph, tracer):

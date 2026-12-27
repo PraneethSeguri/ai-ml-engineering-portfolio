@@ -1,9 +1,11 @@
-"""Milestone 47 -- a small manual-exploration script: builds one compiled
-skeleton graph and runs a handful of example messages through it, printing
-the route each one took and the (stub) reply, so the control flow can be
+"""Milestones 47-48 -- a small manual-exploration script: builds one
+compiled graph and runs a handful of example messages through it, printing
+the route each one took and the reply, so the control flow can be
 eyeballed without reading the test suite. Mirrors the "real demo script"
 precedent other agent milestones (e.g. Milestone 36's `planning_agent`
-demo) already set.
+demo) already set. As of Milestone 48, the research_question examples
+below print a real, cited answer from the live RAG pipeline instead of a
+"[stub]" reply; `calculate` and `diagnosis_request` are still stubs.
 """
 from __future__ import annotations
 
@@ -42,6 +44,8 @@ def main() -> None:
             print(f"  route:   {route}")
         print(f"  reply:   {state.get('final_reply')}")
         print()
+
+    deps.rag_tool.close()
 
 
 if __name__ == "__main__":
