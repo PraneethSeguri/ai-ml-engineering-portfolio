@@ -150,6 +150,9 @@ management (build the expensive pipeline once, reuse across turns, close
 it in test teardown), and defense-in-depth security auditing fed real
 (not placeholder) data.
 
+**Git commit:** `7ae5e8b` — "Milestone 48: wire real RAG pipeline into
+capstone's research_question route."
+
 **Blockers requiring the human owner's action:** none new today.
 
 **Tomorrow (PM session):** Milestone 49 — wire in the agent/planning layer
