@@ -1,4 +1,4 @@
-# Milestones 47-49 — Capstone Service: Skeleton + Real RAG + Agent/Planning Wiring (`projects/36-capstone-service/`)
+# Milestones 47-50 — Capstone Service: Skeleton + Real RAG + Agent/Planning + Classifier Wiring (`projects/36-capstone-service/`)
 
 ## What this is, in plain language
 
@@ -38,8 +38,23 @@ whichever of this project's two real tools it actually needs (Milestone
 graph), and combined into one synthesized, numbered reply — something no
 single top-level route decision could ever produce on its own. `calculate`
 is also real for the first time, as a side effect: it's now one of the two
-tools the agent/planning layer manages. `diagnosis_request` is still a
-deliberate stub — Milestone 50 wires that in next.
+tools the agent/planning layer manages. `diagnosis_request` was still a
+deliberate stub at the end of Milestone 49.
+
+**Milestone 50 wires in the last of the three tools**: the
+`diagnosis_request` branch now calls a real `DiagnosisTool`, which wraps
+Project 01's own trained breast-cancer classifier — the Milestone 2
+pipeline's best model, served behind the Milestone 3 Flask API and
+hardened by Milestones 12/14 — via a real, in-process `test_client()`
+call, the exact same wrapping style `RagQueryTool` already established for
+Milestone 48's RAG tool. A diagnosis request needs a genuinely different
+input shape than the other two tools: not one short free-text string, but
+all 30 of the dataset's raw measurements, supplied as `key=value` pairs in
+the message (e.g. `mean_radius=14.2, mean_texture=20.1, ...`). A message
+that supplies only some of the 30 is a real, expected validation failure —
+reported back as a clear reply naming exactly which features are still
+missing, never a crash. As of this milestone, every route but `chitchat`
+now calls a real tool.
 
 ## Architecture
 
@@ -55,11 +70,12 @@ flowchart TB
 
     subgraph Routes["routing.classify_route(message) decides one of:"]
         R1["calculate\nREAL as of Milestone 49:\nCalculatorTool via the agent/\nplanning layer (single-sub-task\npass-through)"]
-        R2["diagnosis_request\n([stub] -- Milestone 50 wires\nin the real classifier tool)"]
+        R2["diagnosis_request\nREAL as of Milestone 50:\nDiagnosisTool wraps Project 01's\nservice.app /predict via\ntest_client(), direct call"]
         R3["research_question\nREAL as of Milestone 48:\nRegistryDrivenRagTool\n(Milestone 45, reused unchanged)\n-> real RagPipeline\n-> Milestone 16 corpus"]
         R4["chitchat\n(fixed reply -- no tool)"]
     end
     ROUTE -.-> Routes
+    R2 -.->|predicted label +\nprobabilities, direct call| ACT
     R3 -.->|cited answer +\nsources, direct call| ACT
 
     subgraph MultiStep["Milestone 49: if decompose_into_subtasks(message) > 1 sub-task"]
@@ -93,11 +109,14 @@ python3 scripts/demo_skeleton.py
 
 ### Key design decisions and trade-offs
 
-- **`act` is a deliberate no-op for routes with no real tool yet, not a
-  mock.** Its `calculate`/`diagnosis_request` stub replies are prefixed
-  `"[stub]"` so no test or demo output can be mistaken for a real tool
-  result. This mirrors Milestone 3's precedent of transparently labeling
-  a substitution rather than quietly faking a real result.
+- **`act` was a deliberate no-op for routes with no real tool yet, not a
+  mock.** Its stub replies were prefixed `"[stub]"` so no test or demo
+  output could be mistaken for a real tool result. This mirrored
+  Milestone 3's precedent of transparently labeling a substitution rather
+  than quietly faking a real result. As of Milestone 50, every route but
+  `chitchat` is real, so no stub replies remain — `tests/test_capstone_
+  graph.py`'s own assertions (`"[stub]" not in state["final_reply"]`) are
+  the regression guard against one silently coming back.
 - **Milestone 48 reuses Milestone 45's `RegistryDrivenRagTool`
   byte-for-byte**, loaded directly from
   `projects/34-phase3-langgraph-capstone/src/registry_rag_tool.py` rather
@@ -177,9 +196,77 @@ python3 scripts/demo_skeleton.py
   (every route this graph instance has chosen, in order) that exists
   purely so this milestone's own integration tests can assert the
   skeleton's control flow end-to-end without reaching into the tracer's
-  internals. It is expected to be dropped once Milestones 48-50 make
-  real per-route tool calls (and their own tracer events) a more useful
-  signal.
+  internals. Now that Milestone 50 has made every route's tool call real,
+  it's kept anyway — it's still a cheap, direct way for a test to assert
+  *which* branch a message took, and dropping a small, harmless
+  convenience field that tests already depend on isn't worth the churn.
+
+### Milestone 50: the classifier tool, and why it's *not* in the agent/planning layer
+
+- **`DiagnosisTool` wraps Project 01's Flask app, not its model
+  internals.** Exactly like `RagQueryTool` wraps Milestone 14's Flask API
+  via `test_client()` instead of importing its pipeline directly,
+  `DiagnosisTool` wraps Project 01's `service.app.create_app()` the same
+  way. A real in-process WSGI call runs on every diagnosis request —
+  Project 01's own Pydantic validation, rate limiting, request-size
+  limits, and structured logging all genuinely execute, not bypassed by
+  reaching past the API into `src.pipeline`/`src.features` directly. The
+  trade-off: a predict call now pays Flask's request-dispatch overhead
+  instead of a bare function call, which is immaterial at this project's
+  scale and a fair price for not maintaining a second, parallel path into
+  the same model.
+- **Project 01's root directory joins `sys.path`, not its `src/`
+  directory** — the one new entry `capstone_access.py` needed for this
+  milestone. This is not a new pattern: Milestones 14/19/29/34 already
+  add Project 01's root the same way, specifically so `from service.
+  middleware import ...`/`from service.logging_config import ...`
+  resolve. This is simply the first milestone to also need `service.app`
+  and `service.schemas` from that same root. Unlike Milestone 34's
+  `registry_rag_tool.py`, no explicit-file-path loading trick was needed
+  here — Project 01's module names (`service`, `src`) don't collide with
+  this project's own (`capstone_access`, `capstone_graph`, `routing`).
+- **A new input shape forced a new parsing problem.** `CalculatorTool` and
+  `RagQueryTool` each take one short free-text string; a diagnosis needs
+  all 30 of the dataset's raw measurements. `routing.py`'s own
+  `_STRUCTURED_FEATURE_RE` (added back in Milestone 47, ahead of this
+  milestone) only ever had to recognize that *a* structured payload was
+  present, as a routing signal — this milestone's `extract_feature_
+  payload()` is the real parser that one deferred: snake_case `key=value`
+  pairs (matching `service.schemas`'s own field names) extracted from
+  free text and turned into the `{raw_column_name: value}` dict the
+  `/predict` endpoint expects.
+- **A partial feature payload is a real validation failure, reported
+  precisely — never a guess, never a crash.** There's no statistically
+  honest way to run a 30-feature logistic regression / random forest
+  model from a partial input, so `DiagnosisTool.call()` checks for every
+  required feature and, if any are missing, names exactly which ones in
+  its error — proven by `tests/test_capstone_graph.py::test_diagnosis_
+  request_with_missing_features_reports_which_are_missing`, and reused as
+  the "all 4 branches produce a genuinely distinct reply" case in `test_
+  three_synthetic_intents_each_reach_a_distinct_reply`, since even an
+  error-path reply still has to be genuinely distinct from the other 3
+  branches'.
+- **`DiagnosisTool` is deliberately not registered with `MultiToolPlanner`
+  or the Milestone 49 agent/planning layer.** `MultiToolPlanner.__init__`
+  hard-requires exactly the two tool names (`calculate`,
+  `query_knowledge_base`) Milestone 49 already wired in — extending it to
+  a third, structurally different tool (one needing a `dict` of 30 named
+  numbers instead of one string argument) would be a real redesign of
+  that planner's own argument-extraction contract, out of scope for
+  "wire in the classical ML service as a component." A diagnosis request
+  is also never part of a decomposed multi-step turn in practice — "please
+  classify this patient and also tell me what RAG is" is a real sentence
+  a user could type, but handling it would need the planner redesign
+  above, so it's an honestly documented scope boundary, not a silently
+  dropped case: `act_node`'s multi-step pre-check only ever fires for
+  `research_question`/`calculate` routes, never `diagnosis_request`.
+- **`CapstoneGraphDeps.diagnosis_tool` is eager, not lazy like
+  `conversational_agent`.** Building it costs one `joblib.load()` of an
+  already-trained model already on disk — cheap, and no test double needs
+  to avoid paying that cost the way `_FailingRagTool` avoids satisfying
+  `MultiToolPlanner`'s tool-spec contract (`DiagnosisTool` has no such
+  contract to satisfy in the first place, since it's never handed to
+  that planner).
 
 ### Milestone 49: the agent/planning layer, and why it lives *inside* `act`
 
@@ -273,6 +360,11 @@ python3 scripts/demo_skeleton.py
 | Milestone 34 | `recovery_graph.build_default_recovery_agent_graph` / `run` | the single-turn graph each sub-task runs through (retries/fallback included) |
 | Milestone 21 | `calculator_tool.CalculatorTool` | this project's second real tool, used by the agent/planning layer |
 | Milestone 28 | `versioned_components.build_decomposer` / `DECOMPOSER_OPENERS_COMPONENT` | registry-resolved decomposer version `RegistryPlanningAgent` uses |
+| Milestone 3 | `service.app.create_app` (via `DiagnosisTool`, `test_client()`) | `act` node's `diagnosis_request` branch — real trained classifier |
+| Milestone 2 | the trained `logistic_regression`/`random_forest` model (via `service.app`) | the actual prediction `DiagnosisTool` returns |
+| Milestone 3 | `service.schemas.RAW_FEATURE_NAMES` | the 30 required feature names `extract_feature_payload`/`DiagnosisTool` validate against |
+| Milestone 12 / 14 | `service.middleware.RateLimiter` / `service.logging_config` (via `service.app`) | rate limiting + structured logging on every diagnosis call |
+| Milestone 31 | `tools.ToolResult` | `DiagnosisTool.call`'s return contract, same shape as `RagQueryTool`/`CalculatorTool` |
 
 ## Interview prep
 
@@ -417,6 +509,62 @@ already proven — the gap is entirely in which messages reach it, which is
 a `routing.py` concern for a future session, not an agent/planning-layer
 bug.
 
+**Q: Why did you wrap Project 01's Flask app with `test_client()` instead
+of just importing its model and scaler and calling `.predict()`
+directly?**
+A: Because the whole point of treating it as a *tool* — the same
+precedent `RagQueryTool` set for the RAG pipeline — is that a tool's real
+behavior includes everything in front of the model, not just the model.
+Project 01's `/predict` endpoint already does input validation (Pydantic,
+rejecting negative or non-finite measurements), rate limiting, and
+structured logging. If I'd imported `src.pipeline` directly, I'd have a
+second, undocumented path into the same model that skips all of that —
+and I'd have to reimplement or duplicate that validation here to keep the
+same guarantees. `test_client()` gives me a real, in-process call through
+the actual WSGI app, so none of that logic has two copies to keep in
+sync.
+
+**Q: A diagnosis request needs 30 numbers; your other two tools take one
+string. Why didn't you just make the user supply a sample ID or something
+simpler?**
+A: Because a real classifier genuinely needs its full feature vector —
+there's no way to honestly run a 30-feature logistic regression from a
+sample ID without a lookup table standing in for real measurements, which
+would make the whole tool a toy rather than a real wrapping of Project
+01's actual model. I accepted that the input contract is more verbose
+than the other two tools — a `key=value` payload with all 30 names — and
+focused the design effort on making a *partial* payload fail loudly and
+specifically (which features are missing) instead of pretending that
+problem away.
+
+**Q: Why isn't the diagnosis tool part of the same agent/planning layer
+as the calculator and RAG tool?**
+A: Because `MultiToolPlanner`, which that layer depends on, has a
+constructor that hard-requires exactly two named tools. Extending it to a
+third tool with a structurally different argument shape — a dict of 30
+named numbers instead of one string — isn't a small addition, it's a
+redesign of that planner's own argument-extraction contract, and that
+was real scope I didn't think belonged in "wire in the classical ML
+service as a component." I made the trade-off explicit instead of
+quietly limiting it: a message that asks for both a diagnosis and
+something else in one sentence is a real gap, documented in this
+project's design decisions, not silently dropped.
+
+**Q: Walk me through what happens, step by step, when a diagnosis request
+is missing a feature.**
+A: `routing.classify_route` sees the action verb and the clinical noun
+(or at least one `key=value` pair) and sends the message to
+`diagnosis_request`. `act_node` calls `_act_diagnosis_request`, which runs
+`extract_feature_payload` over the message text to pull out every
+recognized `snake_case=value` pair, then calls `DiagnosisTool.call` with
+whatever it found. `DiagnosisTool.call` checks that dict against all 30
+required names from `service.schemas.RAW_FEATURE_NAMES`; if any are
+missing, it returns `ToolResult(ok=False, error=...)` naming them
+precisely, instead of ever reaching the Flask app. `_act_diagnosis_request`
+sees `ok is False` and returns a clear, worded fallback reply — the turn
+still completes and still gets audited by `audit_output_node`, it just
+never produces a prediction.
+
 ## Hands-on assignment for you (beginner-friendly, ~15-20 min)
 
 1. Open `src/routing.py` and read the three "priority rule" comments in
@@ -465,6 +613,22 @@ bug.
    explain, in your own words, *why*, using what you now know about
    `routing.classify_route`'s priority order. (Don't leave your edit in
    place — revert it once you've confirmed your explanation.)
+8. Run `python3 scripts/demo_skeleton.py` and find the two diagnosis
+   examples. The first one's reply lists 27 missing features for a
+   message that only supplied 3. Open `src/diagnosis_tool.py` and find
+   `DiagnosisTool.call`'s missing-feature check, then open
+   `tests/test_capstone_graph.py::test_diagnosis_request_with_missing_
+   features_reports_which_are_missing` and compare. In one or two
+   sentences, explain why reporting the *exact* missing feature names is
+   more useful to a real caller than a generic "invalid request" message.
+9. Open `src/diagnosis_tool.py` and read `extract_feature_payload`'s
+   docstring, specifically the "last occurrence wins" behavior for a
+   repeated key. Try running
+   `python3 -c "import sys; sys.path.insert(0, 'src'); from diagnosis_tool import extract_feature_payload; print(extract_feature_payload('mean_radius=10.0 mean_radius=14.2'))"`
+   from this project's directory and confirm which value wins. Then, in
+   one sentence, explain a real scenario where a user might restate a
+   feature value partway through a message (hint: a correction).
 
-Report back in chat what you found for #1, #2, #4, and #6 — that's what
-gets logged in `LEARNING_VERIFICATION.md` as actually verified by you.
+Report back in chat what you found for #1, #2, #4, #6, and #9 — that's
+what gets logged in `LEARNING_VERIFICATION.md` as actually verified by
+you.

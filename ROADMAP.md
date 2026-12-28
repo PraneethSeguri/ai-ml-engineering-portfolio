@@ -676,7 +676,26 @@ Constraints for every milestone:
     `projects/36-capstone-service/`, 7/7 new tests passing (repo-wide: 35
     projects, 1,432 tests, all green via `python3 scripts/ci_check.py` --
     lint clean, secret scan clean). *(Done — Day 24 PM)*
-50. [ ] Capstone build part 4: wire in the classical ML service (Phase 1) as a component.
+50. [x] Capstone build part 4: wire in the classical ML service (Phase 1) as a component.
+    `projects/36-capstone-service/`'s `diagnosis_request` branch now calls
+    a real `DiagnosisTool` (new in this project) that wraps Project 01's
+    own `service.app.create_app()` via `test_client()` -- the same
+    in-process, real-WSGI-app wrapping style Milestone 31's `RagQueryTool`
+    already established, so Project 01's own Pydantic validation, rate
+    limiting, and structured logging all genuinely run on every diagnosis
+    call. The genuinely new problem: a diagnosis request needs a
+    structurally different input than the other two tools (all 30 of the
+    dataset's raw measurements, not one free-text string) -- a new
+    `extract_feature_payload` parser reads snake_case `key=value` pairs
+    out of the message and a partial payload is reported back as a clear,
+    named list of exactly which features are missing, never a crash.
+    Deliberately *not* wired into the Milestone 49 agent/planning layer
+    (`MultiToolPlanner` hard-requires exactly its existing 2 tool names),
+    documented as an honest scope boundary rather than silently dropped.
+    See `projects/36-capstone-service/`, 10/10 new tests passing
+    (repo-wide: 35 projects, 1,442 tests, all green via `python3
+    scripts/ci_check.py` -- lint clean, secret scan clean). *(Done — Day
+    25 AM)*
 51. [ ] Capstone end-to-end test suite across all three integrated components.
 52. [ ] Capstone MLOps pass: versioning, structured logging, and run metadata across the
     whole capstone (reusing/extending Milestones 5 and 39's patterns).

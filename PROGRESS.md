@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 49 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 50 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,122 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-28 (AM) — Milestone 50: Capstone build part 4 (classical ML service wired in)
+
+**Milestone:** #50 on `ROADMAP.md` — "Capstone build part 4: wire in the
+classical ML service (Phase 1) as a component."
+
+**What was built:** `projects/36-capstone-service/`:
+
+- `src/diagnosis_tool.py` (new file): `DiagnosisTool`, the capstone's
+  third real tool. Wraps Project 01's already-built, already-tested
+  `service.app.create_app()` via Flask's real `test_client()` — the same
+  in-process, real-WSGI-app wrapping style Milestone 31's `RagQueryTool`
+  already established for a sibling project's Flask app — so Project 01's
+  own Pydantic input validation, rate limiting (Milestone 12), and
+  structured JSON logging (Milestone 14) all genuinely run on every
+  diagnosis call this tool makes, not bypassed by reaching past the API
+  into `src.pipeline`/`src.features` directly. Project 01's root
+  directory (not its `src/`) joins `sys.path` the same one-line
+  convention Milestones 14/19/29/34's own `*_access.py` modules already
+  use for `service.middleware`/`service.logging_config` — this is simply
+  the first milestone to also need `service.app`/`service.schemas` from
+  that same root, and no module-name-collision workaround was needed
+  (unlike Milestone 34's `registry_rag_tool.py`), since Project 01's
+  module names don't collide with this project's own.
+- The real, new input-shape problem this milestone had to solve: a
+  diagnosis request needs all 30 of the dataset's raw measurements, not
+  one short free-text string the way `CalculatorTool`/`RagQueryTool` do.
+  `extract_feature_payload()` reads snake_case `key=value` pairs out of
+  free text (matching `service.schemas`'s own field names, e.g.
+  `mean_radius=14.2`) and turns them into the `{raw_column_name: value}`
+  dict `/predict` expects. A message supplying only some of the 30 is a
+  real, expected validation failure, not a guess or a crash:
+  `DiagnosisTool.call()` names exactly which required features are
+  missing.
+- `src/capstone_graph.py`: `CapstoneGraphDeps` gets a new eager
+  `diagnosis_tool: DiagnosisTool` field (cheap to build — one
+  `joblib.load()` of an already-trained model, unlike the lazy
+  `conversational_agent` field, which defers specifically to avoid
+  forcing every test double to satisfy `MultiToolPlanner`'s contract).
+  New `_act_diagnosis_request()` parses the message's feature payload and
+  calls `deps.diagnosis_tool.call()` directly — the same direct-call
+  shape `_act_research_question` already uses for `rag_tool` — rendering
+  either a real `"Predicted diagnosis: ..."` reply with both class
+  probabilities, or (on a tool failure/missing features) a clear fallback
+  reply that never crashes the turn. `act_node`'s dispatch now calls this
+  for the `diagnosis_request` route instead of the old `"[stub]"` reply;
+  `_STUB_REPLIES` now only has an entry for `chitchat`. Deliberately *not*
+  wired into `MultiToolPlanner`/the Milestone 49 agent/planning layer —
+  that planner's `__init__` hard-requires exactly its existing 2 tool
+  names, and extending it to a third, structurally different tool (a
+  dict of 30 named numbers instead of one string) would be a real
+  redesign out of this milestone's scope; documented as an honest,
+  deliberate limitation (a combined "classify this patient and also tell
+  me what RAG is" message is not yet handled) rather than silently
+  dropped.
+- `src/capstone_access.py`: re-exports `DiagnosisTool`/
+  `extract_feature_payload`, plus a new module-docstring paragraph
+  explaining the Milestone 50 wiring and why it skips the
+  explicit-file-path loading trick Milestone 34's reuse needed.
+- Updated one existing Milestone 47-era test
+  (`test_diagnosis_request_takes_the_diagnosis_branch`) that had asserted
+  on the old `"[stub]"` placeholder text, plus the "3 synthetic intents"
+  distinctness test's comment — both now reflect the real tool, the same
+  "update the one assertion that changes, don't regress the rest" pattern
+  Milestones 48/49 already used. Added a new missing-features test and a
+  dedicated `tests/test_diagnosis_tool_wiring.py` (10 new tests total:
+  direct `DiagnosisTool.call` tests against real benign/malignant
+  ground-truth rows from the dataset, `extract_feature_payload` parsing
+  tests, built-once-reused-per-session, and a fake-failing-tool
+  fallback-path test mirroring Milestone 48's `_FailingRagTool`
+  precedent).
+- `scripts/demo_skeleton.py` and the project `README.md` updated:
+  Mermaid architecture diagram's `diagnosis_request` node now shows the
+  real `DiagnosisTool` wiring (re-rendered via `mmdc` to confirm it still
+  renders), a new "Milestone 50" design-decisions subsection, 4 new
+  Interview-prep Q&As, 2 new hands-on-assignment items, and the "what's
+  reused" table extended with Project 01's `service`/model/schema
+  entries.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/36-capstone-service/`): **45 passed** (10 new: 8 in
+`test_diagnosis_tool_wiring.py`, 1 new + 1 updated in
+`test_capstone_graph.py`). Repo-wide: `python3 scripts/ci_check.py` across
+all 35 projects — **1,442 tests passed, lint clean, secret scan clean**
+(up from 1,432 at Milestone 49; the +10 is exactly this milestone's new
+tests, zero regressions elsewhere). `python3 scripts/demo_skeleton.py`
+re-run manually: a real malignant-ground-truth payload correctly predicts
+`malignant` (P(malignant)=1.0000), and a deliberately partial 3-feature
+payload correctly reports the other 27 missing feature names rather than
+crashing or guessing.
+
+**Skills covered:** wrapping an existing, already-hardened Flask service
+as an agent tool via `test_client()` (reuse over reimplementation, same
+precedent as Milestone 31's `RagQueryTool`); designing a tool's argument
+contract around a genuinely different input shape (structured numeric
+features vs. free text) and making a partial/invalid structured input
+fail with a precise, actionable error instead of guessing or crashing;
+recognizing and honestly documenting a real architectural scope boundary
+(a planner hard-coded to 2 tools) rather than force-fitting a 3rd tool
+into it; cross-project `sys.path` wiring conventions and when an
+explicit-file-path import is actually needed vs. not.
+
+**Hands-on assignment for you (beginner-friendly, ~15-20 min):** see the
+"Hands-on assignment for you" section at the end of
+`projects/36-capstone-service/README.md` (items 8-9 are new this
+session) — try items #8 and #9, which walk through the missing-features
+error message and the `extract_feature_payload` "last value wins" parsing
+rule, then report back what you found.
+
+**Blockers requiring the human owner's action:** none new today.
+
+**Tomorrow:** Milestone 51 — capstone end-to-end test suite across all
+three integrated components (RAG, agent/planning layer, classifier), per
+`ROADMAP.md`'s Phase 4 build plan.
+
+---
 
 ## 2026-12-27 (PM) — Milestone 49: Capstone build part 3 (agent/planning layer wired in)
 

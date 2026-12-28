@@ -79,6 +79,24 @@ Milestone 26's `conversational_agent`/`conversation_memory`
 (`ConversationalAgent`, "that"/"it" memory across turns), and Milestone
 28's `versioned_components.build_decomposer`/`DECOMPOSER_OPENERS_COMPONENT`
 (the registry-resolved decomposer `RegistryPlanningAgent` itself uses).
+
+Milestone 50 ("Capstone build part 4: wire in the classical ML service
+(Phase 1) as a component") adds the third real tool-composition path:
+`DiagnosisTool` (`diagnosis_tool.py`, new in this project -- not reused
+from elsewhere, since no prior milestone ever wrapped Project 01's
+`service.app` as an agent-callable tool), imported the same plain, no-
+collision way `calculator_tool`/`conversational_agent` etc. already are
+above (Project 01's own module names -- `service`, `src` -- don't collide
+with this project's `capstone_access`/`capstone_graph`/`routing`, so no
+explicit-file-path loading trick is needed here the way Milestone 34's
+same-named files required). Deliberately **not** wired into
+`MultiToolPlanner`/the Milestone 49 agent/planning layer -- that planner's
+`__init__` hard-requires exactly the two tool names Milestone 49 already
+registered, and a diagnosis request is never part of a decomposed
+multi-step turn (see `diagnosis_tool.py`'s own class docstring) --
+`capstone_graph.py`'s `act_node` calls it directly for the
+`diagnosis_request` route instead, the same direct-call shape Milestone
+48's `_act_research_question` already uses for `rag_tool`.
 """
 from __future__ import annotations
 
@@ -126,6 +144,7 @@ for _p in (
 from calculator_tool import CalculatorTool  # noqa: E402
 from component_versions import build_default_registry  # noqa: E402
 from conversational_agent import ConversationalAgent  # noqa: E402
+from diagnosis_tool import DiagnosisTool, extract_feature_payload  # noqa: E402
 from function_calling import _looks_like_a_question  # noqa: E402
 from injection_detector import (  # noqa: E402
     InjectionCategory,
@@ -250,6 +269,7 @@ __all__ = [
     "CalculatorTool",
     "CompiledGraph",
     "ConversationalAgent",
+    "DiagnosisTool",
     "DirectReply",
     "FunctionCall",
     "GraphRecursionError",
@@ -281,6 +301,7 @@ __all__ = [
     "build_registry_planning_agent",
     "decompose_into_subtasks",
     "derive_topic_keywords",
+    "extract_feature_payload",
     "find_arithmetic_expression",
     "looks_like_a_question",
     "redact_matches",

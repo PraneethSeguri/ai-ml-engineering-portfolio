@@ -46,11 +46,47 @@ def test_research_question_takes_the_research_branch(compiled_graph, tracer):
 
 
 def test_diagnosis_request_takes_the_diagnosis_branch(compiled_graph, tracer):
-    message = "Classify this patient: radius_mean=14.2, texture_mean=20.1, perimeter_mean=90.5"
+    # Milestone 50: this route now calls a real `DiagnosisTool` wrapping
+    # Project 01's trained classifier, instead of returning a "[stub]"
+    # reply, so this test supplies all 30 required features (a real
+    # benign-ground-truth row from the dataset, same provenance
+    # discipline Project 01's own `test_service.py` uses) and asserts on
+    # the real predicted label rather than a fixed stub string.
+    message = (
+        "Classify this patient: mean_radius=13.54, mean_texture=14.36, "
+        "mean_perimeter=87.46, mean_area=566.3, mean_smoothness=0.09779, "
+        "mean_compactness=0.08129, mean_concavity=0.06664, "
+        "mean_concave_points=0.04781, mean_symmetry=0.1885, "
+        "mean_fractal_dimension=0.05766, radius_error=0.2699, "
+        "texture_error=0.7886, perimeter_error=2.058, area_error=23.56, "
+        "smoothness_error=0.008462, compactness_error=0.0146, "
+        "concavity_error=0.02387, concave_points_error=0.01315, "
+        "symmetry_error=0.0198, fractal_dimension_error=0.0023, "
+        "worst_radius=15.11, worst_texture=19.26, worst_perimeter=99.7, "
+        "worst_area=711.2, worst_smoothness=0.144, worst_compactness=0.1773, "
+        "worst_concavity=0.239, worst_concave_points=0.1288, "
+        "worst_symmetry=0.2977, worst_fractal_dimension=0.07259"
+    )
     state = run_capstone_turn(compiled_graph, message)
 
     assert state["route"] == DIAGNOSIS_ROUTE
-    assert "diagnosis tool" in state["final_reply"]
+    assert "[stub]" not in state["final_reply"]
+    assert "Predicted diagnosis: benign" in state["final_reply"]
+    node_types = [e.step_type for e in tracer.events]
+    assert node_types == ["security_gate", "route", "act", "audit_output"]
+
+
+def test_diagnosis_request_with_missing_features_reports_which_are_missing(compiled_graph, tracer):
+    # A real, expected validation failure (not a crash): a message that
+    # looks like a diagnosis request but supplies only a few of the 30
+    # required features must produce a clear, actionable error reply.
+    message = "Classify this patient: mean_radius=14.2, mean_texture=20.1"
+    state = run_capstone_turn(compiled_graph, message)
+
+    assert state["route"] == DIAGNOSIS_ROUTE
+    assert "couldn't produce a diagnosis" in state["final_reply"]
+    assert "missing required feature" in state["final_reply"]
+    assert "mean area" in state["final_reply"]
 
 
 def test_chitchat_message_takes_the_chitchat_branch(compiled_graph, tracer):
@@ -101,15 +137,20 @@ def test_deps_routed_list_records_every_turns_route_in_order(deps, compiled_grap
 def test_three_synthetic_intents_each_reach_a_distinct_reply(compiled_graph):
     """The exact Milestone 47 spec check: 'routing picks the right branch
     for 3 synthetic intents' -- originally proven against 3 stub strings
-    before any real tool was plugged in; as of Milestone 49, `calculate`
-    and `research_question` are real, so this now asserts the 2 real
-    tool-branch replies plus the 2 still-stubbed branches (diagnosis,
-    chitchat) are all genuinely distinct, not a single generic fallback
-    reply that would hide a routing bug."""
+    before any real tool was plugged in; as of Milestone 50, `calculate`,
+    `research_question`, and `diagnosis_request` are all real (only
+    `chitchat` still has a fixed reply), so this now asserts the 3 real
+    tool-branch replies plus the chitchat fallback are all genuinely
+    distinct, not a single generic fallback reply that would hide a
+    routing bug. The diagnosis message here deliberately supplies only 2
+    of the 30 required features -- its real, distinct reply is the
+    missing-features error, not a prediction, which is exactly the point:
+    even an error-path reply must be genuinely distinct from the other 3
+    branches'."""
     calc_state = run_capstone_turn(compiled_graph, "1 + 1")
     research_state = run_capstone_turn(compiled_graph, "What is a vector database?")
     diagnosis_state = run_capstone_turn(
-        compiled_graph, "Classify this patient: radius_mean=14.2, texture_mean=20.1"
+        compiled_graph, "Classify this patient: mean_radius=14.2, mean_texture=20.1"
     )
     chitchat_state = run_capstone_turn(compiled_graph, "Hello there!")
 

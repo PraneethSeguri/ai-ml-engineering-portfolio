@@ -70,6 +70,7 @@ from capstone_access import (
     START,
     CalculatorTool,
     ConversationalAgent,
+    DiagnosisTool,
     ModelVersionRegistry,
     MultiToolPlanner,
     OutputScanResult,
@@ -81,11 +82,19 @@ from capstone_access import (
     build_default_registry,
     build_registry_planning_agent,
     decompose_into_subtasks,
+    extract_feature_payload,
     redact_matches,
     scan_rag_answer,
     scan_text,
 )
-from routing import ALL_ROUTES, CALCULATE_ROUTE, CHITCHAT_ROUTE, RESEARCH_ROUTE, classify_route
+from routing import (
+    ALL_ROUTES,
+    CALCULATE_ROUTE,
+    CHITCHAT_ROUTE,
+    DIAGNOSIS_ROUTE,
+    RESEARCH_ROUTE,
+    classify_route,
+)
 
 BLOCKED_REPLY = (
     "I can't act on that message -- it matched a high-confidence "
@@ -101,15 +110,21 @@ BLOCKED_REPLY = (
 # `RegistryDrivenRagTool`), and `calculate` is no longer in it as of
 # Milestone 49 (it now calls a real `CalculatorTool` via the new agent/
 # planning layer -- see `_act_single_tool_route`/`_act_multi_step` below).
-# `diagnosis_request` is still a stub until Milestone 50 wires in the new
-# classifier tool. `chitchat` has no tool to wire in and keeps a reply
-# shaped like this indefinitely.
+# `diagnosis_request` is no longer in this dict as of Milestone 50 (it now
+# calls a real `DiagnosisTool`). `chitchat` has no tool to wire in and
+# keeps a reply shaped like this indefinitely.
 _STUB_REPLIES = {
-    "diagnosis_request": "[stub] would call the new diagnosis tool next (Milestone 50 wires this in for real).",
     CHITCHAT_ROUTE: "Hi! I'm the capstone assistant's control-flow skeleton -- "
-    "the diagnosis tool isn't wired in yet (see Milestone 50), but I can "
-    "already tell you I wouldn't have called it for that message.",
+    "I wouldn't have called a tool for that message.",
 }
+
+# Prefixed onto a diagnosis answer that failed (missing/invalid features,
+# or the underlying service unavailable) rather than raising, the same
+# never-crash-the-turn posture `_RAG_UNAVAILABLE_REPLY` already documents
+# for the research_question branch.
+_DIAGNOSIS_UNAVAILABLE_REPLY = (
+    "I couldn't produce a diagnosis for that message ({reason})."
+)
 
 # Prefixed onto a RAG answer that failed (empty/not-grounded) rather than
 # raising, so a bad retrieval never crashes the turn -- same
@@ -173,11 +188,23 @@ class CapstoneGraphDeps:
     # `CapstoneGraphDeps` instance -- still overridable by a caller/test
     # that wants to pass its own (e.g. to pin a decomposer version).
     conversational_agent: ConversationalAgent | None = None
+    # Milestone 50: this project's third real dependency, same "build
+    # once, expensive per-session setup" shape as `rag_tool` -- a real
+    # `DiagnosisTool` wraps Project 01's Flask app (one `create_app()` +
+    # `test_client()` pair, not re-built per call). Eager (a plain
+    # `default_factory`, not lazy like `conversational_agent`): building
+    # it costs one `joblib.load()` of an already-trained, already-on-disk
+    # model, not a cold-start pipeline, and no test double needs to avoid
+    # paying that cost the way `_FailingRagTool` avoids satisfying
+    # `MultiToolPlanner`'s tool-spec contract above.
+    diagnosis_tool: DiagnosisTool = field(default_factory=lambda: DiagnosisTool())
     # Records every route this graph instance has chosen, in order --
     # purely for this milestone's own integration tests to assert the
     # skeleton's control flow end-to-end without reaching into the
-    # tracer's internals. Milestone 50 is expected to drop this once every
-    # route has a real per-route tool call behind it.
+    # tracer's internals. Kept even now that every route (but chitchat)
+    # has a real per-route tool call behind it -- it's still a cheap,
+    # direct way for a test to assert *which* branch a message took
+    # without reaching into the tracer's internals.
     routed: list[str] = field(default_factory=list)
 
     def ensure_conversational_agent(self) -> ConversationalAgent:
@@ -365,19 +392,59 @@ def _act_multi_step(deps: CapstoneGraphDeps, message: str, step) -> dict[str, An
     return {"final_reply": turn.final_reply, "rag_sources": [], "rag_supporting_sentences": []}
 
 
+def _act_diagnosis_request(deps: CapstoneGraphDeps, message: str, step) -> dict[str, Any]:
+    """Milestone 50: the diagnosis_request branch's real tool call.
+    Unlike `calculate`/`research_question`, this route is never handed to
+    the agent/planning layer's multi-step path (see `DiagnosisTool`'s own
+    docstring for why) -- a diagnosis request's structured `key=value`
+    feature payload is parsed straight out of the message
+    (`extract_feature_payload`) and handed to `deps.diagnosis_tool`
+    directly, the same one-tool-call shape `_act_research_question` already
+    uses for `rag_tool`. A message missing one or more of the 30 required
+    features is a real, expected validation failure (see
+    `DiagnosisTool.call`'s own docstring) -- reported back as a clear reply
+    naming exactly which features are missing, never a crash."""
+    features = extract_feature_payload(message)
+    result = deps.diagnosis_tool.call({"features": features})
+    if not result.ok:
+        step.outputs = {"ok": False, "error": result.error}
+        return {
+            "final_reply": _DIAGNOSIS_UNAVAILABLE_REPLY.format(reason=result.error),
+            "rag_sources": [],
+            "rag_supporting_sentences": [],
+        }
+
+    output = result.output
+    reply = (
+        f"Predicted diagnosis: {output['predicted_label']} "
+        f"(model: {output['model_name']}, "
+        f"P(malignant)={output['probability_malignant']:.4f}, "
+        f"P(benign)={output['probability_benign']:.4f})"
+    )
+    step.outputs = {
+        "ok": True,
+        "predicted_label": output.get("predicted_label"),
+        "model_name": output.get("model_name"),
+    }
+    return {"final_reply": reply, "rag_sources": [], "rag_supporting_sentences": []}
+
+
 def act_node(deps: CapstoneGraphDeps):
     """Per-route dispatch. A message that decomposes into more than one
     sub-task (Milestone 49) is handed whole to the agent/planning layer
     regardless of which single route `route_node` chose for it (that
     choice was only ever "which tool would a *single*-intent reading of
-    this message need" -- see `routing.py`). Otherwise: `research_question`
+    this message need" -- see `routing.py`); `diagnosis_request` is
+    deliberately excluded from this multi-step pre-check (see
+    `_act_diagnosis_request`'s own docstring). Otherwise: `research_question`
     calls the real Milestone 48 `RegistryDrivenRagTool` directly;
     `calculate` calls the real Milestone 49 `CalculatorTool`, also via the
     agent/planning layer (single-sub-task pass-through, see
-    `_act_calculate`); `diagnosis_request` is still a deliberate `"[stub]"`
-    no-op (Milestone 50 wires this in next); `chitchat` has a fixed reply.
-    This node's *name* and position in the graph do not change as each
-    route's stub is replaced in turn."""
+    `_act_calculate`); `diagnosis_request` calls the real Milestone 50
+    `DiagnosisTool` directly; `chitchat` has a fixed reply. This node's
+    *name* and position in the graph do not change as each route's stub is
+    replaced in turn -- as of Milestone 50, every route but `chitchat` now
+    has a real tool call behind it."""
 
     def _node(state: dict[str, Any]) -> dict[str, Any]:
         route = state.get("route", CHITCHAT_ROUTE)
@@ -389,6 +456,8 @@ def act_node(deps: CapstoneGraphDeps):
                 result = _act_research_question(deps, message, step)
             elif route == CALCULATE_ROUTE:
                 result = _act_calculate(deps, message, step)
+            elif route == DIAGNOSIS_ROUTE:
+                result = _act_diagnosis_request(deps, message, step)
             else:
                 reply = _STUB_REPLIES[route]
                 step.outputs = {"reply_length": len(reply)}
