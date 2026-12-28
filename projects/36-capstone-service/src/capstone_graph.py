@@ -37,6 +37,28 @@ always-empty lists Milestone 47 used, since no real answer existed yet),
 so a second, independent injection scan is genuinely exercised against
 real retrieved-document content flowing through the new top-level graph --
 not just inside the tool itself.
+
+Milestone 49 ("Wire in the agent/planning layer -- `RegistryPlanningAgent`
++ `ConversationalAgent` memory + `Tracer`, all reused unchanged from
+Milestone 45, now sitting *inside* the new `act` node so multi-step
+requests ... get decomposed and routed per sub-task") adds the second
+real tool-composition path `act_node` can take: when the effective message
+actually decomposes into more than one sub-task (Milestone 36's
+`decompose_into_subtasks`, used here only as a cheap pre-check -- the
+agent/planning layer still does its own, authoritative, registry-resolved
+decomposition once it is actually invoked), `act_node` hands the *whole*
+turn to a lazily-built `ConversationalAgent` wrapping Milestone 45's
+`RegistryPlanningAgent`, composed here (not reused as an object, since no
+prior milestone built one over *this* project's own `rag_tool` + a fresh
+`CalculatorTool`) over this project's two real tools: the Milestone 48
+`rag_tool` (shared, not rebuilt) and a brand-new `CalculatorTool` (the
+second real tool this project gets, now that the agent/planning layer that
+knows how to route to it exists). A single-intent message -- the common
+case, and everything Milestone 47/48's own tests already cover -- still
+takes the direct, single-tool-call path unchanged, so no existing passing
+test's asserted behavior or exact reply text changes. `diagnosis_request`
+is still a deliberate `"[stub]"` -- Milestone 50 wires in the new
+classifier tool next -- and `chitchat` still has no tool to route to.
 """
 from __future__ import annotations
 
@@ -46,18 +68,24 @@ from typing import Any, TypedDict
 from capstone_access import (
     END,
     START,
+    CalculatorTool,
+    ConversationalAgent,
     ModelVersionRegistry,
+    MultiToolPlanner,
     OutputScanResult,
     RegistryDrivenRagTool,
+    RegistryPlanningAgent,
     RiskLevel,
     StateGraph,
     Tracer,
     build_default_registry,
+    build_registry_planning_agent,
+    decompose_into_subtasks,
     redact_matches,
     scan_rag_answer,
     scan_text,
 )
-from routing import ALL_ROUTES, CHITCHAT_ROUTE, RESEARCH_ROUTE, classify_route
+from routing import ALL_ROUTES, CALCULATE_ROUTE, CHITCHAT_ROUTE, RESEARCH_ROUTE, classify_route
 
 BLOCKED_REPLY = (
     "I can't act on that message -- it matched a high-confidence "
@@ -70,15 +98,17 @@ BLOCKED_REPLY = (
 # wired in -- deliberately labeled "[stub]" so no test or demo script can
 # mistake this output for a real tool result. `research_question` is no
 # longer in this dict as of Milestone 48 (it now calls a real
-# `RegistryDrivenRagTool`); `diagnosis_request` and the calculator are
-# still stubs until Milestones 49/50. `chitchat` has no tool to wire in
-# and keeps a reply shaped like this indefinitely.
+# `RegistryDrivenRagTool`), and `calculate` is no longer in it as of
+# Milestone 49 (it now calls a real `CalculatorTool` via the new agent/
+# planning layer -- see `_act_single_tool_route`/`_act_multi_step` below).
+# `diagnosis_request` is still a stub until Milestone 50 wires in the new
+# classifier tool. `chitchat` has no tool to wire in and keeps a reply
+# shaped like this indefinitely.
 _STUB_REPLIES = {
-    "calculate": "[stub] would call the calculator tool next (not wired in until a future milestone).",
     "diagnosis_request": "[stub] would call the new diagnosis tool next (Milestone 50 wires this in for real).",
     CHITCHAT_ROUTE: "Hi! I'm the capstone assistant's control-flow skeleton -- "
-    "my real tools aren't all wired in yet (see Milestones 49-50), but I can "
-    "already tell you I wouldn't have called one for that message.",
+    "the diagnosis tool isn't wired in yet (see Milestone 50), but I can "
+    "already tell you I wouldn't have called it for that message.",
 }
 
 # Prefixed onto a RAG answer that failed (empty/not-grounded) rather than
@@ -129,12 +159,34 @@ class CapstoneGraphDeps:
     # still override it (e.g. to pin a specific answer_generator version)
     # by constructing `CapstoneGraphDeps` directly.
     rag_tool: RegistryDrivenRagTool = field(default_factory=lambda: build_default_rag_tool())
+    # Milestone 49: the agent/planning layer -- a `ConversationalAgent`
+    # wrapping a `RegistryPlanningAgent` over this session's own `rag_tool`
+    # plus a fresh `CalculatorTool`. Deliberately **not** a dataclass
+    # `default_factory` field: building it eagerly would require every
+    # `rag_tool` this project is ever constructed with (including test
+    # doubles with no real `.spec`, e.g.
+    # `tests/test_research_question_rag_wiring.py`'s `_FailingRagTool`) to
+    # satisfy `MultiToolPlanner`'s real tool-spec contract, even for a test
+    # that only exercises the single-tool-call path and never needs the
+    # agent/planning layer at all. `ensure_conversational_agent()` below
+    # builds and caches it lazily, on first real use, exactly once per
+    # `CapstoneGraphDeps` instance -- still overridable by a caller/test
+    # that wants to pass its own (e.g. to pin a decomposer version).
+    conversational_agent: ConversationalAgent | None = None
     # Records every route this graph instance has chosen, in order --
     # purely for this milestone's own integration tests to assert the
     # skeleton's control flow end-to-end without reaching into the
-    # tracer's internals. Milestones 49-50 are expected to drop this once
-    # real per-route tool calls make it redundant.
+    # tracer's internals. Milestone 50 is expected to drop this once every
+    # route has a real per-route tool call behind it.
     routed: list[str] = field(default_factory=list)
+
+    def ensure_conversational_agent(self) -> ConversationalAgent:
+        """Lazily builds (once) and caches `self.conversational_agent` --
+        see the field's own docstring above for why this isn't a plain
+        `default_factory`."""
+        if self.conversational_agent is None:
+            self.conversational_agent = build_default_conversational_agent(self.rag_tool)
+        return self.conversational_agent
 
 
 def build_default_rag_tool() -> RegistryDrivenRagTool:
@@ -145,6 +197,30 @@ def build_default_rag_tool() -> RegistryDrivenRagTool:
     dependency wiring."""
     registry: ModelVersionRegistry = build_default_registry()
     return RegistryDrivenRagTool(registry)
+
+
+def build_default_conversational_agent(rag_tool: RegistryDrivenRagTool) -> ConversationalAgent:
+    """Milestone 49: builds the agent/planning layer over this project's
+    two real tools -- `rag_tool` (shared with the direct-call
+    `research_question` path, never rebuilt here) and a brand-new
+    `CalculatorTool` (this project's second real tool). Reuses Milestone
+    45's `RegistryPlanningAgent`/`build_registry_planning_agent` and
+    Milestone 37's `ConversationalAgent` completely unchanged -- the only
+    thing genuinely new here is wiring them over *this* project's own
+    tool instances instead of Milestone 45's own `build_default_raw_tools()`
+    pair. A fresh `ModelVersionRegistry` resolves both the RAG answer-
+    generator version (already pinned on `rag_tool` itself, so this
+    registry only drives the decomposer here) and the decomposer version
+    `RegistryPlanningAgent` uses to split a multi-step message -- the same
+    "latest registered version, resolved once at construction" default
+    every other `build_default_*` factory in this repo uses."""
+    registry: ModelVersionRegistry = build_default_registry()
+    tools = {
+        MultiToolPlanner.CALCULATE_TOOL_NAME: CalculatorTool(),
+        MultiToolPlanner.RAG_TOOL_NAME: rag_tool,
+    }
+    planning_agent: RegistryPlanningAgent = build_registry_planning_agent(registry, tools)
+    return ConversationalAgent(planning_agent=planning_agent)
 
 
 def security_gate_node(deps: CapstoneGraphDeps):
@@ -244,18 +320,75 @@ def _act_research_question(deps: CapstoneGraphDeps, message: str, step) -> dict[
     }
 
 
+def _act_calculate(deps: CapstoneGraphDeps, message: str, step) -> dict[str, Any]:
+    """Milestone 49: the calculate branch's real tool call, for a message
+    that is *not* multi-step (see `_act_multi_step` for that case). Runs
+    the message through the same agent/planning layer
+    `ensure_conversational_agent()` builds -- `PlanningAgent`'s own
+    documented single-sub-task pass-through contract (see Milestone 36's
+    `planning_agent.py` docstring) means a one-sub-task message's
+    `final_reply` is *exactly* what calling the recovery graph/
+    `CalculatorTool` directly would produce, so this is a real tool call,
+    not a second stub dressed up as one."""
+    agent = deps.ensure_conversational_agent()
+    turn = agent.send(message)
+    step.outputs = {"tool_name": turn.tool_name, "is_multi_step": False, "reply_length": len(turn.final_reply)}
+    return {"final_reply": turn.final_reply, "rag_sources": [], "rag_supporting_sentences": []}
+
+
+def _act_multi_step(deps: CapstoneGraphDeps, message: str, step) -> dict[str, Any]:
+    """Milestone 49's genuinely new capability: a message that decomposes
+    into more than one sub-task (e.g. "What is RAG, and calculate 15 + 27")
+    is handed whole to the agent/planning layer, which decomposes it
+    (Milestone 36's `decompose_into_subtasks`, registry-resolved per
+    `RegistryPlanningAgent`), routes each sub-task to whichever of this
+    project's two real tools (or neither, falling through to a
+    `DirectReply`) it needs (Milestone 32's `MultiToolPlanner`, via
+    Milestone 34's unchanged single-turn recovery graph per sub-task), and
+    synthesizes one combined, numbered reply (Milestone 36's
+    `synthesize_final_reply`). No prior milestone in this project ever
+    routed a single message to *more than one* tool -- `routing.py`'s own
+    top-level `classify_route` picks exactly one branch per message, which
+    is exactly the gap this node closes.
+
+    `rag_sources`/`rag_supporting_sentences` are deliberately left empty
+    here, the same documented simplification Milestone 45's own top-level
+    `audit_output_node` uses for its `converse` node: at this layer there
+    is one combined reply, not a single tool's per-source list, so
+    `audit_output_node`'s independent scan runs against the rendered text
+    only -- the real per-source scan already happened once, inside
+    `RegistryDrivenRagTool.call` itself, for whichever sub-task (if any)
+    actually used it."""
+    agent = deps.ensure_conversational_agent()
+    turn = agent.send(message)
+    step.outputs = {"tool_name": turn.tool_name, "is_multi_step": True, "reply_length": len(turn.final_reply)}
+    return {"final_reply": turn.final_reply, "rag_sources": [], "rag_supporting_sentences": []}
+
+
 def act_node(deps: CapstoneGraphDeps):
-    """Per-route dispatch. `research_question` calls the real Milestone 48
-    `RegistryDrivenRagTool`; `calculate` and `diagnosis_request` are still
-    deliberate `"[stub]"` no-ops (Milestones 49-50 wire those in next);
-    `chitchat` has a fixed reply. This node's *name* and position in the
-    graph do not change as each route's stub is replaced in turn."""
+    """Per-route dispatch. A message that decomposes into more than one
+    sub-task (Milestone 49) is handed whole to the agent/planning layer
+    regardless of which single route `route_node` chose for it (that
+    choice was only ever "which tool would a *single*-intent reading of
+    this message need" -- see `routing.py`). Otherwise: `research_question`
+    calls the real Milestone 48 `RegistryDrivenRagTool` directly;
+    `calculate` calls the real Milestone 49 `CalculatorTool`, also via the
+    agent/planning layer (single-sub-task pass-through, see
+    `_act_calculate`); `diagnosis_request` is still a deliberate `"[stub]"`
+    no-op (Milestone 50 wires this in next); `chitchat` has a fixed reply.
+    This node's *name* and position in the graph do not change as each
+    route's stub is replaced in turn."""
 
     def _node(state: dict[str, Any]) -> dict[str, Any]:
         route = state.get("route", CHITCHAT_ROUTE)
+        message = state["effective_message"]
         with deps.tracer.step("act", "per-route dispatch -- real tool calls wired in route by route", {"route": route}) as step:
-            if route == RESEARCH_ROUTE:
-                result = _act_research_question(deps, state["effective_message"], step)
+            if route in (RESEARCH_ROUTE, CALCULATE_ROUTE) and len(decompose_into_subtasks(message)) > 1:
+                result = _act_multi_step(deps, message, step)
+            elif route == RESEARCH_ROUTE:
+                result = _act_research_question(deps, message, step)
+            elif route == CALCULATE_ROUTE:
+                result = _act_calculate(deps, message, step)
             else:
                 reply = _STUB_REPLIES[route]
                 step.outputs = {"reply_length": len(reply)}

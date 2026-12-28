@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 48 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 49 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,147 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-27 (PM) — Milestone 49: Capstone build part 3 (agent/planning layer wired in)
+
+**Milestone:** #49 on `ROADMAP.md` — "Capstone build part 3: wire in the
+agent/LangGraph layer (Phase 3) as a component." Per the Milestone 46
+design doc's build plan: "Wire in the agent/planning layer —
+`RegistryPlanningAgent` + `ConversationalAgent` memory + `Tracer`, all
+reused unchanged from Milestone 45, now sitting *inside* the new `act`
+node so multi-step requests ... get decomposed and routed per sub-task."
+
+**What was built:** `projects/36-capstone-service/`:
+
+- `src/capstone_access.py` extended to import Milestone 45's
+  `RegistryPlanningAgent`/`build_registry_planning_agent`
+  (`capstone_planning_agent.py`), loaded the same explicit-file-path way
+  as Milestone 48's `registry_rag_tool.py` (same reason: both projects
+  have their own `capstone_access.py`/`capstone_graph.py`). Also wires in
+  a handful of plain, non-colliding `sys.path`-reachable dependency
+  modules this needed and this project didn't previously import:
+  Milestone 21's `CalculatorTool`/`MultiToolPlanner`, Milestone 23's
+  `recovery_access`/`recovery_graph`, Milestone 25's `planning_agent`
+  (`PlanningAgent`/`PlanningResult`/`_subtask_outcome`/
+  `synthesize_final_reply`, plus `decompose_into_subtasks`), Milestone
+  26's `conversational_agent` (`ConversationalAgent`), and Milestone 28's
+  `versioned_components.build_decomposer`/`DECOMPOSER_OPENERS_COMPONENT`.
+- `src/capstone_graph.py`: `CapstoneGraphDeps` gets a new
+  `conversational_agent` field, deliberately **lazy** (defaults to `None`,
+  built once by `ensure_conversational_agent()` on first real use) rather
+  than a dataclass `default_factory` like `rag_tool` — building it eagerly
+  would force every `rag_tool` this project is ever constructed with
+  (including `test_research_question_rag_wiring.py`'s `_FailingRagTool`
+  test double, which has no real `.spec`) to satisfy `MultiToolPlanner`'s
+  tool-spec contract even when a test never needs the agent/planning
+  layer at all. `build_default_conversational_agent(rag_tool)` wires the
+  agent/planning layer's two tools: this project's own, already-built
+  `rag_tool` (never rebuilt — no second pipeline cold start) and a
+  brand-new `CalculatorTool` (this project's second real tool).
+  `act_node` now runs a cheap pre-check — `decompose_into_subtasks
+  (message)` returning more than one item — and, if true, hands the whole
+  turn to the agent/planning layer (`_act_multi_step`) regardless of
+  which single route `route_node` picked (that single-route pick only
+  ever reflects "which tool would a *single*-intent reading of this
+  message need"). A `calculate`-routed message that is *not* multi-step
+  also now goes through the agent/planning layer's single-sub-task
+  pass-through (`_act_calculate`), so `calculate` is wired in for real as
+  a side effect of this milestone — the exact same reply a direct
+  `CalculatorTool` call would produce, per Milestone 36's own
+  documented pass-through contract. `research_question`'s existing
+  single-step direct-tool-call path (Milestone 48, unchanged) is
+  untouched. A multi-step turn's `rag_sources`/`rag_supporting_sentences`
+  are left empty (documented simplification, same one Milestone 45's own
+  top-level `converse` node already uses: one combined reply at this
+  layer, not a single tool's per-source list — the real per-source scan
+  already ran once inside `RegistryDrivenRagTool.call` itself).
+- **Real, honest limitation found and documented, not fixed (out of this
+  milestone's scope):** a bare natural-language follow-up like "multiply
+  that by 2" has no literal arithmetic expression and isn't phrased as a
+  question, so `routing.classify_route` sends it to `chitchat` *before it
+  ever reaches the agent/planning layer* — `ConversationMemory` itself is
+  correct and does carry a numeric result across turns (proven directly),
+  but today's top-level single-route classifier is what decides whether a
+  message ever reaches the layer that could resolve "that" in the first
+  place. Reproduced directly, asserted in this session's own test
+  module's docstring, not silently papered over or expanded in scope to
+  fix — the same honesty discipline Milestone 37 used for its own
+  pre-existing routing gap.
+- `tests/test_agent_planning_layer_wiring.py` (new): 7 tests —
+  `build_default_conversational_agent` returns a real `ConversationalAgent`;
+  a genuinely multi-step message gets decomposed and each sub-task routed
+  to its own real tool, synthesized into one numbered reply, in exactly
+  one `act` trace step; the real multi-step routing fires regardless of
+  which single top-level route `classify_route` picked for the same
+  message; a plain, single-step research question still takes the direct
+  tool-call path and never builds `deps.conversational_agent` at all;
+  the agent/planning layer is built once and reused across turns;
+  conversational memory carries a numeric result across two separate
+  capstone turns; and a multi-step turn's source lists are left empty,
+  matching Milestone 45's own documented simplification.
+  `tests/test_capstone_graph.py`'s `test_clean_calculate_message_takes_
+  the_route_and_act_path` updated to assert the real evaluated expression
+  (`"12 * 4 + 7 = 55"`) instead of the now-removed `"[stub]"` text, and
+  `test_three_synthetic_intents_each_reach_a_distinct_stub_reply` renamed
+  (`..._distinct_reply`) and re-documented now that 2 of its 4 branches
+  are real, not stubs.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/36-capstone-service/`):
+
+```
+collected 35 items
+
+tests/test_agent_planning_layer_wiring.py::test_build_default_conversational_agent_returns_a_real_conversational_agent PASSED
+tests/test_agent_planning_layer_wiring.py::test_multi_step_message_is_decomposed_and_each_subtask_routed_to_its_own_tool PASSED
+tests/test_agent_planning_layer_wiring.py::test_multi_step_routing_is_independent_of_which_single_top_level_route_was_chosen PASSED
+tests/test_agent_planning_layer_wiring.py::test_single_subtask_research_question_still_takes_the_direct_tool_call_path PASSED
+tests/test_agent_planning_layer_wiring.py::test_conversational_agent_is_built_once_and_reused_across_turns PASSED
+tests/test_agent_planning_layer_wiring.py::test_conversational_memory_carries_a_numeric_result_across_two_capstone_turns PASSED
+tests/test_agent_planning_layer_wiring.py::test_multi_step_reply_scan_degrades_to_empty_source_lists_like_milestone_45s_converse_node PASSED
+tests/test_capstone_graph.py (9 tests, 1 updated) PASSED
+tests/test_research_question_rag_wiring.py (6 tests, unchanged from Milestone 48) PASSED
+tests/test_routing.py (13 tests, unchanged from Milestone 47) PASSED
+
+35 passed in 0.21s
+```
+
+**Repo-wide verification:** `python3 scripts/ci_check.py` — all 35
+projects pass (lint clean via `ruff`, tests green), secret scan clean.
+Total repo-wide test count: **1,432 passed** (up from Milestone 48's
+1,425 baseline + 7 new tests this session). Manually ran
+`scripts/demo_skeleton.py` end-to-end and confirmed two new multi-step
+examples ("What is RAG, and calculate 15 + 27" / "... 9 + 6") each
+produce a real, numbered, two-part reply with a genuine cited RAG answer
+as item 1 and the correctly evaluated arithmetic as item 2, while the
+single-intent examples from Milestones 47/48 are unchanged in shape
+(`calculate`'s stub replaced by a real evaluated expression,
+`diagnosis_request`/`chitchat` still labeled stubs).
+
+**Skills covered:** composing an existing, fully-tested multi-tool
+planner/memory/decomposer stack (Milestones 21/25/26/28/32/34/36/37/45)
+over a *new* pair of tool instances rather than reusing an existing agent
+object wholesale, a cheap pre-check deciding which of two cost-tiered
+code paths a turn takes rather than routing every message through the
+most general (and most expensive) path, lazy-built-and-cached dependency
+construction specifically to keep a test double from having to satisfy a
+contract it doesn't exercise, reasoning explicitly about why a
+single-route classifier and real per-sub-task tool routing are two
+different decisions that don't have to agree, and finding + honestly
+documenting a real routing gap without silently expanding a milestone's
+scope to patch around it.
+
+**Git commit:** `f9acf7f` — "Milestone 49: wire agent/planning layer into
+capstone's act node."
+
+**Blockers requiring the human owner's action:** none new today.
+
+**Tomorrow (AM session):** Milestone 50 — wire in the classical ML
+service (the new `DiagnosisTool`, reusing `service/schemas.py`'s
+structured-input validation), tested against both a real malignant- and
+real benign-leaning feature vector from Project 01's actual test set.
+
+---
 
 ## 2026-12-27 (AM) — Milestone 48: Capstone build part 2 (real RAG pipeline wired in)
 

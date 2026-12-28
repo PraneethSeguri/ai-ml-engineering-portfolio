@@ -61,6 +61,24 @@ indexed) from a registry-resolved `answer_generator` version (Milestone
 (Milestone 43) before it leaves the tool. Reusing the class itself (not
 just the modules it is built from) means this project never has to keep a
 second copy of that wiring in sync with Milestone 45's.
+
+Milestone 49 ("Wire in the agent/planning layer") adds two more reuses,
+loaded the same two ways already established above: Milestone 45's own
+`RegistryPlanningAgent`/`build_registry_planning_agent`
+(`capstone_planning_agent.py`, loaded by explicit file path for the same
+module-name-collision reason as `registry_rag_tool.py` above), plus a
+handful of plain `sys.path`-reachable modules its real dependency chain
+needs that this project did not previously import: Milestone 21's
+`CalculatorTool`/`MultiToolPlanner` (now this project's *second* real
+tool), Milestone 23's `recovery_access`/`recovery_graph`
+(`build_default_recovery_agent_graph`/`run`, the single-turn graph each
+decomposed sub-task runs through), Milestone 25's `planning_agent`
+(`PlanningAgent`/`PlanningResult`/`_subtask_outcome`/
+`synthesize_final_reply`, the decompose-then-run-then-synthesize layer),
+Milestone 26's `conversational_agent`/`conversation_memory`
+(`ConversationalAgent`, "that"/"it" memory across turns), and Milestone
+28's `versioned_components.build_decomposer`/`DECOMPOSER_OPENERS_COMPONENT`
+(the registry-resolved decomposer `RegistryPlanningAgent` itself uses).
 """
 from __future__ import annotations
 
@@ -74,6 +92,9 @@ _M09_ROOT = _PORTFOLIO_ROOT / "09-rag-pipeline"
 _M20_ROOT = _PORTFOLIO_ROOT / "20-tool-using-agent-basics"
 _M21_ROOT = _PORTFOLIO_ROOT / "21-multi-tool-agent"
 _M22_ROOT = _PORTFOLIO_ROOT / "22-langgraph-agent"
+_M23_ROOT = _PORTFOLIO_ROOT / "23-agent-error-recovery"
+_M25_ROOT = _PORTFOLIO_ROOT / "25-planning-agent"
+_M26_ROOT = _PORTFOLIO_ROOT / "26-agent-memory"
 _M27_ROOT = _PORTFOLIO_ROOT / "27-agent-observability"
 _M28_ROOT = _PORTFOLIO_ROOT / "28-model-prompt-registry"
 _M32_ROOT = _PORTFOLIO_ROOT / "32-agent-prompt-injection-defense"
@@ -84,6 +105,9 @@ for _p in (
     _M20_ROOT / "src",
     _M21_ROOT / "src",
     _M22_ROOT / "src",
+    _M23_ROOT / "src",
+    _M25_ROOT / "src",
+    _M26_ROOT / "src",
     _M27_ROOT / "src",
     _M28_ROOT / "src",
     _M32_ROOT / "src",
@@ -99,7 +123,9 @@ for _p in (
 # loaded below by explicit file path instead, which never touches
 # `sys.path` and so can never shadow this project's own `capstone_graph`.
 
+from calculator_tool import CalculatorTool  # noqa: E402
 from component_versions import build_default_registry  # noqa: E402
+from conversational_agent import ConversationalAgent  # noqa: E402
 from function_calling import _looks_like_a_question  # noqa: E402
 from injection_detector import (  # noqa: E402
     InjectionCategory,
@@ -109,13 +135,35 @@ from injection_detector import (  # noqa: E402
 )
 from injection_detector import redact_matches as _redact_matches  # noqa: E402
 from langgraph_shim import END, START, CompiledGraph, GraphRecursionError, StateGraph  # noqa: E402
-from multi_tool_planner import _find_arithmetic_expression  # noqa: E402
+from multi_tool_planner import (  # noqa: E402
+    DirectReply,
+    FunctionCall,
+    MultiToolPlanner,
+    _find_arithmetic_expression,
+)
 from output_scanner import OutputScanResult, sanitize_rag_answer, scan_rag_answer  # noqa: E402
 from pipeline import RagAnswer, RagPipeline  # noqa: E402
+from planning_agent import (  # noqa: E402
+    DEFAULT_MAX_RETRIES,
+    PlanningAgent,
+    PlanningResult,
+    SubtaskResult,
+    _subtask_outcome,
+    synthesize_final_reply,
+)
+from recovery_access import derive_topic_keywords  # noqa: E402
+from recovery_graph import DEFAULT_TIMEOUT_SECONDS, build_default_recovery_agent_graph  # noqa: E402
+from recovery_graph import run as run_recovery_agent  # noqa: E402
 from registry import ModelVersionRegistry  # noqa: E402
+from task_decomposer import decompose_into_subtasks  # noqa: E402
 from tools import RagQueryTool, ToolArgumentError, ToolResult  # noqa: E402
 from tracer import TraceEvent, Tracer  # noqa: E402
-from versioned_components import ANSWER_GENERATOR_COMPONENT, build_answer_generator  # noqa: E402
+from versioned_components import (  # noqa: E402
+    ANSWER_GENERATOR_COMPONENT,
+    DECOMPOSER_OPENERS_COMPONENT,
+    build_answer_generator,
+    build_decomposer,
+)
 
 
 def _load_registry_rag_tool_module():
@@ -146,6 +194,41 @@ _registry_rag_tool = _load_registry_rag_tool_module()
 RegistryDrivenRagTool = _registry_rag_tool.RegistryDrivenRagTool
 build_registry_driven_rag_tool = _registry_rag_tool.build_registry_driven_rag_tool
 
+
+def _load_capstone_planning_agent_module():
+    """Milestone 49: loads Milestone 45's `capstone_planning_agent.py` by
+    explicit file path, the exact same reason and mechanism as
+    `_load_registry_rag_tool_module()` above -- that file also does `from
+    capstone_access import (...)`, which must resolve to *this* module
+    (already registered in `sys.modules` under the name `capstone_access`
+    while it is still executing), not Milestone 34's own same-named file.
+    Every name it imports from `capstone_access` (`DECOMPOSER_OPENERS_
+    COMPONENT`, `DEFAULT_MAX_RETRIES`, `ModelVersionRegistry`,
+    `PlanningAgent`, `PlanningResult`, `_subtask_outcome`,
+    `build_default_recovery_agent_graph`, `run_recovery_agent`,
+    `synthesize_final_reply`) must already be bound above this point, which
+    is why this call comes after all of them. Its other two imports
+    (`from registry_access import task_decomposer`, `from
+    versioned_components import build_decomposer`) are plain, already-
+    `sys.path`-reachable Milestone 28 modules with no name collision, so
+    they resolve normally without any special loading."""
+    module_path = _M34_ROOT / "src" / "capstone_planning_agent.py"
+    spec = importlib.util.spec_from_file_location("capstone_planning_agent", module_path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["capstone_planning_agent"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+# Milestone 45's own `RegistryPlanningAgent` (a `PlanningAgent` whose
+# decomposition strategy is resolved from a `ModelVersionRegistry`), reused
+# byte-for-byte -- see module docstring. This is Milestone 49's "agent/
+# planning layer," composed with `ConversationalAgent` (imported above) and
+# this project's own `rag_tool`/`CalculatorTool` in `capstone_graph.py`.
+_capstone_planning_agent = _load_capstone_planning_agent_module()
+RegistryPlanningAgent = _capstone_planning_agent.RegistryPlanningAgent
+build_registry_planning_agent = _capstone_planning_agent.build_registry_planning_agent
+
 # Re-exported under a public (non-underscore) name for this project's own
 # modules/tests -- the leading underscore in the source modules reflects
 # *their* project's internal convention (a private helper those projects'
@@ -159,31 +242,51 @@ looks_like_a_question = _looks_like_a_question
 
 __all__ = [
     "ANSWER_GENERATOR_COMPONENT",
+    "DECOMPOSER_OPENERS_COMPONENT",
+    "DEFAULT_MAX_RETRIES",
+    "DEFAULT_TIMEOUT_SECONDS",
     "END",
     "START",
+    "CalculatorTool",
     "CompiledGraph",
+    "ConversationalAgent",
+    "DirectReply",
+    "FunctionCall",
     "GraphRecursionError",
     "InjectionCategory",
     "InjectionScanResult",
     "ModelVersionRegistry",
+    "MultiToolPlanner",
     "OutputScanResult",
+    "PlanningAgent",
+    "PlanningResult",
     "RagAnswer",
     "RagPipeline",
     "RagQueryTool",
     "RegistryDrivenRagTool",
+    "RegistryPlanningAgent",
     "RiskLevel",
     "StateGraph",
+    "SubtaskResult",
     "ToolArgumentError",
     "ToolResult",
     "TraceEvent",
     "Tracer",
+    "_subtask_outcome",
     "build_answer_generator",
+    "build_decomposer",
+    "build_default_recovery_agent_graph",
     "build_default_registry",
     "build_registry_driven_rag_tool",
+    "build_registry_planning_agent",
+    "decompose_into_subtasks",
+    "derive_topic_keywords",
     "find_arithmetic_expression",
     "looks_like_a_question",
     "redact_matches",
+    "run_recovery_agent",
     "sanitize_rag_answer",
     "scan_rag_answer",
     "scan_text",
+    "synthesize_final_reply",
 ]

@@ -658,7 +658,24 @@ Constraints for every milestone:
     `projects/36-capstone-service/`, 6/6 new tests passing (repo-wide: 35
     projects, 1,425 tests, all green via `python3 scripts/ci_check.py` --
     lint clean, secret scan clean). *(Done — Day 24 AM)*
-49. [ ] Capstone build part 3: wire in the agent/LangGraph layer (Phase 3) as a component.
+49. [x] Capstone build part 3: wire in the agent/LangGraph layer (Phase 3) as a component.
+    `projects/36-capstone-service/`'s `act_node` now has a second real
+    tool-composition path: when a message genuinely decomposes into more
+    than one sub-task (Milestone 36's `decompose_into_subtasks`, used as a
+    cheap pre-check), the whole turn is handed to a lazily-built
+    `ConversationalAgent` wrapping Milestone 45's `RegistryPlanningAgent`
+    (both reused byte-for-byte), composed over this project's own shared
+    `rag_tool` plus a fresh `CalculatorTool` -- this project's second real
+    tool. A plain single-intent message still takes the direct,
+    single-tool-call path unchanged (zero regressions to Milestone 47/48's
+    tests beyond one updated assertion where `calculate`'s stub reply
+    became real). Found and documented (not fixed, out of scope) a real
+    routing gap: a bare "that"/"it" follow-up with no literal arithmetic
+    or question phrasing never reaches the memory-aware agent layer,
+    because `routing.classify_route` sends it to `chitchat` first. See
+    `projects/36-capstone-service/`, 7/7 new tests passing (repo-wide: 35
+    projects, 1,432 tests, all green via `python3 scripts/ci_check.py` --
+    lint clean, secret scan clean). *(Done — Day 24 PM)*
 50. [ ] Capstone build part 4: wire in the classical ML service (Phase 1) as a component.
 51. [ ] Capstone end-to-end test suite across all three integrated components.
 52. [ ] Capstone MLOps pass: versioning, structured logging, and run metadata across the

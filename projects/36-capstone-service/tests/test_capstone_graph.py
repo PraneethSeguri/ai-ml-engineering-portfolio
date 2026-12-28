@@ -15,11 +15,16 @@ from routing import CALCULATE_ROUTE, CHITCHAT_ROUTE, DIAGNOSIS_ROUTE, RESEARCH_R
 
 
 def test_clean_calculate_message_takes_the_route_and_act_path(compiled_graph, tracer):
+    # Milestone 49: this route now calls a real `CalculatorTool` (via the
+    # new agent/planning layer's single-sub-task pass-through) instead of
+    # returning a "[stub]" reply, so this test asserts on the real
+    # evaluated expression rather than a fixed string.
     state = run_capstone_turn(compiled_graph, "12 * 4 + 7")
 
     assert state["blocked"] is False
     assert state["route"] == CALCULATE_ROUTE
-    assert "[stub]" in state["final_reply"]
+    assert "[stub]" not in state["final_reply"]
+    assert state["final_reply"] == "12 * 4 + 7 = 55"
     node_types = [e.step_type for e in tracer.events]
     assert node_types == ["security_gate", "route", "act", "audit_output"]
 
@@ -93,11 +98,13 @@ def test_deps_routed_list_records_every_turns_route_in_order(deps, compiled_grap
     assert deps.routed == [CALCULATE_ROUTE, CHITCHAT_ROUTE, RESEARCH_ROUTE]
 
 
-def test_three_synthetic_intents_each_reach_a_distinct_stub_reply(compiled_graph):
+def test_three_synthetic_intents_each_reach_a_distinct_reply(compiled_graph):
     """The exact Milestone 47 spec check: 'routing picks the right branch
-    for 3 synthetic intents' before any real tool is plugged in -- proven
-    here by asserting the 3 real tool-branch replies (plus chitchat) are
-    all genuinely distinct stub strings, not a single generic fallback
+    for 3 synthetic intents' -- originally proven against 3 stub strings
+    before any real tool was plugged in; as of Milestone 49, `calculate`
+    and `research_question` are real, so this now asserts the 2 real
+    tool-branch replies plus the 2 still-stubbed branches (diagnosis,
+    chitchat) are all genuinely distinct, not a single generic fallback
     reply that would hide a routing bug."""
     calc_state = run_capstone_turn(compiled_graph, "1 + 1")
     research_state = run_capstone_turn(compiled_graph, "What is a vector database?")

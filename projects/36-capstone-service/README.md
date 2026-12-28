@@ -1,4 +1,4 @@
-# Milestones 47-48 — Capstone Service: Skeleton + Real RAG Wiring (`projects/36-capstone-service/`)
+# Milestones 47-49 — Capstone Service: Skeleton + Real RAG + Agent/Planning Wiring (`projects/36-capstone-service/`)
 
 ## What this is, in plain language
 
@@ -18,15 +18,28 @@ order Milestone 33 used for the original LangGraph shim — was to get the
 control-flow seams (security gate, routing, auditing) fully tested
 *before* adding the real tool calls that depend on them.
 
-**Milestone 48 wires in the first real tool**: the `research_question`
-branch now calls a real, live `RegistryDrivenRagTool` (reused
-byte-for-byte from Milestone 45) instead of returning a `"[stub]"` reply.
-A question routed to `research_question` gets a real, grounded, cited
-answer from the Milestone 16 research corpus, scanned twice for indirect
-prompt injection (once inside the tool itself, once again by this
-project's own `audit_output` node, now fed the tool's real sources). The
-`calculate` and `diagnosis_request` branches are still deliberate stubs —
-Milestones 49 and 50 wire those in next.
+**Milestone 48 wired in the first real tool**: the `research_question`
+branch calls a real, live `RegistryDrivenRagTool` (reused byte-for-byte
+from Milestone 45) instead of returning a `"[stub]"` reply. A question
+routed to `research_question` gets a real, grounded, cited answer from the
+Milestone 16 research corpus, scanned twice for indirect prompt injection
+(once inside the tool itself, once again by this project's own
+`audit_output` node, now fed the tool's real sources).
+
+**Milestone 49 wires in the agent/planning layer**: `RegistryPlanningAgent`
++ `ConversationalAgent` memory + `Tracer`, all reused unchanged from
+Milestone 45, now live *inside* the `act` node. A plain, single-intent
+message (the common case — everything Milestones 47/48 already tested)
+still takes the direct, single-tool-call path unchanged. But a genuinely
+**multi-step** message — "What is RAG, and calculate 15 + 27" — is now
+decomposed into sub-tasks (Milestone 36's decomposer), each one routed to
+whichever of this project's two real tools it actually needs (Milestone
+32's `MultiToolPlanner`, via Milestone 34's unchanged single-turn recovery
+graph), and combined into one synthesized, numbered reply — something no
+single top-level route decision could ever produce on its own. `calculate`
+is also real for the first time, as a side effect: it's now one of the two
+tools the agent/planning layer manages. `diagnosis_request` is still a
+deliberate stub — Milestone 50 wires that in next.
 
 ## Architecture
 
@@ -34,20 +47,30 @@ Milestones 49 and 50 wire those in next.
 flowchart TB
     START(["START"]) --> GATE["security_gate\n(Milestone 43 scanner, reused unchanged)"]
     GATE -->|blocked| BLOCKED["blocked_render\n(fixed refusal reply)"]
-    GATE -->|clean| ROUTE["route\n(routing.classify_route)"]
+    GATE -->|clean| ROUTE["route\n(routing.classify_route --\npicks ONE single-intent branch)"]
     BLOCKED --> END1(["END"])
-    ROUTE --> ACT["act\n(per-route dispatch)"]
-    ACT --> AUDIT["audit_output\n(Milestone 43 output scanner --\nnow fed real RAG sources)"]
+    ROUTE --> ACT["act\n(per-route dispatch, PLUS a\nmulti-step pre-check -- Milestone 49)"]
+    ACT --> AUDIT["audit_output\n(Milestone 43 output scanner --\nfed real RAG sources on single-step turns)"]
     AUDIT --> END2(["END"])
 
     subgraph Routes["routing.classify_route(message) decides one of:"]
-        R1["calculate\n([stub] -- Milestone 49+ wires\nin the existing calculator)"]
+        R1["calculate\nREAL as of Milestone 49:\nCalculatorTool via the agent/\nplanning layer (single-sub-task\npass-through)"]
         R2["diagnosis_request\n([stub] -- Milestone 50 wires\nin the real classifier tool)"]
         R3["research_question\nREAL as of Milestone 48:\nRegistryDrivenRagTool\n(Milestone 45, reused unchanged)\n-> real RagPipeline\n-> Milestone 16 corpus"]
         R4["chitchat\n(fixed reply -- no tool)"]
     end
     ROUTE -.-> Routes
-    R3 -.->|cited answer +\nsources| ACT
+    R3 -.->|cited answer +\nsources, direct call| ACT
+
+    subgraph MultiStep["Milestone 49: if decompose_into_subtasks(message) > 1 sub-task"]
+        MS1["ConversationalAgent.send(message)\n(memory-aware)"]
+        MS2["RegistryPlanningAgent.run()\n-- decomposes, runs each\nsub-task through Milestone 34's\nrecovery graph"]
+        MS3["MultiToolPlanner routes each\nsub-task to CalculatorTool OR\nrag_tool (or neither)"]
+        MS4["synthesize_final_reply()\n-- one numbered reply"]
+        MS1 --> MS2 --> MS3 --> MS4
+    end
+    ACT -.->|regardless of the single\nroute classify_route chose| MultiStep
+    MultiStep -.-> ACT
 ```
 
 ## Implementation guide
@@ -60,7 +83,8 @@ python3 -m pytest tests/ -v
 ```
 
 `scripts/demo_skeleton.py` prints routing decisions (and, for
-`research_question`, a real cited answer) for a handful of example
+`research_question`/`calculate`, a real tool-backed answer, including two
+genuinely multi-step examples at the end) for a handful of example
 messages, for manual exploration:
 
 ```bash
@@ -157,6 +181,78 @@ python3 scripts/demo_skeleton.py
   real per-route tool calls (and their own tracer events) a more useful
   signal.
 
+### Milestone 49: the agent/planning layer, and why it lives *inside* `act`
+
+- **A cheap pre-check, not a second router.** `act_node` calls Milestone
+  36's `decompose_into_subtasks(message)` (the same, un-registry-resolved
+  stock decomposer) purely to decide *which path to take* — if it returns
+  more than one sub-task, the whole turn goes to the agent/planning layer
+  instead of the single-tool-call path. The agent/planning layer still
+  does its own, authoritative, registry-resolved decomposition once it's
+  actually invoked (`RegistryPlanningAgent._decompose`, which may use a
+  different, versioned opener list) — a tiny, documented, and harmless
+  possible mismatch between the pre-check and the real decomposition,
+  rather than two different decomposers somehow needing to agree bit-for-
+  bit.
+- **Lazy, not a `default_factory` field.** `CapstoneGraphDeps.
+  conversational_agent` defaults to `None` and is built once, on first
+  real use, by `ensure_conversational_agent()` — deliberately *not* a
+  dataclass `default_factory` the way `rag_tool` is. Building it eagerly
+  would mean every `rag_tool` this project is ever constructed with
+  (including `tests/test_research_question_rag_wiring.py`'s
+  `_FailingRagTool` test double, which has no `.spec` attribute) would
+  have to satisfy `MultiToolPlanner`'s real tool-spec contract, even for a
+  test that only exercises the single-tool-call path and never needs the
+  agent/planning layer. `test_single_subtask_research_question_still_
+  takes_the_direct_tool_call_path` asserts `deps.conversational_agent is
+  None` after a plain research question, proving that path's cost is
+  never paid unless a message genuinely needs it.
+- **The single-route classifier and the real sub-task routing are
+  deliberately two different decisions.** `routing.classify_route` only
+  ever picks *one* branch for the whole message (arithmetic beats a
+  question in its priority order — see `routing.py`). A message like
+  "What is RAG, and calculate 9 + 6" comes back `route="calculate"` from
+  that single-route classifier (because it contains a literal arithmetic
+  expression), but the multi-step pre-check still fires and the real
+  `MultiToolPlanner` still sends the RAG-shaped sub-task to the RAG tool
+  and the arithmetic sub-task to the calculator — `test_multi_step_
+  routing_is_independent_of_which_single_top_level_route_was_chosen`
+  pins exactly this. The single route is only ever used to pick the
+  stub/direct-call branch for an ordinary, single-intent message; it's
+  never load-bearing for the real multi-step path.
+- **Shared `rag_tool`, fresh `CalculatorTool`.** `build_default_
+  conversational_agent(rag_tool)` wires the agent/planning layer's
+  `"query_knowledge_base"` tool to this project's *own*, already-built
+  `rag_tool` (never a second cold-started pipeline) and only constructs a
+  brand-new `CalculatorTool` (cheap — no setup cost, see Milestone 21's
+  own docstring). Reusing the live `rag_tool` instance means a multi-step
+  turn's RAG sub-task still goes through the exact same answer-generator
+  version and indirect-injection scan as a single-step `research_question`
+  turn — not a second, differently-configured pipeline.
+- **`rag_sources`/`rag_supporting_sentences` are left empty on a
+  multi-step turn, same documented simplification Milestone 45's own
+  top-level `converse` node already uses.** At this layer there is one
+  combined, synthesized reply, not a single tool's per-source list, so
+  `audit_output_node`'s independent scan runs against the rendered text
+  only. The real, per-source scan already happened once, inside
+  `RegistryDrivenRagTool.call` itself, for whichever sub-task (if any)
+  actually used it.
+- **Conversation memory persists across whole capstone turns, not just
+  within one planner call**, because `conversational_agent` is cached on
+  `deps` and reused — `test_conversational_memory_carries_a_numeric_
+  result_across_two_capstone_turns` proves `ConversationMemory.
+  last_numeric_result` set by one turn's calculator sub-task is still
+  there for the next turn. **A real, honest limitation found while
+  building this, not fixed here:** a bare follow-up like "multiply that by
+  2" has no literal arithmetic expression and isn't phrased as a
+  question, so `routing.classify_route` sends it to `chitchat` *before it
+  ever reaches the agent/planning layer* — the memory is there and
+  correct, but today's top-level router only forwards a message to the
+  layer that could resolve "that" when the message also independently
+  looks like arithmetic or a question. Documented, not silently papered
+  over, the same honesty discipline Milestone 37 used for its own
+  pre-existing routing gap.
+
 ### What's reused, unchanged, from earlier milestones
 
 | Reused from | Module | What it does here |
@@ -170,6 +266,13 @@ python3 scripts/demo_skeleton.py
 | Milestone 45 | `registry_rag_tool.RegistryDrivenRagTool` (byte-for-byte) | `act` node's `research_question` branch — real RAG tool |
 | Milestone 39 | `component_versions.build_default_registry` / `versioned_components.ANSWER_GENERATOR_COMPONENT` | resolves which `answer_generator` version the RAG tool is built from |
 | Milestone 9 | `pipeline.RagPipeline` (via `RegistryDrivenRagTool`) | the real retrieval pipeline over the Milestone 16 corpus |
+| Milestone 45 | `capstone_planning_agent.RegistryPlanningAgent` (byte-for-byte) | the agent/planning layer's decomposer-resolving `PlanningAgent` |
+| Milestone 37 | `conversational_agent.ConversationalAgent` | "that"/"it" memory across capstone turns |
+| Milestone 36 | `planning_agent.PlanningAgent` / `task_decomposer.decompose_into_subtasks` | sub-task decomposition + synthesis, and `act_node`'s multi-step pre-check |
+| Milestone 32 | `multi_tool_planner.MultiToolPlanner` | per-sub-task tool selection (calculator vs. RAG vs. neither) |
+| Milestone 34 | `recovery_graph.build_default_recovery_agent_graph` / `run` | the single-turn graph each sub-task runs through (retries/fallback included) |
+| Milestone 21 | `calculator_tool.CalculatorTool` | this project's second real tool, used by the agent/planning layer |
+| Milestone 28 | `versioned_components.build_decomposer` / `DECOMPOSER_OPENERS_COMPONENT` | registry-resolved decomposer version `RegistryPlanningAgent` uses |
 
 ## Interview prep
 
@@ -264,14 +367,55 @@ tested that path directly with a fake tool that always reports failure,
 rather than only testing the real tool's happy path.
 
 **Q: What would you build next, and why in that order?**
-A: Milestone 49 brings in the planning/memory layer so multi-step
-requests get decomposed per sub-task, reusing the same real RAG tool this
-milestone just wired in as one of the planner's tools. Milestone 50 is
-deliberately last among the tool-wiring sessions because it's the only
-genuinely new tool (the diagnosis classifier) and has the hardest
+A: Milestone 50 is last among the tool-wiring sessions because it's the
+only genuinely new tool (the diagnosis classifier) and has the hardest
 input-shape problem — fitting 30 structured numeric features into a chat
 turn — so I wanted the easier, already-proven integrations (RAG, then the
 planner reusing it) done first.
+
+**Q: Milestone 49 added a whole agent/planning layer. Why not just make
+every message go through it, instead of keeping two separate code paths?**
+A: Because the existing single-tool-call path was already fully tested
+(Milestone 48's six tests) and strictly cheaper for the common case — a
+plain question doesn't need to decompose anything, build a
+`MultiToolPlanner`, or run a recovery graph with retry logic just to make
+one tool call. I added a cheap pre-check (`decompose_into_subtasks(message)
+> 1`) to `act_node` that only routes to the agent/planning layer when a
+message genuinely needs more than one tool. That way the expensive,
+general-purpose machinery only gets paid for when it's actually buying
+something — a real multi-step request — and every one of Milestone 48's
+existing tests, including its exact reply-text assertions, still passes
+unchanged.
+
+**Q: Your two real tools are wired into two different places — a direct
+call in `act_node`, and inside `RegistryPlanningAgent`'s tool dict for the
+multi-step path. Doesn't that risk the two drifting out of sync?**
+A: The risk is real, but I minimized it two ways. First, both paths call
+the *same* `rag_tool` instance — I never build a second RAG pipeline for
+the multi-step path, so there's only ever one real answer-generator
+version and one indirect-injection scanner active at a time, regardless of
+which path a turn takes. Second, the single-tool path (`_act_research_
+question`) is Milestone 48's unchanged code — I didn't touch it — and the
+multi-step path reuses Milestone 45's `RegistryPlanningAgent`/
+`ConversationalAgent` completely unchanged too, so I'm not maintaining two
+copies of either integration, just composing the same two tested pieces
+two different ways depending on how many things a message actually asks
+for.
+
+**Q: You found that memory doesn't help a bare "multiply that by 2"
+follow-up. Why didn't you fix the router instead of just documenting it?**
+A: Because fixing it would mean teaching `routing.classify_route` — a
+single-route classifier whose whole job is "which *one* tool would a
+single-intent reading of this message need" — to recognize a sentence with
+no numbers and no question mark as something that still needs the
+agent/planning layer, which is really a routing-policy change outside
+this milestone's actual scope ("wire in the agent/planning layer"). I'd
+rather ship a real, narrower capability with an honestly documented edge
+than silently expand scope to patch around it, especially since the
+underlying memory mechanism itself (`ConversationMemory`) is correct and
+already proven — the gap is entirely in which messages reach it, which is
+a `routing.py` concern for a future session, not an agent/planning-layer
+bug.
 
 ## Hands-on assignment for you (beginner-friendly, ~15-20 min)
 
@@ -305,6 +449,22 @@ planner reusing it) done first.
    In one sentence, explain why asserting the two answers are *different*
    is a better test than just asserting the pipeline "ran without
    crashing."
+6. Run `python3 scripts/demo_skeleton.py` and find the two
+   `"What is RAG, and calculate ..."` examples at the end. Both come back
+   with `route: calculate` from the single-route classifier, yet both
+   replies contain a real RAG answer too. Open `src/capstone_graph.py` and
+   find the exact line in `act_node` that decides a message needs the
+   multi-step path regardless of which single route `route_node` already
+   picked. In one or two sentences, explain why that check has to live in
+   `act_node` and not in `route_node` itself.
+7. Open `tests/test_agent_planning_layer_wiring.py` and read
+   `test_conversational_memory_carries_a_numeric_result_across_two_
+   capstone_turns`, then try changing its second message from `"What is
+   embedding, and calculate 100 + 1"` to a bare `"multiply that by 2"` and
+   re-run just that test. It should now fail (or behave differently) —
+   explain, in your own words, *why*, using what you now know about
+   `routing.classify_route`'s priority order. (Don't leave your edit in
+   place — revert it once you've confirmed your explanation.)
 
-Report back in chat what you found for #1, #2, and #4 — that's what gets
-logged in `LEARNING_VERIFICATION.md` as actually verified by you.
+Report back in chat what you found for #1, #2, #4, and #6 — that's what
+gets logged in `LEARNING_VERIFICATION.md` as actually verified by you.

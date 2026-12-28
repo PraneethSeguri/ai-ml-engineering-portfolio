@@ -1079,3 +1079,30 @@ verify-before-writing discipline as every other milestone's references.
   directly as the reference for how to construct and call it correctly
   (registry-resolved `answer_generator`, `ToolResult` contract, output
   scanning before return).
+
+## 2026-12-27 (PM) — Milestone 49 (Capstone build part 3: agent/planning layer wiring)
+
+- Internal: `projects/34-phase3-langgraph-capstone/src/capstone_planning_agent.py`
+  (Milestone 45) — `RegistryPlanningAgent`, reused byte-for-byte this
+  session (loaded the same `importlib.util` explicit-file-path way as
+  Milestone 48's `registry_rag_tool.py`, for the same
+  `capstone_access.py`/`capstone_graph.py` module-name-collision reason).
+- Internal: `projects/25-planning-agent/src/planning_agent.py` and
+  `task_decomposer.py` (Milestone 36) — the single-sub-task pass-through
+  contract (`PlanningAgent.run()`'s docstring) is what makes it safe for
+  `_act_calculate` to delegate a plain, non-multi-step `calculate` message
+  to the agent/planning layer and still get byte-identical behavior to a
+  direct tool call.
+- Internal: `projects/26-agent-memory/src/conversational_agent.py`
+  (Milestone 37) — `ConversationalAgent.send()`'s `_resolve()`/
+  `_missing_context_reply()` read directly to understand exactly which
+  phrasings its "that"/"it" memory resolution recognizes, which is what
+  surfaced the real, documented routing-gap finding this session (a bare
+  "multiply that by 2" follow-up never reaches the agent/planning layer
+  because `routing.classify_route` sends it to `chitchat` first).
+- [Real Python — "Python's `functools.lru_cache`" is *not* used here,
+  but the general "lazy singleton" pattern](https://en.wikipedia.org/wiki/Lazy_initialization) —
+  the reasoning behind making `CapstoneGraphDeps.conversational_agent`
+  a lazily-built, cached field instead of a dataclass `default_factory`,
+  so a test double with no real `.spec` (`_FailingRagTool`) never has to
+  satisfy the agent/planning layer's tool contract.
