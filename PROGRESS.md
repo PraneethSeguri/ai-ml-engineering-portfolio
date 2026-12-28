@@ -153,7 +153,7 @@ different decisions that don't have to agree, and finding + honestly
 documenting a real routing gap without silently expanding a milestone's
 scope to patch around it.
 
-**Git commit:** `f9acf7f` — "Milestone 49: wire agent/planning layer into
+**Git commit:** `46456b2` — "Milestone 49: wire agent/planning layer into
 capstone's act node."
 
 **Blockers requiring the human owner's action:** none new today.
