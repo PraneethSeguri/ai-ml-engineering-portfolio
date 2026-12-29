@@ -696,7 +696,25 @@ Constraints for every milestone:
     (repo-wide: 35 projects, 1,442 tests, all green via `python3
     scripts/ci_check.py` -- lint clean, secret scan clean). *(Done — Day
     25 AM)*
-51. [ ] Capstone end-to-end test suite across all three integrated components.
+51. [x] Capstone end-to-end test suite across all three integrated components.
+    Added `projects/36-capstone-service/tests/test_end_to_end_session.py`:
+    7 new tests, each driving a realistic multi-turn, mixed-route
+    conversation through one shared, never-rebuilt `deps`/`compiled_graph`
+    session (unlike every existing test file's function-scoped,
+    single-scenario fixtures) -- proving all three real components
+    (RAG, classifier, agent/planning layer) plus chitchat keep working
+    correctly *together*, that a blocked message or a diagnosis-input
+    failure mid-session never corrupts later turns, that the shared
+    `rag_tool`/`diagnosis_tool`/`conversational_agent` are built once and
+    reused across a whole session (not per turn), and that conversational
+    memory survives unrelated turns running in between. Found no new
+    bugs -- all 7 passed on first run, a legitimate "already-built-
+    carefully" outcome, not a sign the suite wasn't worth writing (see
+    `projects/36-capstone-service/README.md`'s "Milestone 51: proving the
+    *session*, not just the components" for why). See
+    `projects/36-capstone-service/`, 7/7 new tests passing (repo-wide: 35
+    projects, 1,449 tests, all green via `python3 scripts/ci_check.py` --
+    lint clean, secret scan clean). *(Done — Day 25 PM)*
 52. [ ] Capstone MLOps pass: versioning, structured logging, and run metadata across the
     whole capstone (reusing/extending Milestones 5 and 39's patterns).
 53. [ ] Capstone deployment packaging: Docker Compose (or equivalent) to run the whole

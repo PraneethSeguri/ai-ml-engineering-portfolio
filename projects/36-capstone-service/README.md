@@ -1,4 +1,4 @@
-# Milestones 47-50 — Capstone Service: Skeleton + Real RAG + Agent/Planning + Classifier Wiring (`projects/36-capstone-service/`)
+# Milestones 47-51 — Capstone Service: Skeleton + Real RAG + Agent/Planning + Classifier Wiring + End-to-End Test Suite (`projects/36-capstone-service/`)
 
 ## What this is, in plain language
 
@@ -55,6 +55,27 @@ that supplies only some of the 30 is a real, expected validation failure —
 reported back as a clear reply naming exactly which features are still
 missing, never a crash. As of this milestone, every route but `chitchat`
 now calls a real tool.
+
+**Milestone 51 adds the capstone's own dedicated end-to-end test suite**,
+proving all three real integrated components keep working correctly
+*together, in one continuous session* — something Milestones 47-50's own
+wiring tests, each focused on proving one new component, never actually
+exercised. `tests/test_end_to_end_session.py` drives realistic multi-turn
+conversations through one shared, never-rebuilt `deps`/`compiled_graph`
+pair: a session that touches chitchat, a real cited research answer, a
+real calculation, two different real diagnosis predictions, and a
+combined RAG+calculator multi-step turn, all in order; a blocked
+prompt-injection attempt landing in the middle of an otherwise normal
+session; a diagnosis request with missing features sitting between two
+healthy RAG/calculator turns; and conversational memory surviving
+unrelated diagnosis and blocked turns in between. No real bug or
+regression was found — all three components, and the shared session state
+that threads them together (`deps.routed`, the lazily-built
+`conversational_agent`, the once-built `rag_tool`/`diagnosis_tool`, and
+the full `tracer` audit trail), hold up correctly end to end. See
+"Milestone 51: proving the *session*, not just the components" below for
+why this was worth a dedicated test file rather than just adding a few
+more cases to `test_capstone_graph.py`.
 
 ## Architecture
 
@@ -340,6 +361,60 @@ python3 scripts/demo_skeleton.py
   over, the same honesty discipline Milestone 37 used for its own
   pre-existing routing gap.
 
+### Milestone 51: proving the *session*, not just the components
+
+Milestones 47-50 each added one new real component and a dedicated test
+file to prove it — but every one of those test files uses the function-
+scoped `deps`/`compiled_graph` fixtures, so each individual *test* gets a
+fresh, never-reused session. That's the right scope for "does this one
+new wiring work," but it leaves a real integration question unanswered:
+this project's three real dependencies (`rag_tool`, `diagnosis_tool`, the
+lazily-built `conversational_agent`) are each meant to be built **once**
+and reused for every turn a long-running session actually processes — the
+`CapstoneGraphDeps` docstrings are explicit about this "expensive setup
+paid once per session" design. No existing test actually drove more than
+two of the three real tools through *one* shared session, so a real class
+of bug — one tool's state leaking into another's, a blocked turn
+corrupting `deps.routed` for the next real turn, a tool failure on one
+component poisoning a later call to a *different* component — had no test
+that could have caught it.
+
+`tests/test_end_to_end_session.py` closes that gap directly: every test
+in it builds exactly one `deps`/`compiled_graph` pair and drives a
+multi-turn, mixed-route conversation through it, asserting on the full
+session's accumulated state (`deps.routed`, `tracer.events` across every
+turn, `deps.conversational_agent.memory`) rather than just one turn's
+`final_reply`. Concretely, it proves:
+
+- All three real tools, plus chitchat, work correctly when they're turns
+  3, 4, 5, and 9 of the *same* conversation, not five independent graph
+  instances — `deps.routed` records the exact five-route history for a
+  five-turn session mixing every route.
+- The identity of each cached dependency (`rag_tool`, `diagnosis_tool`,
+  `conversational_agent`) is checked, not just its behavior — proving
+  "build once, reuse per session" is a genuine guarantee this suite
+  verifies, not just an assumption Milestones 48-50's docstrings state.
+- A blocked message and a tool-input validation failure (the two
+  documented "never crash the turn" failure paths) can each sit in the
+  *middle* of a session without corrupting the turns before or after them
+  — the real risk with any shared, mutable per-session state.
+- Conversational memory (Milestone 37, reused by Milestone 49) survives
+  unrelated turns from the *other* two components running in between,
+  proving the agent/planning layer's cached object genuinely isn't reset
+  or rebuilt by anything else in the graph.
+
+Running this suite found **no new bugs** — every one of its 7 tests
+passed on the first real run against the already-built Milestones 47-50
+code. That's a legitimate, honestly-reported outcome for an end-to-end
+suite: Milestones 47-50 already built each component carefully enough,
+and reused enough already-tested pieces unchanged (the registry-driven
+RAG tool, the recovery graph, `ConversationMemory`), that no cross-
+component interaction bug had been introduced. The suite's value going
+forward is as a regression net for Milestones 52+ (MLOps polish,
+deployment packaging, cloud integration), which will touch this same
+shared `CapstoneGraphDeps` session machinery without, themselves, being
+about proving any one tool's correctness again.
+
 ### What's reused, unchanged, from earlier milestones
 
 | Reused from | Module | What it does here |
@@ -564,6 +639,60 @@ precisely, instead of ever reaching the Flask app. `_act_diagnosis_request`
 sees `ok is False` and returns a clear, worded fallback reply — the turn
 still completes and still gets audited by `audit_output_node`, it just
 never produces a prediction.
+
+**Q: Milestones 47-50 already had tests for each tool. Why did you need a
+separate end-to-end test suite at all?**
+A: Because every one of those tests builds a brand-new `deps`/
+`compiled_graph` per test — `pytest`'s function-scoped fixtures give you a
+fresh session every time, which is exactly right for proving "this one
+new wiring is correct" in isolation. But the real design, documented right
+in `CapstoneGraphDeps`, is that `rag_tool`, `diagnosis_tool`, and the
+agent/planning layer get built *once* and reused across a whole session's
+worth of turns. Nothing in the existing suite actually drove all three
+real tools through one shared session, so a bug where one tool's call
+corrupts shared state for a later, different tool's call had no test that
+could have caught it. The new suite's whole job is to exercise exactly
+that shared-session shape.
+
+**Q: What's the single hardest thing to get right about an end-to-end
+test like this, versus a unit test?**
+A: Not polluting one test's assertions with another turn's side effects
+while still proving they don't *corrupt* each other. I wrote multi-turn
+scenarios where I assert on the *cumulative* state (`deps.routed` as a
+full list in order, the full `tracer.events` sequence across every turn)
+instead of only checking each turn's own `final_reply` — if I'd only
+checked the last turn's reply, a bug where an earlier turn silently
+broke later behavior might still produce a plausible-looking final
+answer. Asserting on the whole accumulated trace is what actually proves
+"this session genuinely worked turn by turn," not just "the last thing
+it said sounded right."
+
+**Q: You ran a whole new end-to-end suite and found zero bugs. Doesn't
+that mean the suite wasn't worth writing?**
+A: No — a clean result from a real, meaningfully different test angle is
+still a legitimate verification outcome, not a wasted one. These tests
+check a genuinely different property (shared-session correctness across
+components) than Milestones 47-50's own wiring tests ever checked
+(single-component correctness). Passing on the first run tells me the
+earlier milestones' "build once, reuse per session" design was
+implemented carefully enough that it didn't introduce a cross-component
+bug — that's a real, useful confirmation, and it also leaves a permanent
+regression net in place for Milestones 52+, which will keep touching this
+same session machinery (deployment packaging, MLOps polish) without
+themselves re-testing any one tool's own correctness.
+
+**Q: How did you pick which failure scenarios to interleave into these
+sessions, instead of just chaining happy-path turns together?**
+A: I looked at the two failure modes this project already documents as
+"must never crash the turn" — a blocked prompt-injection attempt, and a
+diagnosis request missing required features — and asked specifically
+whether either one, sitting in the *middle* of a session instead of as
+the only thing a test does, could leave the shared `deps` object in a
+state where the *next*, unrelated, legitimate turn misbehaves. That's a
+realistic usage pattern (a real user conversation will have both
+mistakes and successful tool calls mixed together), and it's exactly the
+kind of bug a single-turn test, which always starts from a fresh session,
+structurally cannot catch.
 
 ## Hands-on assignment for you (beginner-friendly, ~15-20 min)
 

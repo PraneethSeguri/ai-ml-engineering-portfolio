@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 50 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 51 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -137,6 +137,133 @@ rule, then report back what you found.
 **Tomorrow:** Milestone 51 — capstone end-to-end test suite across all
 three integrated components (RAG, agent/planning layer, classifier), per
 `ROADMAP.md`'s Phase 4 build plan.
+
+---
+
+## 2026-12-28 (PM) — Milestone 51: Capstone end-to-end test suite across all three components
+
+**Milestone:** #51 on `ROADMAP.md` — "Capstone end-to-end test suite
+across all three integrated components." Continuing directly from this
+morning's Milestone 50 (classifier wiring); verified via `git log`/
+`git status` on a fresh clone + `git pull origin main` that `main` was
+exactly at `d88be67` (Milestone 50) with a clean working tree before
+starting — no recovery work needed.
+
+**What was built:** `projects/36-capstone-service/tests/test_end_to_end_
+session.py` (new file, 7 tests). Milestones 47-50 each added a dedicated
+wiring-test file for their own one new component, but every one of those
+tests (and `test_capstone_graph.py`'s own route-matrix tests) uses the
+function-scoped `deps`/`compiled_graph` fixtures, so each individual test
+gets a *fresh* session — none of them actually proved that one
+long-lived session, touching all three real components (the RAG tool,
+the classifier tool, and the agent/planning layer) in a realistic mixed
+sequence, keeps working correctly end to end with the same shared,
+lazily-built dependencies reused correctly across every turn. This
+milestone closes that gap directly:
+
+- A core scenario drives one shared session through chitchat → a real
+  cited research answer → a real calculation → a real diagnosis
+  prediction → a combined RAG+calculator multi-step turn, and asserts on
+  the *whole* session's accumulated route history (`deps.routed`) plus
+  that every real dependency (`rag_tool`, `diagnosis_tool`,
+  `conversational_agent`) was built exactly once and reused.
+- Two different real diagnosis samples (one benign, one malignant),
+  interleaved with real RAG and calculator turns in between, prove the
+  classifier tool is a live model and that no shared mutable state leaks
+  between different tool calls.
+- A blocked prompt-injection attempt landing in the *middle* of a
+  session, followed by real diagnosis and calculator turns, proves the
+  block doesn't corrupt `deps.routed` or the tracer's full, coherent
+  step-by-step audit trail for the turns around it.
+- A diagnosis request with missing features (a real, expected validation
+  failure) sitting between healthy RAG and multi-step turns proves that
+  failure doesn't poison the shared session for later, unrelated tool
+  calls — including the classifier itself recovering for a later,
+  complete request in the same session.
+- `audit_output_node`'s scan is checked as clean across every route in
+  one mixed session, and conversational memory (Milestone 37, reused by
+  Milestone 49) is proven to survive unrelated diagnosis and blocked
+  turns running in between two multi-step turns.
+
+Also updated `ROADMAP.md` (Milestone 51 marked `[x]` with a build
+summary) and `projects/36-capstone-service/README.md`: title/intro now
+cover Milestone 51, a new "Milestone 51: proving the *session*, not just
+the components" design-decisions section explains why this needed a
+dedicated test file and why finding zero new bugs is still a legitimate,
+honestly-reported outcome (the suite checks a genuinely different
+property — shared-session correctness — than Milestones 47-50's own
+component-wiring tests ever checked), and four new Interview-prep Q&As
+cover exactly that reasoning for an interviewer.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/36-capstone-service/`): **52 passed** (7 new, all in
+`test_end_to_end_session.py`, all green on the first real run against
+the already-built Milestones 47-50 code — no bugs found or fixed this
+session). Repo-wide: `python3 scripts/ci_check.py` across all 35
+projects — **1,449 tests passed, lint clean, secret scan clean** (up
+from 1,442 at Milestone 50; the +7 is exactly this milestone's new
+tests, zero regressions elsewhere).
+
+**Skills covered:** designing an end-to-end test suite that targets
+*session-level* integration risk (shared, lazily-built, reused-across-
+turns dependencies; cumulative state like a route history and a full
+audit trace) rather than re-testing any single component's own
+correctness; writing multi-turn test scenarios that interleave two
+documented "never crash the turn" failure paths (a blocked message, a
+tool-input validation failure) into otherwise-healthy sessions to check
+for state corruption, not just the failure's own immediate reply;
+honestly reporting a clean-pass verification result as a legitimate
+outcome rather than padding it with manufactured findings.
+
+**Blockers requiring the human owner's action:** none.
+
+**Tomorrow (2026-12-29 AM):** Milestone 52 — capstone MLOps pass:
+versioning, structured logging, and run metadata across the whole
+capstone, reusing/extending Milestones 5 and 39's patterns, per
+`ROADMAP.md`'s Phase 4 build plan.
+
+---
+
+### Combined daily report — 2026-12-28 (AM + PM)
+
+**AM session (Milestone 50):** Wired Project 01's trained breast-cancer
+classifier into the capstone's `diagnosis_request` branch via a new
+`DiagnosisTool` wrapping `service.app.create_app()` through a real
+`test_client()` call — the same in-process wrapping style already used
+for the RAG tool. Added `extract_feature_payload` to parse the 30
+required `key=value` features out of a message, with a partial payload
+reported back as a precise list of missing feature names rather than a
+crash. 10 new tests (45 total in the project at the time), repo-wide
+1,442 tests all green. Commit:
+[`d88be67`](https://github.com/PraneethSeguri/ai-ml-engineering-portfolio/commit/d88be67).
+
+**PM session (Milestone 51, this session):** Built the capstone's own
+dedicated end-to-end test suite (`test_end_to_end_session.py`, 7 new
+tests) proving all three real components integrated across Milestones
+48-50 — the RAG tool, the diagnosis classifier, and the agent/planning
+layer — keep working correctly *together*, in one continuous, shared
+session, including a blocked message and a tool-input failure mid-session
+without corrupting later turns. No new bugs found; all 7 tests passed on
+first run. Project total now 52 tests; repo-wide 1,449 tests, all green.
+
+**Combined today's test results:** repo-wide test count went from 1,432
+(end of Milestone 49, yesterday) → 1,442 (Milestone 50, AM) → 1,449
+(Milestone 51, PM), all green both times, lint clean, secret scan clean
+both times.
+
+**Overall progress: 51 / 60 milestones complete** (Phases 1-3 fully done;
+Phase 4 — capstone build, now including its own end-to-end test suite —
+is 6 of 15 milestones in: #46-51 done, #52-60 remaining).
+
+**Today's commits:**
+- AM: [`d88be67`](https://github.com/PraneethSeguri/ai-ml-engineering-portfolio/commit/d88be67) — Milestone 50 (classifier wiring)
+- PM: see this session's own commit hash, recorded in the git log right below this entry.
+
+**Plan for tomorrow (2026-12-29):** AM — Milestone 52 (capstone MLOps
+pass: versioning, structured logging, run metadata, reusing/extending
+Milestones 5/39's patterns). PM — Milestone 53 (capstone deployment
+packaging: Docker Compose or equivalent to run the whole capstone
+locally with one command).
 
 ---
 
