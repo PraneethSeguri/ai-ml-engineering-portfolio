@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 51 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 52 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,95 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-29 (AM) — Milestone 52: Capstone MLOps pass (versioning, structured logging, run metadata)
+
+**Milestone:** #52 on `ROADMAP.md` — "Capstone MLOps pass: versioning, structured
+logging, and run metadata across the whole capstone (reusing/extending Milestones 5 and
+39's patterns)."
+
+**State check at session start (per the recovery protocol):** cloned fresh, checked out
+`main`, pulled — up to date, latest commit `3f4f583` ("Record Milestone 51 commit hash in
+PROGRESS.md"). `PROGRESS.md`'s most recent entry was 2026-12-28 (PM), Milestone 51
+(capstone end-to-end test suite). No entry existed yet for 2026-12-29, so this is the AM
+session, and the next unstarted milestone per `ROADMAP.md` is #52. No failed/incomplete
+prior session to recover.
+
+**The real gap identified before writing anything:** Milestone 39's `ModelVersionRegistry`
+already versions two of the capstone's components (`answer_generator`, `decomposer_
+openers`), but `DiagnosisTool` (Milestone 50) wraps Project 01's classifier directly —
+nothing ever registered *which* trained-model run backs a served diagnosis. Separately,
+Milestone 27/38's `Tracer` gives rich per-turn step tracing, but it only ever lives in
+memory, scoped to one process — once a session ends, every trace is gone, so there was no
+durable, queryable answer to real MLOps questions ("what fraction of turns got blocked,"
+"what's the tool error rate," "which component versions served a given turn") across many
+calls over time.
+
+**What was built** (`projects/36-capstone-service/src/`):
+- `capstone_component_versions.py` (new): extends Milestone 28's `build_default_registry()`
+  with a third real component, `DIAGNOSIS_MODEL_COMPONENT = "diagnosis_model"`, resolved
+  from Project 01's own Milestone 5 `ExperimentTracker.get_best_run()` — a real experiment
+  run id, model name, ROC-AUC, and git commit hash, not an invented version string.
+  `build_capstone_registry()` returns one registry with all three components;
+  `resolve_active_component_versions()` snapshots the active version id for each.
+  Deliberately did **not** rewire `DiagnosisTool` to load its model through this registry —
+  Project 01's `service.app` still `joblib.load()`s from disk unchanged, documented as an
+  honest scope boundary (a real refactor of Project 01's serving path, with real risk to
+  its already-tested `/predict` contract, for no benefit this logging/versioning pass
+  needs). If Project 01's tracker has no logged runs yet, falls back to an explicitly
+  labeled `"unresolved"` version rather than fabricating one.
+- `capstone_run_tracker.py` (new): `CapstoneRunTracker` extends Milestone 5's
+  `ExperimentTracker` SQLite+JSONL pattern from "one row per training run" to "one row per
+  served turn" — `reports/capstone_runs.db`/`.jsonl`, with route, blocked, block_reason,
+  tool_ok, input/output risk level, a component-versions snapshot, real wall-clock
+  latency, and reply length. `ok` is always derived (`(not blocked) and tool_ok`), never
+  taken as-is from a caller — a blocked turn is not itself counted as a tool failure (the
+  security gate did its job). `error_rate()`/`blocked_rate()`/`summary()` give the kind of
+  rollup a real service-health dashboard tile would show.
+- `capstone_graph.py`: `CapstoneGraphDeps` gets three new fields (`component_registry`,
+  `active_component_versions` — resolved once in `__post_init__`, `run_tracker`) and a
+  `track_runs` flag. `security_gate_node` now stamps `turn_started_at` (the one node every
+  turn passes through first). A new `record_run_node`, reached from *both* terminal
+  branches (`blocked_render` **and** `audit_output`), logs one row per turn — blocked or
+  not — to `deps.run_tracker` and is a true no-op when `track_runs=False`. `_act_research_
+  question`/`_act_diagnosis_request` now also return `tool_ok` (the two branches with a
+  single real `ToolResult.ok` to report); every other branch (chitchat, the multi-step
+  agent/planning path) honestly defaults `tool_ok=True` (no single tool-call outcome to
+  report at that layer, not an optimistic guess). No existing node's dispatch logic, test
+  assertion, or exact reply text changed.
+
+**Verification:** 30 new tests across three files — `test_capstone_run_tracker.py` (the
+tracker's own CRUD/derivation logic, `tmp_path`-isolated, mirroring Milestone 5's own test
+structure), `test_capstone_component_versions.py` (registry extension + fallback
+behavior), and `test_mlops_run_logging_wiring.py` (the real top-level graph end to end —
+every route, the multi-step agent/planning path, and a blocked turn each produce exactly
+one correctly-populated run-log row, each test using its own `tmp_path`-backed tracker so
+none of it depends on or pollutes the real default store). All 82/82 tests in the project
+pass (52 existing + 30 new; zero regressions). Repo-wide: `python3 scripts/ci_check.py` —
+36 projects, 1,479 tests, all green, lint clean, secret scan clean. Confirmed the real
+run-logging wiring works end to end against the live default store too: after running the
+full suite, `CapstoneRunTracker().summary()` reported 67 real logged turns with a genuine
+per-route breakdown and a non-trivial blocked/error rate — not a canned/mocked result.
+`reports/capstone_runs.db`/`.jsonl` (new) and the usual `reports/experiments.db`/`.jsonl`
++ Project 04/05 report regeneration (side effect of the repo-wide test run, same
+documented precedent as prior sessions) are included in this commit.
+
+**Documentation:** `projects/36-capstone-service/README.md` updated — title now spans
+Milestones 47-52, a new overview paragraph, the architecture diagram gets a `record_run`
+node reached from both terminal branches, a new "Inspecting the run log" implementation-
+guide subsection, a new "Milestone 52: MLOps pass" design-decisions subsection, two new
+reuse-table rows (Milestone 5, Milestone 39 extension), and 4 new interview-prep Q&As.
+
+**Skills covered:** MLOps run/experiment tracking (SQLite+JSONL pattern reuse across a
+training-run tracker and a serving-run tracker), model/prompt version registries, honest
+provenance resolution from real logged data vs. invented version strings, graph-level
+cross-cutting instrumentation (a node reached from multiple terminal branches) without
+touching existing node logic, derived-vs-trusted computed fields in a logging contract.
+
+**Blockers:** none.
+
+**Next:** Milestone 53 — capstone deployment packaging (Docker Compose or equivalent to
+run the whole capstone locally with one command; documented and tested).
 
 ## 2026-12-28 (AM) — Milestone 50: Capstone build part 4 (classical ML service wired in)
 

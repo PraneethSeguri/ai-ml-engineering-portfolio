@@ -715,8 +715,29 @@ Constraints for every milestone:
     `projects/36-capstone-service/`, 7/7 new tests passing (repo-wide: 35
     projects, 1,449 tests, all green via `python3 scripts/ci_check.py` --
     lint clean, secret scan clean). *(Done — Day 25 PM)*
-52. [ ] Capstone MLOps pass: versioning, structured logging, and run metadata across the
-    whole capstone (reusing/extending Milestones 5 and 39's patterns).
+52. [x] Capstone MLOps pass: versioning, structured logging, and run metadata across the
+    whole capstone (reusing/extending Milestones 5 and 39's patterns). Two
+    new modules in `projects/36-capstone-service/src/`: `capstone_
+    component_versions.py` extends Milestone 39's `ModelVersionRegistry`
+    with a third real component, `diagnosis_model`, resolved from Project
+    01's own Milestone 5 `ExperimentTracker.get_best_run()` (a real
+    experiment run id + git commit, not an invented version) -- closing
+    the one versioned component `DiagnosisTool` (Milestone 50) never
+    registered. `capstone_run_tracker.py`'s `CapstoneRunTracker` extends
+    Milestone 5's `ExperimentTracker` SQLite+JSONL pattern from "one row
+    per training run" to "one row per served turn" -- route, blocked,
+    tool success, input/output risk level, real latency, and the active
+    component-version snapshot, for every turn. A new `record_run` graph
+    node, reached from *both* terminal branches (`blocked_render` and
+    `audit_output`), logs every turn automatically, including blocked
+    ones, without touching any existing node's logic; `ok` is always
+    derived (`(not blocked) and tool_ok`), never trusted from a caller.
+    Deliberately did *not* rewire `DiagnosisTool` to load its model via
+    the registry -- documented as an honest scope boundary, not a gap.
+    See `projects/36-capstone-service/`, 30 new tests passing (82/82 in
+    the project; repo-wide: 36 projects, 1,479 tests, all green via
+    `python3 scripts/ci_check.py` -- lint clean, secret scan clean).
+    *(Done — Day 26 AM)*
 53. [ ] Capstone deployment packaging: Docker Compose (or equivalent) to run the whole
     capstone locally with one command; documented and tested.
 54. [ ] Capstone AWS/GCP integration pass: tie in whichever free-tier/emulated cloud

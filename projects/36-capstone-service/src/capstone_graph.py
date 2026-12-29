@@ -59,9 +59,33 @@ takes the direct, single-tool-call path unchanged, so no existing passing
 test's asserted behavior or exact reply text changes. `diagnosis_request`
 is still a deliberate `"[stub]"` -- Milestone 50 wires in the new
 classifier tool next -- and `chitchat` still has no tool to route to.
+
+Milestone 52 ("Capstone MLOps pass") adds a fifth node, `record_run`,
+sitting after both `audit_output` and `blocked_render` (every turn passes
+through it, blocked or not) and before `END`:
+
+    ... -> audit_output -> record_run -> END
+    ... -> blocked_render -> record_run -> END
+
+`record_run_node` logs one row per turn to `deps.run_tracker` (a new
+`CapstoneRunTracker`, Milestone 52's extension of Milestone 5's
+`ExperimentTracker` pattern from training runs to served turns -- see
+`capstone_run_tracker.py`) with the route taken, whether the turn was
+blocked, whether a direct tool call succeeded, the input/output risk
+levels Milestone 43's scanners already computed, real wall-clock
+latency, and a snapshot of every versioned component's active version
+(Milestone 52's `capstone_component_versions.py`, which also registers
+this project's third versioned component, `diagnosis_model`, resolved
+from Project 01's own Milestone 5 experiment tracker -- closing the one
+component Milestone 39's registry never covered). `CapstoneGraphDeps`
+gets three new fields (`component_registry`, `active_component_versions`,
+`run_tracker`) and a `track_runs` flag; every existing field, node, and
+the `research_question`/`calculate`/`diagnosis_request`/`chitchat`
+dispatch in `act_node` are otherwise unchanged.
 """
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field
 from typing import Any, TypedDict
 
@@ -87,6 +111,8 @@ from capstone_access import (
     scan_rag_answer,
     scan_text,
 )
+from capstone_component_versions import build_capstone_registry, resolve_active_component_versions
+from capstone_run_tracker import CapstoneRunTracker
 from routing import (
     ALL_ROUTES,
     CALCULATE_ROUTE,
@@ -151,6 +177,20 @@ class CapstoneState(TypedDict, total=False):
     rag_sources: list[str]
     rag_supporting_sentences: list[str]
     output_scan: dict[str, Any]
+    # Milestone 52: wall-clock start time (`time.time()`), set by
+    # `security_gate_node` (the first node every turn, blocked or not,
+    # passes through) so `record_run_node` (the last node every turn
+    # passes through) can compute real per-turn latency.
+    turn_started_at: float
+    # Milestone 52: whether a direct tool call this turn made (if any)
+    # itself succeeded. Set explicitly by `_act_research_question`/
+    # `_act_diagnosis_request` (the two branches with a single real
+    # `ToolResult.ok` to report); defaults to `True` everywhere else
+    # (chitchat and the multi-step agent/planning path have no single
+    # tool-call outcome to report at this layer -- see
+    # `record_run_node`'s own docstring for why that default is honest,
+    # not optimistic).
+    tool_ok: bool
 
 
 @dataclass
@@ -206,6 +246,48 @@ class CapstoneGraphDeps:
     # direct way for a test to assert *which* branch a message took
     # without reaching into the tracer's internals.
     routed: list[str] = field(default_factory=list)
+    # Milestone 52: the single `ModelVersionRegistry` this project's run
+    # metadata is resolved from -- `capstone_component_versions.
+    # build_capstone_registry()` extends Milestone 28's `answer_generator`/
+    # `decomposer_openers` registry with this project's own
+    # `diagnosis_model` component (resolved from Project 01's Milestone 5
+    # experiment tracker). Deliberately a *separate* registry from the one
+    # `build_default_rag_tool()`/`build_default_conversational_agent()`
+    # each privately build for themselves below (every `build_default_*`
+    # factory in this repo builds its own fresh registry, the same
+    # "build fresh, don't share mutable global state" discipline
+    # `ModelVersionRegistry`'s own docstring documents) -- this one exists
+    # purely to answer "what versions are active" for run logging, and
+    # resolves the exact same `v1`-active versions those two tools' own
+    # registries do (Milestone 28's registrations are deterministic), so
+    # the snapshot below is accurate even though the registry object
+    # itself is never consulted by `rag_tool`/`conversational_agent`.
+    component_registry: ModelVersionRegistry = field(default_factory=lambda: build_capstone_registry())
+    # Milestone 52: a snapshot of every versioned component's active
+    # version id, computed once from `component_registry` -- attached to
+    # every `CapstoneRunTracker` row (`record_run_node` below) as
+    # `component_versions`, so a run's full provenance is reconstructable
+    # from the run log alone.
+    active_component_versions: dict[str, str] = field(init=False, default_factory=dict)
+    # Milestone 52: this project's own run-metadata tracker (extends
+    # Milestone 5's `ExperimentTracker` pattern from training runs to
+    # served turns -- see `capstone_run_tracker.py`). Defaults to the
+    # real, on-disk `reports/capstone_runs.db`/`.jsonl` -- the same
+    # "tests accept the real default store as a side effect, the same way
+    # Project 01's own pipeline tests regenerate `reports/experiments.db`"
+    # precedent this repo already established (see `PROGRESS.md`'s
+    # repeated "Regenerate Project 01/04/05 report artifacts" commits) --
+    # a caller/test that needs isolation can still override it with a
+    # `CapstoneRunTracker` pointed at a `tmp_path` DB.
+    run_tracker: CapstoneRunTracker = field(default_factory=lambda: CapstoneRunTracker())
+    # Milestone 52: set `False` to skip run logging entirely (e.g. a
+    # caller that only wants the graph's reply and doesn't want to grow
+    # the on-disk run log) -- `record_run_node` checks this first and is
+    # a true no-op when it's `False`.
+    track_runs: bool = True
+
+    def __post_init__(self) -> None:
+        self.active_component_versions = resolve_active_component_versions(self.component_registry)
 
     def ensure_conversational_agent(self) -> ConversationalAgent:
         """Lazily builds (once) and caches `self.conversational_agent` --
@@ -253,6 +335,11 @@ def build_default_conversational_agent(rag_tool: RegistryDrivenRagTool) -> Conve
 def security_gate_node(deps: CapstoneGraphDeps):
     def _node(state: dict[str, Any]) -> dict[str, Any]:
         message = state["user_message"]
+        # Milestone 52: the one wall-clock timestamp `record_run_node`
+        # needs to compute real per-turn latency -- set here because
+        # `security_gate_node` is the first node every turn (blocked or
+        # not) passes through.
+        turn_started_at = time.time()
         with deps.tracer.step(
             "security_gate", "scan raw user message for direct prompt injection", {"message": message}
         ) as step:
@@ -268,6 +355,7 @@ def security_gate_node(deps: CapstoneGraphDeps):
                         f"{sorted(c.value for c in scan.categories)}"
                     ),
                     "effective_message": message,
+                    "turn_started_at": turn_started_at,
                 }
 
             effective = redact_matches(message, scan) if scan.is_flagged else message
@@ -276,6 +364,7 @@ def security_gate_node(deps: CapstoneGraphDeps):
                 "blocked": False,
                 "block_reason": None,
                 "effective_message": effective,
+                "turn_started_at": turn_started_at,
             }
 
     return _node
@@ -324,6 +413,7 @@ def _act_research_question(deps: CapstoneGraphDeps, message: str, step) -> dict[
             "final_reply": _RAG_UNAVAILABLE_REPLY.format(reason=result.error),
             "rag_sources": [],
             "rag_supporting_sentences": [],
+            "tool_ok": False,
         }
 
     output = result.output
@@ -344,6 +434,7 @@ def _act_research_question(deps: CapstoneGraphDeps, message: str, step) -> dict[
         "final_reply": reply,
         "rag_sources": sources,
         "rag_supporting_sentences": supporting,
+        "tool_ok": True,
     }
 
 
@@ -412,6 +503,7 @@ def _act_diagnosis_request(deps: CapstoneGraphDeps, message: str, step) -> dict[
             "final_reply": _DIAGNOSIS_UNAVAILABLE_REPLY.format(reason=result.error),
             "rag_sources": [],
             "rag_supporting_sentences": [],
+            "tool_ok": False,
         }
 
     output = result.output
@@ -426,7 +518,12 @@ def _act_diagnosis_request(deps: CapstoneGraphDeps, message: str, step) -> dict[
         "predicted_label": output.get("predicted_label"),
         "model_name": output.get("model_name"),
     }
-    return {"final_reply": reply, "rag_sources": [], "rag_supporting_sentences": []}
+    return {
+        "final_reply": reply,
+        "rag_sources": [],
+        "rag_supporting_sentences": [],
+        "tool_ok": True,
+    }
 
 
 def act_node(deps: CapstoneGraphDeps):
@@ -490,15 +587,61 @@ def audit_output_node(deps: CapstoneGraphDeps):
     return _node
 
 
+def record_run_node(deps: CapstoneGraphDeps):
+    """Milestone 52: the last node every turn passes through, blocked or
+    not. Logs one row to `deps.run_tracker` -- see `capstone_run_tracker.
+    CapstoneRunTracker.log_run`'s own docstring for exactly what `ok` means
+    and how it's derived. A no-op when `deps.track_runs` is `False`.
+
+    This node deliberately does *not* wrap itself in `deps.tracer.step(...)`
+    the way every other node does: it is bookkeeping *about* the turn
+    (including the turn's own latency up to this point), not a step *of*
+    the turn's own work, and timing a tracer step that itself writes the
+    turn's latency would be circular. Any exception `run_tracker.log_run`
+    raises (e.g. a malformed report -- should be unreachable given the
+    fields built below, but never assumed) is allowed to propagate rather
+    than being swallowed, the same "a bookkeeping concern should never
+    silently eat a real error" posture `get_git_commit_hash()`'s own
+    *narrower* best-effort contract does not extend to this node's own
+    logic."""
+
+    def _node(state: dict[str, Any]) -> dict[str, Any]:
+        if not deps.track_runs:
+            return {}
+
+        started_at = state.get("turn_started_at")
+        latency_ms = (time.time() - started_at) * 1000 if started_at is not None else 0.0
+        output_scan = state.get("output_scan") or {}
+        deps.run_tracker.log_run(
+            {
+                "route": state.get("route"),
+                "blocked": bool(state.get("blocked", False)),
+                "block_reason": state.get("block_reason"),
+                "tool_ok": bool(state.get("tool_ok", True)),
+                "input_risk_level": (state.get("input_scan") or {}).get("risk_level"),
+                "output_risk_level": output_scan.get("worst_level") if output_scan.get("is_flagged") else "clean",
+                "component_versions": deps.active_component_versions,
+                "latency_ms": latency_ms,
+                "reply_length": len(state.get("final_reply", "")),
+            }
+        )
+        return {}
+
+    return _node
+
+
 def build_capstone_graph(deps: CapstoneGraphDeps):
     """Builds and compiles the Milestone 47 top-level graph described in
-    this module's docstring."""
+    this module's docstring. Milestone 52 adds `record_run`, reached from
+    both terminal nodes (`blocked_render` and `audit_output`) so every
+    turn -- blocked or not -- is logged exactly once."""
     graph: StateGraph = StateGraph(CapstoneState)
     graph.add_node("security_gate", security_gate_node(deps))
     graph.add_node("blocked_render", blocked_render_node(deps))
     graph.add_node("route", route_node(deps))
     graph.add_node("act", act_node(deps))
     graph.add_node("audit_output", audit_output_node(deps))
+    graph.add_node("record_run", record_run_node(deps))
 
     graph.add_edge(START, "security_gate")
     graph.add_conditional_edges(
@@ -506,10 +649,11 @@ def build_capstone_graph(deps: CapstoneGraphDeps):
         _route_after_security_gate,
         {"blocked": "blocked_render", "clean": "route"},
     )
-    graph.add_edge("blocked_render", END)
+    graph.add_edge("blocked_render", "record_run")
     graph.add_edge("route", "act")
     graph.add_edge("act", "audit_output")
-    graph.add_edge("audit_output", END)
+    graph.add_edge("audit_output", "record_run")
+    graph.add_edge("record_run", END)
 
     return graph.compile()
 

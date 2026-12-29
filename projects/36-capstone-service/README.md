@@ -1,4 +1,4 @@
-# Milestones 47-51 — Capstone Service: Skeleton + Real RAG + Agent/Planning + Classifier Wiring + End-to-End Test Suite (`projects/36-capstone-service/`)
+# Milestones 47-52 — Capstone Service: Skeleton + Real RAG + Agent/Planning + Classifier Wiring + End-to-End Test Suite + MLOps Pass (`projects/36-capstone-service/`)
 
 ## What this is, in plain language
 
@@ -77,6 +77,29 @@ the full `tracer` audit trail), hold up correctly end to end. See
 why this was worth a dedicated test file rather than just adding a few
 more cases to `test_capstone_graph.py`.
 
+**Milestone 52 is an MLOps pass over the whole capstone**: versioning,
+structured logging, and run metadata, extending two patterns this repo
+already proved elsewhere rather than inventing new ones. First, it closes
+the one versioned-component gap Milestone 39's registry never covered:
+`DiagnosisTool` (Milestone 50) wraps Project 01's classifier, but nothing
+ever *registered* which trained-model run backs it. A new
+`capstone_component_versions.py` registers a `diagnosis_model` component
+resolved from Project 01's own Milestone 5 `ExperimentTracker.get_best_
+run()` — a real experiment run id, model name, ROC-AUC, and git commit,
+not an invented version string — alongside the `answer_generator`/
+`decomposer_openers` components Milestone 28 already registers. Second, it
+closes the fact that Milestone 27/38's `Tracer` only ever lived in memory,
+scoped to one process: a new `CapstoneRunTracker` (`capstone_run_tracker
+.py`), extending Milestone 5's `ExperimentTracker` pattern from "one row
+per *training* run" to "one row per *served turn*," logs every turn —
+blocked or not — to a durable SQLite store (plus a JSONL mirror), with the
+route taken, whether it was blocked, whether a direct tool call succeeded,
+the real input/output risk levels Milestone 43's scanners already
+computed, real wall-clock latency, and a snapshot of every versioned
+component's active version. A new `record_run` graph node, reached from
+*both* terminal branches (`blocked_render` and `audit_output`), makes this
+automatic for every turn without touching any existing node's own logic.
+
 ## Architecture
 
 ```mermaid
@@ -84,10 +107,11 @@ flowchart TB
     START(["START"]) --> GATE["security_gate\n(Milestone 43 scanner, reused unchanged)"]
     GATE -->|blocked| BLOCKED["blocked_render\n(fixed refusal reply)"]
     GATE -->|clean| ROUTE["route\n(routing.classify_route --\npicks ONE single-intent branch)"]
-    BLOCKED --> END1(["END"])
+    BLOCKED --> RECORD["record_run\n(Milestone 52 -- logs ONE row to\nCapstoneRunTracker, every turn)"]
     ROUTE --> ACT["act\n(per-route dispatch, PLUS a\nmulti-step pre-check -- Milestone 49)"]
     ACT --> AUDIT["audit_output\n(Milestone 43 output scanner --\nfed real RAG sources on single-step turns)"]
-    AUDIT --> END2(["END"])
+    AUDIT --> RECORD
+    RECORD --> END1(["END"])
 
     subgraph Routes["routing.classify_route(message) decides one of:"]
         R1["calculate\nREAL as of Milestone 49:\nCalculatorTool via the agent/\nplanning layer (single-sub-task\npass-through)"]
@@ -126,6 +150,37 @@ messages, for manual exploration:
 
 ```bash
 python3 scripts/demo_skeleton.py
+```
+
+### Inspecting the run log (Milestone 52)
+
+Every `run_capstone_turn` call (including every test run above, the same
+documented "tests accept the real default store as a side effect" precedent
+Project 01's own `reports/experiments.db` already established) appends one
+row to `reports/capstone_runs.db`/`.jsonl`. To see a rollup:
+
+```bash
+cd projects/36-capstone-service
+python3 src/capstone_run_tracker.py
+```
+
+```json
+{
+  "total_runs": 67,
+  "error_rate": 0.119,
+  "blocked_rate": 0.045,
+  "avg_latency_ms": 3.05,
+  "runs_by_route": {"calculate": 22, "chitchat": 6, "diagnosis_request": 19, "research_question": 17}
+}
+```
+
+Or query a single turn's full provenance directly:
+
+```python
+from capstone_run_tracker import CapstoneRunTracker
+tracker = CapstoneRunTracker()
+latest = tracker.get_runs(limit=1)[0]
+print(latest.component_versions)  # {"answer_generator": "v1", "decomposer_openers": "v1", "diagnosis_model": "<run-id>"}
 ```
 
 ### Key design decisions and trade-offs
@@ -415,6 +470,56 @@ deployment packaging, cloud integration), which will touch this same
 shared `CapstoneGraphDeps` session machinery without, themselves, being
 about proving any one tool's correctness again.
 
+### Milestone 52: MLOps pass — versioning, structured logging, run metadata
+
+- **`record_run` runs on *both* terminal branches, not just the happy
+  path.** A blocked turn never reaches `route`/`act`, but it is exactly
+  the kind of turn a real MLOps run log most needs to capture (what
+  fraction of traffic the security gate is stopping, and why) — so
+  `build_capstone_graph` routes both `blocked_render` and `audit_output`
+  into `record_run` before `END`, instead of only instrumenting the
+  "real tool ran" path.
+- **`ok` is derived, never trusted from a caller.** `CapstoneRunTracker.
+  log_run` always computes `ok = (not blocked) and tool_ok` itself, and a
+  blocked turn is deliberately *not* counted as a tool failure — the
+  security gate did exactly its job. This distinction matters for a real
+  on-call rotation: "blocked rate" and "tool error rate" are different
+  health signals that call for different responses (tightening/loosening
+  a security rule vs. debugging a tool), and collapsing them into one
+  `error_rate` would hide which one actually moved.
+- **The diagnosis model's "version" is resolved, not invented.** Rather
+  than hand-write a fake version string for `DiagnosisTool`'s underlying
+  classifier, `capstone_component_versions.py` resolves it from Project
+  01's own Milestone 5 `ExperimentTracker.get_best_run()` — a real
+  experiment run id, with a real git commit hash, that genuinely describes
+  the trained artifact Project 01's pipeline considers best. If that
+  tracker has never logged a run (a fresh checkout), the registry falls
+  back to an explicitly-labeled `"unresolved"` version rather than
+  fabricating one — the same "never let a bookkeeping concern crash a
+  real call, but never silently lie about provenance either" posture
+  `get_git_commit_hash`'s own `"unknown"` fallback takes.
+- **Deliberately did *not* rewire `DiagnosisTool` to load its model from
+  the registry.** `DiagnosisTool` still calls Project 01's `service.app.
+  create_app()`, which still `joblib.load()`s whichever model file is on
+  disk — unchanged. Making the registry the actual source of the serving
+  model would be a real refactor of Project 01's own serving path, with
+  real risk to its already-tested `/predict` contract, for no benefit an
+  MLOps *logging and versioning* pass over the capstone actually needs.
+  The registry instead gives an honest, queryable provenance record
+  (*which* run produced the model currently being served) without
+  touching how that model is actually loaded.
+- **Tests accept the real default run-log store as a side effect, by the
+  same precedent Project 01's own `reports/experiments.db` already set.**
+  `CapstoneGraphDeps.run_tracker` defaults to the real `reports/
+  capstone_runs.db`/`.jsonl`, so the existing ~70 `run_capstone_turn`
+  calls across this project's other test files do append real rows when
+  the suite runs — exactly the "regenerate report artifacts, side effect
+  of a repo-wide test run" pattern this repo's own `PROGRESS.md` already
+  documents repeatedly for Project 01/04/05. The new `test_mlops_run_
+  logging_wiring.py` file, by contrast, builds its own `tmp_path`-backed
+  tracker for every test, so its assertions are never polluted by
+  whatever the real store already contains.
+
 ### What's reused, unchanged, from earlier milestones
 
 | Reused from | Module | What it does here |
@@ -440,6 +545,8 @@ about proving any one tool's correctness again.
 | Milestone 3 | `service.schemas.RAW_FEATURE_NAMES` | the 30 required feature names `extract_feature_payload`/`DiagnosisTool` validate against |
 | Milestone 12 / 14 | `service.middleware.RateLimiter` / `service.logging_config` (via `service.app`) | rate limiting + structured logging on every diagnosis call |
 | Milestone 31 | `tools.ToolResult` | `DiagnosisTool.call`'s return contract, same shape as `RagQueryTool`/`CalculatorTool` |
+| Milestone 5 | `experiment_tracking.ExperimentTracker` (pattern extended, not imported) | `CapstoneRunTracker`'s SQLite+JSONL run-logging shape, and `get_best_run()` resolves the `diagnosis_model` component's real version |
+| Milestone 39 | `registry.ModelVersionRegistry` | extended with a third component (`diagnosis_model`) in `capstone_component_versions.py` |
 
 ## Interview prep
 
@@ -693,6 +800,61 @@ realistic usage pattern (a real user conversation will have both
 mistakes and successful tool calls mixed together), and it's exactly the
 kind of bug a single-turn test, which always starts from a fresh session,
 structurally cannot catch.
+
+**Q: Why build a durable run-metadata log when the agent already has
+`Tracer` producing detailed step-by-step traces?**
+A: Because `Tracer.events` lives only in memory, scoped to one
+`CapstoneGraphDeps` instance — once the process exits, every trace it ever
+produced is gone. That's fine for "what exactly happened on *this* one
+call," but it can't answer the questions an MLOps run log needs to answer
+across *many* calls over the service's whole lifetime: what fraction of
+traffic is getting blocked, what fraction of real tool calls are failing,
+how latency trends as routes change, which component versions were active
+when a given turn ran. `Tracer` and `CapstoneRunTracker` aren't
+competing — they answer different questions at different time horizons,
+the same way a detailed request trace and a durable metrics database
+coexist in a real production stack.
+
+**Q: How do you decide whether a turn counts as "ok" in your run log, and
+why not just record whatever the caller reports?**
+A: `ok` is always computed inside `log_run` as `(not blocked) and
+tool_ok` — never taken as-is from the caller, even if the caller passes
+`ok=True` explicitly. The reasoning: a blocked turn and a failed tool call
+are both "not a successful answer," but they're different health signals
+that call for different fixes — tuning the security gate's sensitivity
+versus debugging a tool — so I wanted `ok` to be an honest, single
+derived signal, computed the same way every time, rather than something
+each call site could get subtly wrong or inconsistent about.
+
+**Q: You added a `diagnosis_model` entry to the version registry, but you
+didn't change how `DiagnosisTool` actually loads its model. Isn't that
+just cosmetic?**
+A: No — it's a deliberate scope boundary. The real gap wasn't "the model
+needs to come from a registry at runtime," it's "nobody can currently
+answer *which* trained run is backing a served diagnosis." Resolving that
+version from Project 01's own experiment tracker's best logged run gives
+an honest, queryable provenance record — every run-log row now carries a
+real experiment run id and git commit for the model that answered it —
+without touching Project 01's own already-tested `/predict` serving path.
+Rewiring the actual model-loading to go through the registry would be a
+real, separate refactor with real risk, for no logging/versioning benefit;
+I'd rather ship the traceability now and flag the serving-path refactor as
+a clearly separate, optional follow-up than quietly expand this
+milestone's blast radius.
+
+**Q: Walk me through what happens, end to end, when a malicious message
+hits this graph now, compared to before Milestone 52.**
+A: Before: `security_gate` scans it, flags it `MALICIOUS`, routes to
+`blocked_render`, which renders the fixed refusal and the turn ends —
+nothing about that specific block was ever recorded anywhere durable.
+Now: `blocked_render` flows into `record_run` instead of straight to
+`END`, which logs one row — `blocked=True`, `block_reason` naming the
+matched injection category, `ok=False`, the real latency up to that
+point, and the component versions that were active — before the turn
+actually ends. So the control flow a legitimate request takes is
+completely unchanged, but there's now a durable, queryable answer to "how
+many of our real users are hitting the security gate, and with what kind
+of attempted injection" that didn't exist before.
 
 ## Hands-on assignment for you (beginner-friendly, ~15-20 min)
 

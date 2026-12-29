@@ -1106,3 +1106,20 @@ verify-before-writing discipline as every other milestone's references.
   a lazily-built, cached field instead of a dataclass `default_factory`,
   so a test double with no real `.spec` (`_FailingRagTool`) never has to
   satisfy the agent/planning layer's tool contract.
+- [MLflow — "Concepts" (Model Registry & Tracking)](https://mlflow.org/docs/latest/concepts.html) —
+  read for Milestone 52 the same way it was checked (and found not
+  installed/installable in this network-off environment) for Milestone 5:
+  the real-world shape of a "model registry" (staging vs. production
+  stages, explicit promotion/rollback) and a "run" (params/metrics/git
+  commit per execution) that `ModelVersionRegistry`/`ExperimentTracker`'s
+  hand-rolled stand-ins are deliberately shaped to match, so a future
+  session with network access could swap in the real library behind the
+  same call sites.
+- Internal: `projects/01-classical-ml-pipeline/src/experiment_tracking.py`
+  (Milestone 5) — read directly (not just its README) to confirm
+  `CapstoneRunTracker` could reuse its exact SQLite-table-plus-JSONL-
+  mirror shape and `get_git_commit_hash()`'s non-raising contract, and to
+  find `get_best_run()`'s real ranking semantics (`ORDER BY best_roc_auc
+  DESC LIMIT 1`) — the query `capstone_component_versions.py`'s
+  `resolve_diagnosis_model_artifact()` relies on to pick a real, honest
+  `diagnosis_model` version.
