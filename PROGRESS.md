@@ -257,7 +257,7 @@ is 6 of 15 milestones in: #46-51 done, #52-60 remaining).
 
 **Today's commits:**
 - AM: [`d88be67`](https://github.com/PraneethSeguri/ai-ml-engineering-portfolio/commit/d88be67) — Milestone 50 (classifier wiring)
-- PM: see this session's own commit hash, recorded in the git log right below this entry.
+- PM: [`a244b6c`](https://github.com/PraneethSeguri/ai-ml-engineering-portfolio/commit/a244b6c) — Milestone 51 (end-to-end test suite)
 
 **Plan for tomorrow (2026-12-29):** AM — Milestone 52 (capstone MLOps
 pass: versioning, structured logging, run metadata, reusing/extending
