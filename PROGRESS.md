@@ -113,6 +113,8 @@ touching existing node logic, derived-vs-trusted computed fields in a logging co
 **Next:** Milestone 53 — capstone deployment packaging (Docker Compose or equivalent to
 run the whole capstone locally with one command; documented and tested).
 
+**Commit:** `a88314a` — https://github.com/PraneethSeguri/ai-ml-engineering-portfolio/commit/a88314a
+
 ## 2026-12-28 (AM) — Milestone 50: Capstone build part 4 (classical ML service wired in)
 
 **Milestone:** #50 on `ROADMAP.md` — "Capstone build part 4: wire in the
