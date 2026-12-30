@@ -738,8 +738,25 @@ Constraints for every milestone:
     the project; repo-wide: 36 projects, 1,479 tests, all green via
     `python3 scripts/ci_check.py` -- lint clean, secret scan clean).
     *(Done — Day 26 AM)*
-53. [ ] Capstone deployment packaging: Docker Compose (or equivalent) to run the whole
-    capstone locally with one command; documented and tested.
+53. [x] Capstone deployment packaging: Docker Compose (or equivalent) to run the whole
+    capstone locally with one command; documented and tested. Built a
+    real Flask HTTP layer (`projects/36-capstone-service/capstone_service/`)
+    in front of `run_capstone_turn()` -- `GET /health` + `POST /chat` --
+    reusing Project 01's rate limiter/structured logging unchanged for a
+    third time; package deliberately named `capstone_service` (not
+    `service`) to avoid shadowing Project 01's own `service` package (a
+    real import collision hit and fixed, not just anticipated). Added
+    `Dockerfile`/`docker-compose.yml` built from the repo root (whole
+    portfolio as build context, same pattern Milestone 30 established)
+    and `scripts/docker_smoke_test.sh`. Honesty note matching Milestones
+    4/30: no Docker daemon is reachable in this sandbox, so the
+    containerized path is written-correct but unexecuted here; the real
+    Flask dev server was verified directly with real `curl` requests
+    (calculate route, chitchat, and a blocked prompt-injection attempt
+    all confirmed over a real localhost socket). 10 new tests in
+    `tests/test_service.py` (92/92 in the project; repo-wide: 36
+    projects, all green via `python3 scripts/ci_check.py` -- lint clean,
+    secret scan clean). *(Done — Day 26 PM)*
 54. [ ] Capstone AWS/GCP integration pass: tie in whichever free-tier/emulated cloud
     pieces from Phases 1–3 make sense for the capstone's actual architecture.
 55. [ ] Capstone performance & cost-awareness pass: document (without spending money)

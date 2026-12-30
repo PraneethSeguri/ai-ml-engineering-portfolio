@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 52 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 53 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,154 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-29 (PM) — Milestone 53: Capstone deployment packaging (Docker Compose + real HTTP layer)
+
+**Milestone:** #53 on `ROADMAP.md` — "Capstone deployment packaging: Docker
+Compose (or equivalent) to run the whole capstone locally with one
+command; documented and tested."
+
+**State check at session start (per the recovery protocol):** cloned
+fresh, checked out `main`, pulled — up to date, latest commit `50b0109`
+("Record Milestone 52 commit hash in PROGRESS.md"). `PROGRESS.md`'s most
+recent entry was today (2026-12-29, AM), Milestone 52 (capstone MLOps
+pass). So this is the PM session, and the next unstarted milestone per
+`ROADMAP.md` is #53. No failed/incomplete prior session to recover — the
+AM session's Milestone 52 commits and tests were already verified real.
+
+**The real gap identified before writing anything:** every one of
+Milestones 47-52's real tool wirings was proven by calling
+`run_capstone_turn(compiled_graph, message)` directly from a test file or
+`scripts/demo_skeleton.py` — i.e. as a Python object inside one process.
+No prior milestone had ever put an HTTP server in front of *this*
+project's graph, the same gap Milestone 25 closed for the Phase 2 RAG
+pipeline and Milestone 40 closed for the Phase 3 agent. "Docker Compose to
+run the whole capstone with one command" has nothing to containerize
+without that HTTP layer existing first, so this session built it as real,
+tested, new work — not just the Docker files.
+
+**What was built:**
+- `projects/36-capstone-service/capstone_service/` (new package):
+  `app.py`'s `create_app()` builds exactly one `CapstoneGraphDeps`/
+  compiled graph per process and exposes `GET /health` (reports the
+  registry's active component versions) and `POST /chat` (one message in,
+  `{route, blocked, block_reason, reply}` out) — the HTTP layer every
+  prior test file called the compiled graph directly instead of needing.
+  `schemas.py` validates the chat request body with Pydantic
+  (`ChatRequest`, same discipline as Project 01's `PredictionRequest`).
+  `wsgi.py` is the container entrypoint (binds `0.0.0.0:8010`, reusing
+  Project 01's own `service/wsgi.py` split between dev-server and
+  container-entrypoint binding).
+- **Reuse, a third time:** rate limiting and structured JSON request
+  logging are Project 01's real `service.middleware.RateLimiter` /
+  `service.logging_config.configure_logging` modules, imported unchanged
+  — already reused once each by Milestone 40's agent API and Milestone
+  25's RAG API; this is the same two modules serving a third API.
+- **A real bug hit and fixed, not just anticipated:** the first version
+  of this HTTP layer was named `service/app.py` (mirroring Project 01's
+  own path). The moment both package roots landed on `sys.path` in the
+  same process (Project 01's root via `diagnosis_tool.py`'s existing
+  Milestone 50 `sys.path` insert, this project's own root via the new
+  test file), `from service.app import create_app` resolved to *Project
+  01's* `create_app`, not this project's own — every new test failed with
+  `TypeError: create_app() got an unexpected keyword argument 'deps'`.
+  Fixed by renaming this project's own package to `capstone_service`
+  (documented in its own "Naming note" docstring) rather than patching
+  around the collision — the same "give the second same-shaped thing its
+  own identity" discipline Milestone 34's `capstone_access.py`/
+  `capstone_graph.py` collision already established, applied here as a
+  plain rename since (unlike that case) nothing else in the repo already
+  depended on this package being named `service`.
+- `Dockerfile` + `docker-compose.yml`: built from the **repo root**, not
+  the project directory, because `capstone_access.py`/`diagnosis_tool.py`
+  import a dozen sibling projects (Milestones 9, 20-23, 25-28, 32, 34,
+  plus Project 01's own `service`/`src`) as flat `src/`-relative modules
+  — the same whole-portfolio-as-build-context pattern Milestone 30's
+  `19-phase2-rag-capstone/Dockerfile` established for a smaller dependency
+  set. Dependencies pinned to the exact versions this sandbox tested
+  against: `flask==3.1.3`, `pydantic==2.13.5`, `werkzeug==3.1.9`,
+  `pandas==3.0.5`, `numpy==2.5.3`, `scikit-learn==1.9.1`, `joblib==1.6.0`.
+- `scripts/docker_smoke_test.sh`: builds the image, starts a real
+  container, waits for Docker's own `HEALTHCHECK` to report healthy, hits
+  `/health` and `/chat` (including a prompt-injection attempt that must
+  come back `blocked: true`) over real HTTP, tears the container down —
+  mirroring Milestone 4's own smoke-test script.
+- `tests/test_service.py`: 10 new tests exercising the real Flask app via
+  `test_client()` — health reporting real component versions, a real
+  calculate route end-to-end, chitchat, a blocked prompt-injection
+  message reported as `blocked: true` over HTTP, a diagnosis request with
+  missing features, 422 on a missing/blank chat message, 400 on a
+  non-JSON body, per-client rate limiting (429 + `Retry-After` on the
+  third request within a 2-request budget), and that a real chat turn is
+  actually logged to `CapstoneRunTracker`. Every test builds its own
+  `tmp_path`-backed `CapstoneRunTracker` (never the real on-disk
+  `reports/capstone_runs.db`), the same isolation precedent
+  `test_capstone_run_tracker.py` already set for Milestone 52.
+- README.md updated: a new "Milestone 53" paragraph in "What this is," a
+  deployment-architecture Mermaid diagram, a "Running the HTTP service"
+  how-to (both local and Docker paths), five new "Key design decisions"
+  bullets, four new Interview-prep Q&As, and two new hands-on-assignment
+  items (#10, #11) — the same documentation bar every prior milestone's
+  README section meets.
+
+**Honesty note (same discipline Milestones 4/30 already established):**
+this scheduled-task sandbox has the `docker` CLI installed
+(`docker --version` succeeds) but **no reachable Docker daemon** —
+confirmed directly with `docker info`, which fails with `failed to
+connect to the docker API at unix:///var/run/docker.sock ... dial unix
+/var/run/docker.sock: connect: no such file or directory` — and no
+container-registry network access either way. So `Dockerfile`/
+`docker-compose.yml`/`scripts/docker_smoke_test.sh` are written to be
+correct and ready to run on a machine with a real Docker daemon, but a
+real `docker build`/`docker compose up` has **not** been executed in this
+environment. What **was** verified for real, directly in this sandbox:
+the real Flask dev server (`PORT=18099 python3 -m capstone_service.wsgi`)
+started, served real HTTP traffic on a real localhost socket, and
+answered real `curl` requests correctly —
+`GET /health` returned `{"component_versions": {"answer_generator":
+"v1", "decomposer_openers_prompt": "v1", "diagnosis_model":
+"6dab9a05-..."}, "status": "ok"}`; `POST /chat` with `"12 * 4 + 7"`
+returned `{"route": "calculate", ..., "reply": "12 * 4 + 7 = 55"}`; and
+`POST /chat` with a prompt-injection attempt returned `{"blocked": true,
+"block_reason": "direct prompt-injection signature(s) matched:
+['instruction_override', 'system_prompt_exfiltration']", ...}` — the
+server process's own stdout log lines for all three requests are the raw
+evidence this isn't a transcript invention.
+
+**Real test output** (`python3 -m pytest tests/ -v` from
+`projects/36-capstone-service/`): **92 passed** (82 carried over from
+Milestones 47-52 unchanged, +10 new in `tests/test_service.py`).
+
+**Repo-wide check** (`python3 scripts/ci_check.py` from the repo root,
+after one `ruff check --fix .` pass fixed two import-ordering nits in the
+new files): **36 projects, all green — lint clean, secret scan clean.**
+Exact per-project test counts for every project are in that run's output;
+this project's own count (92) is highlighted above since it's the one
+that changed this session.
+
+**Skills covered:** building a Flask HTTP layer around an existing
+LangGraph-shim graph without touching the graph itself; diagnosing and
+fixing a real Python module-name collision between two same-shaped
+packages (not just avoiding one in advance); Docker/Docker Compose
+packaging for a multi-project, cross-repo-import Python service, including
+pinning dependency versions to what was actually tested; writing a
+container `HEALTHCHECK` that doubles as a correctness smoke-check
+(`component_versions`), not just a liveness probe; and the recurring
+"document the sandbox's own real restrictions instead of faking an
+execution that didn't happen" discipline this repo applies to every
+AWS/GCP/Docker substitution.
+
+**Blockers requiring the human owner's action:** none new today. (Same
+standing, non-blocking note as Milestones 4/30: a real Docker daemon
+would let a future session additionally run
+`scripts/docker_smoke_test.sh` for real, which only needs a machine with
+Docker actually available — not a code change.)
+
+**Tomorrow:** Milestone 54 per `ROADMAP.md` — "Capstone AWS/GCP
+integration pass: tie in whichever free-tier/emulated cloud pieces from
+Phases 1–3 make sense for the capstone's actual architecture."
+
+---
 
 ## 2026-12-29 (AM) — Milestone 52: Capstone MLOps pass (versioning, structured logging, run metadata)
 

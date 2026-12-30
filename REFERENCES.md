@@ -1123,3 +1123,23 @@ verify-before-writing discipline as every other milestone's references.
   DESC LIMIT 1`) — the query `capstone_component_versions.py`'s
   `resolve_diagnosis_model_artifact()` relies on to pick a real, honest
   `diagnosis_model` version.
+- [Docker docs — "Dockerfile reference"](https://docs.docker.com/reference/dockerfile/) and
+  [Docker Compose docs — "Compose file reference"](https://docs.docker.com/reference/compose-file/) —
+  read for Milestone 53 to confirm `HEALTHCHECK`'s exact retry/start-period
+  semantics and `docker-compose.yml`'s `build.context`/`build.dockerfile`
+  fields (needed here specifically because the build context is the repo
+  root, not the project directory — see Milestone 30's own
+  `19-phase2-rag-capstone/Dockerfile` for the precedent this reuses).
+- Internal: `projects/01-classical-ml-pipeline/service/middleware.py` and
+  `service/logging_config.py` (Milestones 12/14) — read directly to
+  confirm `RateLimiter`'s constructor signature (`max_requests`,
+  `window_seconds`, `clock`) and `configure_logging`'s exact
+  stream/level parameters before reusing both unchanged in
+  `capstone_service/app.py` — the same two modules Milestone 40's agent
+  API already reused once; this is their third reuse, not a copy.
+- Internal: `projects/19-phase2-rag-capstone/Dockerfile` and
+  `docker-compose.yml` (Milestone 30) — read directly as the precedent
+  for "build from the repo root because sibling projects are imported as
+  flat `src/` modules," and for the exact wording of the "no reachable
+  Docker daemon in this sandbox" honesty note this milestone's own
+  Dockerfile extends.

@@ -1,4 +1,4 @@
-# Milestones 47-52 — Capstone Service: Skeleton + Real RAG + Agent/Planning + Classifier Wiring + End-to-End Test Suite + MLOps Pass (`projects/36-capstone-service/`)
+# Milestones 47-53 — Capstone Service: Skeleton + Real RAG + Agent/Planning + Classifier Wiring + End-to-End Test Suite + MLOps Pass + Deployment Packaging (`projects/36-capstone-service/`)
 
 ## What this is, in plain language
 
@@ -100,6 +100,34 @@ component's active version. A new `record_run` graph node, reached from
 *both* terminal branches (`blocked_render` and `audit_output`), makes this
 automatic for every turn without touching any existing node's own logic.
 
+**Milestone 53 is capstone deployment packaging**: a real HTTP layer
+(`capstone_service/app.py`) in front of `run_capstone_turn()` — the one
+thing every prior milestone's own test file or demo script never needed,
+because each called the compiled graph directly from a Python process.
+`POST /chat` hands one message through the exact same graph every test in
+this project already exercises and reports back `{route, blocked,
+block_reason, reply}`; `GET /health` reports the registry's active
+component versions so a healthy response also proves the capstone
+resolved its versioned components correctly at startup, not just that
+Flask is listening. Rate limiting and structured JSON request logging are
+reused unchanged a third time from Project 01's own
+`service.middleware`/`service.logging_config` (already reused once each by
+Milestone 40's agent API and Milestone 25's RAG API) — this project's own
+new package is deliberately named `capstone_service`, not `service`, to
+avoid shadowing Project 01's real `service` package the moment both need
+to be imported in the same process (see `capstone_service/app.py`'s
+"Naming note" for the real collision this avoided). A `Dockerfile` and
+`docker-compose.yml` (built from the repo root, since this capstone's own
+`capstone_access.py`/`diagnosis_tool.py` import a dozen sibling projects
+as flat `src/` modules) package the whole thing to run with one command —
+documented with the same honesty discipline Milestones 4/30 already
+established: this sandbox has no reachable Docker daemon, so the
+containerized path is written to be correct and ready for a machine that
+has one, while the real HTTP layer underneath it (the Flask dev server,
+hit with real `curl` requests over a real localhost socket, not just
+`test_client()`) was verified directly in this sandbox — see "How to run
+it" below.
+
 ## Architecture
 
 ```mermaid
@@ -134,6 +162,35 @@ flowchart TB
     MultiStep -.-> ACT
 ```
 
+### Deployment packaging (Milestone 53)
+
+```mermaid
+flowchart LR
+    CLIENT["HTTP client\n(curl, another service, ...)"]
+    subgraph CONTAINER["Docker container (capstone-service:8010)"]
+        direction TB
+        HEALTH["GET /health"]
+        CHAT["POST /chat"]
+        RL["RateLimiter\n(Project 01's Milestone 12,\nreused unchanged)"]
+        LOG["structured JSON logger\n(Project 01's Milestone 14,\nreused unchanged)"]
+        GRAPH["the SAME compiled\ncapstone graph from the\ndiagram above -- built ONCE\nat process startup"]
+    end
+    CLIENT -->|"docker run -p 8010:8010"| CONTAINER
+    CHAT --> RL --> GRAPH
+    GRAPH --> LOG
+    HEALTH --> GRAPH
+```
+
+`capstone_service/app.py`'s `create_app()` builds exactly one
+`CapstoneGraphDeps`/compiled graph per process — the same "expensive
+dependencies built once, cheap-to-rebuild graph, shared across every
+request" shape `CapstoneGraphDeps`'s own docstring already describes for
+one "service/session." `POST /chat` is deliberately a single, stateless
+endpoint (one message in, one reply out) rather than a session-based API
+like Milestone 40's `POST /sessions/<id>/messages` — see "Key design
+decisions" below for why that's an honest, documented scope boundary
+rather than a missing feature.
+
 ## Implementation guide
 
 ### How to run it
@@ -151,6 +208,48 @@ messages, for manual exploration:
 ```bash
 python3 scripts/demo_skeleton.py
 ```
+
+### Running the HTTP service (Milestone 53)
+
+Locally, no Docker needed (this is the path actually verified in this
+sandbox — a real Flask dev server, hit with real `curl` requests over a
+real localhost socket):
+
+```bash
+cd projects/36-capstone-service
+PORT=8010 python3 -m capstone_service.wsgi
+# in another terminal:
+curl http://127.0.0.1:8010/health
+curl -X POST http://127.0.0.1:8010/chat \
+  -H "Content-Type: application/json" \
+  -d '{"message": "12 * 4 + 7"}'
+```
+
+With Docker, **from the repo root** (not this directory — the build
+context must include every sibling project this capstone imports from):
+
+```bash
+docker compose -f projects/36-capstone-service/docker-compose.yml up --build
+# or, equivalently:
+docker build -f projects/36-capstone-service/Dockerfile -t capstone-service .
+docker run -p 8010:8010 capstone-service
+```
+
+`scripts/docker_smoke_test.sh` (run from the repo root) builds the image,
+starts a real container, waits for Docker's own `HEALTHCHECK` to report
+healthy, and hits `/health` and `/chat` over real HTTP before tearing the
+container down — mirroring Milestone 4's own `docker_smoke_test.sh`.
+**Honesty note**: this scheduled-task sandbox has the `docker` CLI
+installed but no reachable Docker daemon (`docker info` fails with
+`dial unix /var/run/docker.sock: connect: no such file or directory`,
+confirmed directly, not assumed) and no container-registry network access
+— the same restriction Milestones 4 and 30 already documented for their
+own Dockerfiles. So the `Dockerfile`/`docker-compose.yml`/smoke-test
+script above are written to be correct and ready to run on a machine with
+a real Docker daemon, but have not themselves been executed against one
+in this environment. What *has* been verified for real here is everything
+those files ultimately run: the real test suite below, and the real Flask
+dev server command two code blocks up, hit with real HTTP requests.
 
 ### Inspecting the run log (Milestone 52)
 
@@ -547,6 +646,56 @@ about proving any one tool's correctness again.
 | Milestone 31 | `tools.ToolResult` | `DiagnosisTool.call`'s return contract, same shape as `RagQueryTool`/`CalculatorTool` |
 | Milestone 5 | `experiment_tracking.ExperimentTracker` (pattern extended, not imported) | `CapstoneRunTracker`'s SQLite+JSONL run-logging shape, and `get_best_run()` resolves the `diagnosis_model` component's real version |
 | Milestone 39 | `registry.ModelVersionRegistry` | extended with a third component (`diagnosis_model`) in `capstone_component_versions.py` |
+| Milestone 12 / 14 | `service.middleware.RateLimiter` / `service.logging_config` (via Project 01, reused a THIRD time) | `capstone_service/app.py`'s own `/chat` rate limiting + structured request logging |
+| Milestone 4 / 30 | Dockerfile/docker-compose "whole-repo build context" + honesty-note pattern | `Dockerfile`/`docker-compose.yml`/`scripts/docker_smoke_test.sh` |
+
+### Milestone 53's own design decisions
+
+- **`POST /chat` is stateless per call, not session-based.** Milestone
+  40's agent API is `POST /sessions/<id>/messages` because its whole point
+  is per-conversation memory served to many concurrent callers. This
+  project's `ConversationalAgent` memory (Milestone 49) already lives for
+  the lifetime of one process, the same way `rag_tool`/`diagnosis_tool`
+  do — adding real session isolation on top would be genuine new scope
+  (a `SessionStore` like Milestone 40's own), not a packaging concern.
+  Documented here as an honest limitation of a single-process deployment,
+  not quietly glossed over: today, every caller hitting one running
+  container implicitly shares one conversational memory.
+- **This project's new package is named `capstone_service`, not
+  `service`**, specifically because Project 01 already has its own
+  top-level `service` package and this module needs to import *both* at
+  once (its own app/schemas, plus Project 01's real `middleware`/
+  `logging_config`). An earlier version of this file, named `service/
+  app.py`, hit this for real: `from service.app import create_app`
+  resolved to Project 01's `create_app` instead of this project's own the
+  moment both package roots were on `sys.path`, failing every new test
+  with `TypeError: create_app() got an unexpected keyword argument
+  'deps'`. Renamed, not patched around — see `capstone_service/app.py`'s
+  "Naming note" docstring.
+- **The whole portfolio, not just this project directory, is the Docker
+  build context.** `capstone_access.py`/`diagnosis_tool.py` resolve a
+  dozen sibling projects' `src/` directories (and Project 01's own
+  `service`/`src` packages) via `Path(__file__).resolve().parents[1]
+  .parent / "<sibling>"` at import time — paths that only exist inside the
+  container if the whole `projects/` tree is copied in. Milestone 30's own
+  `19-phase2-rag-capstone/Dockerfile` already established this pattern for
+  a smaller dependency set; this milestone is the second project to need
+  it, for a larger one.
+- **Dependencies are pinned to exact installed versions, not left
+  unpinned.** `flask==3.1.3`, `pydantic==2.13.5`, `werkzeug==3.1.9`,
+  `pandas==3.0.5`, `numpy==2.5.3`, `scikit-learn==1.9.1`, `joblib==1.6.0`
+  — the exact versions this sandbox's real test run (92/92 passing) and
+  real Flask dev server exercised, so a real `docker build` on another
+  machine reproduces the same tested behavior rather than whatever the
+  latest version of each package happens to do.
+- **`GET /health` reports `component_versions`, not just `"status": "ok"`.**
+  A bare liveness check can't tell you the registry resolved correctly at
+  startup; this one doubles as a smoke-level proof that
+  `CapstoneGraphDeps.__post_init__`'s `resolve_active_component_versions`
+  call actually ran and found real versions (including `diagnosis_model`'s
+  real experiment-run id, not a placeholder) — exactly the check
+  `tests/test_service.py::test_health_reports_ok_and_component_versions`
+  pins.
 
 ## Interview prep
 
@@ -856,6 +1005,68 @@ completely unchanged, but there's now a durable, queryable answer to "how
 many of our real users are hitting the security gate, and with what kind
 of attempted injection" that didn't exist before.
 
+**Q: Why wasn't there an HTTP API for the capstone until Milestone 53,
+when Milestones 48-50 already wired in three real tools?**
+A: Every real tool was built and proven correct by calling the compiled
+graph directly — `run_capstone_turn(compiled_graph, message)` from a
+test file or `scripts/demo_skeleton.py`. That's deliberately the same
+order Milestone 47 used for the control flow itself: prove the thing
+works before building a transport around it, so a bug in the transport
+layer can never be mistaken for a bug in the graph, or vice versa. Once
+Milestones 47-52 had genuinely proven the graph — three real tools, a
+full end-to-end multi-turn test suite, and durable run logging — adding
+an HTTP layer was a well-scoped, independent step: wrap a function call
+in a route, reuse the rate-limiting/logging infrastructure two other
+APIs in this repo already use, and write new tests for the HTTP contract
+specifically (status codes, the JSON shape, rate limiting) rather than
+re-testing the graph's own logic a second time.
+
+**Q: Your `/chat` endpoint is stateless per request, but the agent
+underneath it has conversational memory. Isn't that a contradiction?**
+A: It's a real, documented limitation, not a bug I missed. `Capstone
+GraphDeps.conversational_agent` is built once per process and shared by
+every request that process serves, the same "expensive thing, built
+once, reused" shape `rag_tool`/`diagnosis_tool` already use — so today,
+if two different callers hit the same running container, they're
+implicitly sharing one conversational history. For a single-user demo
+deployment (what this milestone packages), that's fine. For a real
+multi-tenant deployment it wouldn't be — the fix is exactly what
+Milestone 40's agent API already built: a `SessionStore` keyed by a
+session id, each with its own `ConversationalAgent`. I called that out
+explicitly in the README rather than silently shipping single-user
+behavior as if it were multi-tenant-ready, because the gap between "works
+in my demo" and "works for N real users" is exactly the kind of thing
+that bites a team in production if nobody wrote it down.
+
+**Q: Walk me through why you pinned exact package versions in the
+Dockerfile instead of just `pip install flask pydantic scikit-learn ...`.**
+A: Because "works on my machine" and "works in the container" need to
+mean the same tested behavior, not whatever the latest release of each
+library happens to do the day the image gets built. I pinned to the
+exact versions this sandbox's own 92/92-passing test run and real Flask
+dev server were actually exercised against — if `scikit-learn` ships a
+breaking change next month, this Dockerfile still reproduces the
+behavior that was actually verified, and a real version bump becomes a
+deliberate, tested decision instead of something that silently drifts
+in on the next `docker build`.
+
+**Q: This sandbox can't reach a Docker daemon. How do you know the
+Dockerfile/compose file are actually correct, rather than just
+plausible-looking?**
+A: Two things, both real: first, every piece of Python code the
+container's `CMD` runs — `capstone_service.wsgi` importing
+`capstone_service.app.create_app()`, which builds the real graph and
+serves real HTTP — was run directly in this sandbox with a real Flask dev
+server and hit with real `curl` requests (not just `test_client()`),
+producing a real routed reply and a real blocked response for an
+injection attempt. Second, the Dockerfile's own structure (which paths
+get copied, which directory becomes the working directory, what the
+`CMD` invokes) is the same structure Milestone 4's and Milestone 30's
+Dockerfiles already use and that precedent documents as correct for this
+environment's restrictions. What I can't claim is that `docker build`
+itself has run end-to-end here — and I say that explicitly in the README
+rather than implying a containerized test passed when it didn't.
+
 ## Hands-on assignment for you (beginner-friendly, ~15-20 min)
 
 1. Open `src/routing.py` and read the three "priority rule" comments in
@@ -919,7 +1130,25 @@ of attempted injection" that didn't exist before.
    from this project's directory and confirm which value wins. Then, in
    one sentence, explain a real scenario where a user might restate a
    feature value partway through a message (hint: a correction).
+10. Run `PORT=8010 python3 -m capstone_service.wsgi` from this project's
+    directory, then in another terminal run the three `curl` commands in
+    "Running the HTTP service (Milestone 53)" above. Compare the JSON
+    `/chat` returns for the calculate message against what
+    `run_capstone_turn()` returns in-process (e.g. from
+    `scripts/demo_skeleton.py`'s own printed output) — same information,
+    different shape. In one or two sentences, say what `/chat`'s JSON
+    response leaves out that the in-process `state` dict has (hint: look
+    at `CapstoneState`'s fields in `src/capstone_graph.py` vs.
+    `capstone_service/app.py`'s `jsonify(...)` call).
+11. Send two `curl` requests to a running instance in a row, each with a
+    *different* arithmetic expression, from the same terminal (so they
+    share one client IP). Open `capstone_service/app.py` and find where
+    the rate limiter is keyed. In one sentence, explain what would happen
+    differently if this API were deployed behind a shared corporate NAT
+    gateway where many real users appear to share one IP address — is
+    that a real limitation of IP-based rate limiting, and if so, is it
+    this project's bug to fix?
 
-Report back in chat what you found for #1, #2, #4, #6, and #9 — that's
-what gets logged in `LEARNING_VERIFICATION.md` as actually verified by
-you.
+Report back in chat what you found for #1, #2, #4, #6, #9, and #10 —
+that's what gets logged in `LEARNING_VERIFICATION.md` as actually
+verified by you.

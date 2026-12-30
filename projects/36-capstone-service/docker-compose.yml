@@ -1,0 +1,20 @@
+# Milestone 53 -- run the whole capstone locally with one command:
+#     docker compose -f projects/36-capstone-service/docker-compose.yml up --build
+# (run from the repo root, so the build context includes every sibling
+# project this capstone imports from -- see Dockerfile's own comment on
+# why, and its "HONESTY NOTE" on this not having been run against a real
+# Docker daemon in this sandbox).
+services:
+  capstone-service:
+    build:
+      context: ../..
+      dockerfile: projects/36-capstone-service/Dockerfile
+    ports:
+      - "8010:8010"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8010/health').status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
