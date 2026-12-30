@@ -119,6 +119,9 @@ a live-updating `cloud_metrics.total_events` after a real `/chat` call.
 root): 35 projects, every one green -- lint clean, secret scan clean,
 project 36 now at 116/116 passing (up from 92/92).
 
+**Git commit:** `8a73222` — "Milestone 54: capstone AWS/GCP integration
+pass (artifact storage + event-driven metrics)" — pushed to `origin/main`.
+
 **Honesty note on which model file actually gets backed up.** `capstone_
 artifact_storage.resolve_diagnosis_model_local_path()` deliberately
 mirrors `capstone_component_versions.py`'s existing resolution path
