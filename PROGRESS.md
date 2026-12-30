@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 53 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 54 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,143 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-30 (AM) — Milestone 54: Capstone AWS/GCP integration pass
+
+**State check at session start (per the recovery protocol):** cloned fresh
+into `/home/claude/ai-ml-engineering-portfolio`, checked out `main`,
+pulled — up to date, latest commit `a6ab303` ("Record Milestone 53 commit
+hashes in PROGRESS.md"). `PROGRESS.md`'s most recent entry was 2026-12-29
+(PM), Milestone 53 (capstone deployment packaging). No AM entry existed
+yet for 2026-12-30, so this is the AM session, and the next unstarted
+milestone per `ROADMAP.md` is #54. No failed/incomplete prior session to
+recover — Milestone 53's commits and 92/92 passing tests were already
+real and verified.
+
+**Milestone:** #54 on `ROADMAP.md` — "Capstone AWS/GCP integration pass:
+tie in whichever free-tier/emulated cloud pieces from Phases 1-3 make
+sense for the capstone's actual architecture."
+
+**Finding the real gaps before writing anything.** This repo already has
+five cloud-shaped milestones (4/10 AWS S3, 5/11 GCP GCS, 15/26 AWS SQS,
+16/27 GCP Cloud Run, 30/41 AWS Lambda+SQS, 31/42 GCP Pub/Sub+Cloud
+Functions) — every one of them proven end-to-end inside its own project,
+but none of them ever wired into the capstone (`projects/36-capstone-
+service/`) itself. Rather than bolt an arbitrary cloud service onto the
+capstone to check a box, this session looked for *real, already-existing*
+gaps in the capstone's own prior milestones that a cloud-shaped
+integration would actually close: (1) Milestone 52 registered a
+`diagnosis_model` version record (resolved from Project 01's experiment
+tracker) but never cross-checked it against the real `.joblib` file on
+disk — a real MLOps artifact-registry gap; (2) Milestone 52's
+`record_run_node` produces a rich per-turn report, but nothing in the
+capstone reacts to it in an event-driven way, even though Milestone 31/42
+already built and tested exactly that machinery for a sibling project (the
+Phase 3 agent) and never reused it elsewhere.
+
+**What was built** (`projects/36-capstone-service/src/`):
+- `capstone_artifact_storage.py` (AWS half) — `CapstoneArtifactStore`
+  wraps Milestone 4's `S3Storage` filesystem engine directly (no network,
+  no server thread -- deliberately *not* the `S3Client`+`s3_emulator` HTTP
+  pair Milestone 4's own demo script uses, since this is a serving node's
+  startup check with no request-shaped validation to exercise, and that
+  HTTP surface is already thoroughly tested by Milestone 4's own suite).
+  `ensure_diagnosis_model_backed_up()` uploads Project 01's active model
+  file to an S3-emulated bucket iff its SHA-256 doesn't already match what
+  was last recorded there, then verifies a real round trip by downloading
+  the stored bytes back and re-hashing independently (not relying on S3's
+  own MD5 ETag). Wired into `CapstoneGraphDeps.__post_init__` (resolved
+  eagerly on every construction -- cheap, local-filesystem-only) and
+  surfaced at `GET /health` as `artifact_storage`.
+- `capstone_event_notifier.py` (GCP half) — `CapstoneEventNotifier` reuses
+  Milestone 31/42's Pub/Sub `Topic`/`Subscription` and `CloudFunction`
+  emulator classes directly (in-process, no transport layer to skip --
+  unlike the S3 half, Pub/Sub's own emulator already *is* just a Python
+  object graph). Every served turn is published as a real, base64-encoded
+  CloudEvent, pulled, and invoked synchronously against a deployed
+  `capstone_turn_metrics_aggregator` Cloud Function that folds the report
+  into a durable `reports/capstone_cloud_metrics.json` rollup -- a second,
+  genuinely independent write path from `CapstoneRunTracker`'s own SQLite
+  log of the same report (not derived from it), with real nack-then-
+  re-raise on a handler failure (the documented real-GCP mechanism, not
+  silently swallowed). Wired into `record_run_node` and surfaced at
+  `GET /health` as `cloud_metrics`.
+- Both sibling-project modules (`storage.py`, `pubsub_emulator.py`,
+  `cloud_function_emulator.py`) are loaded directly by file path via
+  `importlib.util.spec_from_file_location` rather than a `sys.path`
+  package import -- this project's own `src/` is flat on `sys.path`
+  (`tests/conftest.py`), so a second project's same-named `src/__init__.py`
+  package risks exactly the shadowing collision `capstone_graph.py`'s own
+  docstring documents hitting for real at Milestone 48
+  (`registry_rag_tool.py`); all three reused modules are self-contained
+  (no sibling-module imports of their own), so file-path loading avoids
+  the collision pre-emptively instead of discovering it the hard way a
+  second time.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/36-capstone-service/`, 116 tests total -- the original 92 plus
+24 new across three new files: `test_capstone_artifact_storage.py` (8),
+`test_capstone_event_notifier.py` (9), `test_cloud_integration_wiring.py`
+(7)):
+```
+116 passed in 1.78s
+```
+Key new assertions: a changed `.joblib` file is detected and re-backed-up
+by SHA-256 (not silently skipped); a tampered/corrupted stored object is
+caught by the round-trip check even when the local file is unchanged;
+`CloudMetricsSnapshot` survives a fresh-process reload from its persisted
+JSON file with a correctly-reconstructed running average, not just a raw
+event count; a served calculate/diagnosis/blocked turn produces matching
+counts between `CapstoneRunTracker` (SQLite) and `CapstoneEventNotifier`
+(Pub/Sub-driven) from two independently-maintained stores fed the same
+report; `GET /health` reports both `artifact_storage.verified: true` and
+a live-updating `cloud_metrics.total_events` after a real `/chat` call.
+
+**Repo-wide verification** (`python3 scripts/ci_check.py` from the repo
+root): 35 projects, every one green -- lint clean, secret scan clean,
+project 36 now at 116/116 passing (up from 92/92).
+
+**Honesty note on which model file actually gets backed up.** `capstone_
+artifact_storage.resolve_diagnosis_model_local_path()` deliberately
+mirrors `capstone_component_versions.py`'s existing resolution path
+(Project 01's `ExperimentTracker.get_best_run()`) -- the same pre-existing
+nuance Milestone 52 already carries, where that tracker's currently-best-
+logged run can differ from `reports/results.json`'s own `best_model` field
+depending on which seed a prior test run last regenerated it with (see
+2026-12-04's PROGRESS.md entry documenting this exact, non-bug
+nondeterminism in Project 01's own test suite). This session did not
+change that resolution path or "fix" it -- doing so would be an
+undocumented, out-of-scope change to Milestone 52's own behavior -- it
+only reused it, so the model file this module backs up and the version
+record `component_versions["diagnosis_model"]` reports always agree with
+*each other*, even on a run where they both differ from `results.json`.
+
+**Skills covered:** tying a previously-standalone cloud-shaped milestone
+into a different project's actual runtime (not just reusing a tool class,
+but making a dependent project's health/correctness genuinely depend on
+it); choosing *which* of several already-built cloud emulators to
+integrate by finding a real, pre-existing gap rather than picking one
+arbitrarily; the real difference between "reuse an emulator's engine" and
+"reuse an emulator's transport layer" and when each is the honest choice;
+avoiding cross-project `sys.path` package-name collisions via file-path
+module loading; content-addressed artifact verification (an explicit
+SHA-256 record, not relying on an object store's own ETag convention);
+the real GCP Pub/Sub CloudEvent envelope (base64-encoded message data) and
+ack/nack semantics; designing two independent write paths fed the same
+input specifically so a test can assert they agree, rather than one
+deriving from the other.
+
+**Blockers requiring the human owner's action:** none new today. Same
+standing constraints as every prior cloud milestone (no outbound network
+to real AWS/GCP or PyPI from this sandbox) -- unaffected here since both
+halves are, by design, local emulators with no network calls at all.
+
+**Tomorrow (next session, PM 2026-12-30):** Milestone 55 — capstone
+performance & cost-awareness pass: document (without spending money) what
+a real paid deployment of this capstone would cost/require, explicitly
+labeled as analysis, not an actual paid deployment.
+
+---
 
 ## 2026-12-29 (PM) — Milestone 53: Capstone deployment packaging (Docker Compose + real HTTP layer)
 

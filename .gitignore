@@ -8,4 +8,5 @@ venv/
 .DS_Store
 s3-data/
 gcs-data/
+projects/36-capstone-service/reports/s3-artifact-store/
 

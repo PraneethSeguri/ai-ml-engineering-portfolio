@@ -111,7 +111,13 @@ from capstone_access import (
     scan_rag_answer,
     scan_text,
 )
+from capstone_artifact_storage import (
+    CapstoneArtifactStore,
+    build_default_artifact_store,
+    resolve_diagnosis_model_local_path,
+)
 from capstone_component_versions import build_capstone_registry, resolve_active_component_versions
+from capstone_event_notifier import CapstoneEventNotifier, build_default_event_notifier
 from capstone_run_tracker import CapstoneRunTracker
 from routing import (
     ALL_ROUTES,
@@ -285,9 +291,37 @@ class CapstoneGraphDeps:
     # the on-disk run log) -- `record_run_node` checks this first and is
     # a true no-op when it's `False`.
     track_runs: bool = True
+    # Milestone 54 (AWS half): this project's own wrapper over Milestone
+    # 4's `S3Storage` engine -- see `capstone_artifact_storage.py`. Cheap
+    # to construct (local filesystem only), so built eagerly like
+    # `component_registry` above, not lazily like `conversational_agent`.
+    artifact_store: CapstoneArtifactStore = field(default_factory=lambda: build_default_artifact_store())
+    # Milestone 54: `False` to skip the backup/verification check entirely
+    # (e.g. an isolated test that only cares about `run_tracker`/
+    # `event_notifier` wiring and would rather not touch the real default
+    # S3-emulated bucket) -- `__post_init__` checks this first.
+    verify_artifact_backup: bool = True
+    # Milestone 54: the real facts `__post_init__` resolves about the
+    # diagnosis model's backup/versioning status -- see
+    # `capstone_artifact_storage.ArtifactBackupStatus`. Surfaced by
+    # `capstone_service/app.py`'s `GET /health` as `artifact_storage`.
+    artifact_backup_status: dict[str, Any] = field(init=False, default_factory=dict)
+    # Milestone 54 (GCP half): this project's own wrapper over Milestone
+    # 31/42's Pub/Sub + Cloud Function emulator pair -- see
+    # `capstone_event_notifier.py`. Cheap to construct (in-process, no
+    # network), so built eagerly, same as `artifact_store` above. A caller/
+    # test can pass `event_notifier=None` to skip event publishing
+    # entirely (checked in `record_run_node`), the same opt-out shape
+    # `verify_artifact_backup=False` gives the AWS half above.
+    event_notifier: CapstoneEventNotifier | None = field(default_factory=lambda: build_default_event_notifier())
 
     def __post_init__(self) -> None:
         self.active_component_versions = resolve_active_component_versions(self.component_registry)
+        if self.verify_artifact_backup:
+            model_path = resolve_diagnosis_model_local_path()
+            self.artifact_backup_status = self.artifact_store.ensure_diagnosis_model_backed_up(
+                model_path
+            ).to_dict()
 
     def ensure_conversational_agent(self) -> ConversationalAgent:
         """Lazily builds (once) and caches `self.conversational_agent` --
@@ -612,19 +646,27 @@ def record_run_node(deps: CapstoneGraphDeps):
         started_at = state.get("turn_started_at")
         latency_ms = (time.time() - started_at) * 1000 if started_at is not None else 0.0
         output_scan = state.get("output_scan") or {}
-        deps.run_tracker.log_run(
-            {
-                "route": state.get("route"),
-                "blocked": bool(state.get("blocked", False)),
-                "block_reason": state.get("block_reason"),
-                "tool_ok": bool(state.get("tool_ok", True)),
-                "input_risk_level": (state.get("input_scan") or {}).get("risk_level"),
-                "output_risk_level": output_scan.get("worst_level") if output_scan.get("is_flagged") else "clean",
-                "component_versions": deps.active_component_versions,
-                "latency_ms": latency_ms,
-                "reply_length": len(state.get("final_reply", "")),
-            }
-        )
+        report = {
+            "route": state.get("route"),
+            "blocked": bool(state.get("blocked", False)),
+            "block_reason": state.get("block_reason"),
+            "tool_ok": bool(state.get("tool_ok", True)),
+            "input_risk_level": (state.get("input_scan") or {}).get("risk_level"),
+            "output_risk_level": output_scan.get("worst_level") if output_scan.get("is_flagged") else "clean",
+            "component_versions": deps.active_component_versions,
+            "latency_ms": latency_ms,
+            "reply_length": len(state.get("final_reply", "")),
+        }
+        deps.run_tracker.log_run(report)
+        # Milestone 54 (GCP half): the same report, published as a real
+        # Pub/Sub event and consumed by a real, invoked Cloud Function --
+        # see `capstone_event_notifier.py`. Deliberately a second, separate
+        # write path from `run_tracker.log_run` above (not derived from
+        # it), so the event-driven rollup is a genuinely independent proof
+        # that the event path works, not a thin wrapper around the SQLite
+        # write.
+        if deps.event_notifier is not None:
+            deps.event_notifier.notify_turn(report)
         return {}
 
     return _node

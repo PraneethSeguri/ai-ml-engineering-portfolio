@@ -1143,3 +1143,29 @@ verify-before-writing discipline as every other milestone's references.
   flat `src/` modules," and for the exact wording of the "no reachable
   Docker daemon in this sandbox" honesty note this milestone's own
   Dockerfile extends.
+- [AWS docs — "Checking object integrity" (S3 ETag/content-hashing
+  semantics)](https://docs.aws.amazon.com/AmazonS3/latest/userguide/checking-object-integrity.html) —
+  read for Milestone 54 to confirm that a real S3 ETag is MD5-of-the-body
+  only for a non-multipart `PUT` (and not a general-purpose integrity
+  hash for multipart uploads), which is exactly why
+  `capstone_artifact_storage.py` keeps its own explicit SHA-256 record
+  instead of relying on the emulator's ETag as a drop-in substitute.
+- [Google Cloud docs — "Cloud Functions: Write Pub/Sub triggered
+  functions"](https://cloud.google.com/functions/docs/calling/pubsub) —
+  read for Milestone 54 (re-confirming what Milestone 42's own README
+  already documented) to verify the real `CloudEvent.data.message.data`
+  base64-encoding behavior `capstone_event_notifier.py`'s
+  `_aggregate_turn_event` decodes, and that an unhandled exception in a
+  2nd-gen Pub/Sub-triggered function is a real, documented delivery
+  failure (the basis for this module's nack-then-re-raise behavior).
+- Internal: `projects/04-aws-s3-storage-workflow/src/storage.py` (Milestone
+  4/10) and `projects/31-agent-gcp-event-pipeline/src/pubsub_emulator.py` /
+  `cloud_function_emulator.py` (Milestone 31/42) — read directly, then
+  loaded by file path (`importlib.util.spec_from_file_location`) rather
+  than imported via `sys.path`, to confirm each module is fully
+  self-contained (no sibling-module imports within its own project)
+  before reusing it unchanged from `projects/36-capstone-service/src/
+  capstone_artifact_storage.py`/`capstone_event_notifier.py` — the same
+  file-path-loading fix Milestone 48 already established for
+  `registry_rag_tool.py`, applied here pre-emptively to avoid a second
+  `src`-package-name collision.

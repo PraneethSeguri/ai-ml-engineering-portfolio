@@ -757,8 +757,27 @@ Constraints for every milestone:
     `tests/test_service.py` (92/92 in the project; repo-wide: 36
     projects, all green via `python3 scripts/ci_check.py` -- lint clean,
     secret scan clean). *(Done — Day 26 PM)*
-54. [ ] Capstone AWS/GCP integration pass: tie in whichever free-tier/emulated cloud
+54. [x] Capstone AWS/GCP integration pass: tie in whichever free-tier/emulated cloud
     pieces from Phases 1–3 make sense for the capstone's actual architecture.
+    Two real gaps closed, not a cloud service bolted on arbitrarily: (AWS)
+    `capstone_artifact_storage.py` wraps Milestone 4's `S3Storage` engine
+    directly (no network -- same engine, not the HTTP/`S3Client` transport)
+    to back up Project 01's active diagnosis model into an S3-emulated
+    bucket and verify a SHA-256 round trip on every `CapstoneGraphDeps`
+    construction -- closing the gap that Milestone 52's `diagnosis_model`
+    version record was never cross-checked against the real file on disk.
+    (GCP) `capstone_event_notifier.py` reuses Milestone 31/42's Pub/Sub +
+    Cloud Function emulator pair (loaded by file path, the same collision-
+    avoidance fix Milestone 48 established for `registry_rag_tool.py`) so
+    every served turn -- not just the Phase 3 agent's own turns, which is
+    all Milestone 42 ever wired -- publishes a real CloudEvent that a real,
+    invoked Cloud Function aggregates into a durable
+    `reports/capstone_cloud_metrics.json` rollup, a second, independent
+    write path from `CapstoneRunTracker`'s own SQLite log of the same
+    report. Both surfaced at `GET /health` (`artifact_storage`/
+    `cloud_metrics` fields). 24 new tests (116/116 in the project; repo-wide:
+    35 projects, all green via `python3 scripts/ci_check.py` -- lint clean,
+    secret scan clean). *(Done — Day 27 AM)*
 55. [ ] Capstone performance & cost-awareness pass: document (without spending money)
     what a real paid deployment would cost/require, so the user can discuss trade-offs
     in interviews — explicitly labeled as analysis, not an actual paid deployment.

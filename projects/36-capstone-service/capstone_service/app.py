@@ -223,9 +223,23 @@ def create_app(
 
     @app.get("/health")
     def health() -> Response:
+        # Milestone 54: surfaces the AWS half's artifact-backup/
+        # verification status (`capstone_artifact_storage.py`, resolved
+        # once at `CapstoneGraphDeps.__post_init__`) and the GCP half's
+        # cloud-event-driven metrics rollup (`capstone_event_notifier.py`,
+        # updated on every served turn via `record_run_node`) alongside the
+        # existing component-version snapshot -- all three answer the same
+        # kind of question a real `/health` endpoint should: is what's
+        # actually running the thing we think is running, and is it
+        # behaving.
+        cloud_metrics = (
+            graph_deps.event_notifier.metrics.to_dict() if graph_deps.event_notifier is not None else None
+        )
         return jsonify(
             status="ok",
             component_versions=graph_deps.active_component_versions,
+            artifact_storage=graph_deps.artifact_backup_status or None,
+            cloud_metrics=cloud_metrics,
         )
 
     @app.post("/chat")

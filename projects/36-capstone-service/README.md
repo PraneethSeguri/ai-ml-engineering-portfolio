@@ -1,4 +1,4 @@
-# Milestones 47-53 — Capstone Service: Skeleton + Real RAG + Agent/Planning + Classifier Wiring + End-to-End Test Suite + MLOps Pass + Deployment Packaging (`projects/36-capstone-service/`)
+# Milestones 47-54 — Capstone Service: Skeleton + Real RAG + Agent/Planning + Classifier Wiring + End-to-End Test Suite + MLOps Pass + Deployment Packaging + AWS/GCP Integration (`projects/36-capstone-service/`)
 
 ## What this is, in plain language
 
@@ -128,6 +128,31 @@ hit with real `curl` requests over a real localhost socket, not just
 `test_client()`) was verified directly in this sandbox — see "How to run
 it" below.
 
+**Milestone 54 is an AWS/GCP integration pass**, tying two already-built,
+already-tested cloud emulators into the capstone's *own* runtime instead of
+leaving them as side demo scripts nothing downstream ever calls again. The
+**AWS half** (`src/capstone_artifact_storage.py`) answers a real MLOps
+question nothing in this project ever asked before: is the model file
+`DiagnosisTool` actually loaded from disk the one the capstone's own
+versioned-component registry (Milestone 52) *thinks* is active? A new
+`CapstoneArtifactStore`, built on Milestone 4's `S3Storage` engine, backs
+up Project 01's active `.joblib` file into an S3-emulated bucket, records
+an independent SHA-256 alongside it, and verifies the round trip on every
+`CapstoneGraphDeps` construction — surfaced as `GET /health`'s
+`artifact_storage` field. The **GCP half**
+(`src/capstone_event_notifier.py`) answers a different gap: nothing in
+this capstone was *event-driven* about a served turn, even though
+Milestone 31/42 already built and tested exactly that machinery (Pub/Sub +
+a Cloud Function) for the Phase 3 agent project specifically. A new
+`CapstoneEventNotifier` publishes a real, CloudEvent-shaped message for
+every turn `record_run_node` logs, and a real, invoked Cloud Function
+aggregates it into a durable `reports/capstone_cloud_metrics.json` rollup
+— a second, independent proof (alongside `CapstoneRunTracker`'s own SQLite
+write) that the same report was processed correctly, also surfaced at
+`GET /health`. See "Milestone 54: AWS/GCP integration pass" below for the
+full reasoning, including why each module reuses its emulator's *engine*
+directly rather than its HTTP/transport layer.
+
 ## Architecture
 
 ```mermaid
@@ -190,6 +215,51 @@ endpoint (one message in, one reply out) rather than a session-based API
 like Milestone 40's `POST /sessions/<id>/messages` — see "Key design
 decisions" below for why that's an honest, documented scope boundary
 rather than a missing feature.
+
+### Cloud integration (Milestone 54)
+
+```mermaid
+flowchart TB
+    subgraph DEPS["CapstoneGraphDeps (built once per process)"]
+        direction TB
+        POSTINIT["__post_init__\n(resolves component_registry,\nthen the artifact backup check)"]
+        STORE["CapstoneArtifactStore\n(Milestone 4's S3Storage engine,\nno network -- local filesystem only)"]
+        BUCKET[("S3-emulated bucket\ncapstone-diagnosis-models/\n<model>.joblib + <model>.joblib.sha256")]
+        POSTINIT -->|"ensure_diagnosis_model_backed_up(\nresolve_diagnosis_model_local_path())"| STORE
+        STORE <-->|"put/get_object,\nSHA-256 round-trip check"| BUCKET
+        POSTINIT -->|"result -->"| STATUS["deps.artifact_backup_status"]
+    end
+
+    subgraph TURN["Every served turn (record_run_node)"]
+        direction TB
+        REPORT["one turn report\n(route, blocked, tool_ok, latency_ms)"]
+        TRACKER["CapstoneRunTracker.log_run()\n(Milestone 52 -- SQLite + JSONL)"]
+        NOTIFIER["CapstoneEventNotifier.notify_turn()"]
+        TOPIC["Pub/Sub Topic\ncapstone-turn-events\n(Milestone 31/42 engine, in-process)"]
+        SUB["Subscription\n(pull, 1 message)"]
+        FN["CloudFunction\ncapstone_turn_metrics_aggregator\n(real CloudEvent -> base64-decode\n-> fold into CloudMetricsSnapshot)"]
+        METRICS[("reports/capstone_cloud_metrics.json")]
+        REPORT --> TRACKER
+        REPORT --> NOTIFIER
+        NOTIFIER -->|publish| TOPIC --> SUB -->|pull + invoke| FN --> METRICS
+        FN -.->|ack on success,\nnack + re-raise on failure| SUB
+    end
+
+    HEALTH["GET /health"] -->|reads| STATUS
+    HEALTH -->|reads| METRICS
+```
+
+Both halves are deliberately independent of each other and of
+`CapstoneRunTracker`: the artifact-backup check runs once, at
+construction, and answers "is the running model the one we think it is;"
+the event-driven metrics rollup runs on every turn and answers "what has
+this process actually served," computed via a genuinely separate code
+path (Pub/Sub publish -> pull -> Cloud Function invoke -> JSON write) from
+`CapstoneRunTracker`'s own direct SQLite write of the same report — see
+`test_cloud_integration_wiring.py`'s
+`test_a_served_calculate_turn_publishes_a_real_cloud_event`, which asserts
+both paths agree on the same count from two independently-maintained
+stores.
 
 ## Implementation guide
 
@@ -280,6 +350,54 @@ from capstone_run_tracker import CapstoneRunTracker
 tracker = CapstoneRunTracker()
 latest = tracker.get_runs(limit=1)[0]
 print(latest.component_versions)  # {"answer_generator": "v1", "decomposer_openers": "v1", "diagnosis_model": "<run-id>"}
+```
+
+### Inspecting the cloud integration (Milestone 54)
+
+`GET /health` reports both halves directly:
+
+```bash
+curl -s http://127.0.0.1:8010/health | python3 -m json.tool
+```
+
+```json
+{
+  "status": "ok",
+  "component_versions": {"answer_generator": "v1", "decomposer_openers": "v1", "diagnosis_model": "..."},
+  "artifact_storage": {
+    "backend": "s3-emulated (Milestone 4 storage engine)",
+    "bucket": "capstone-diagnosis-models",
+    "key": "logistic_regression.joblib",
+    "local_sha256": "6f2c...",
+    "uploaded_this_call": false,
+    "verified": true,
+    "detail": "round-trip verified: downloaded bytes match the local file's SHA-256"
+  },
+  "cloud_metrics": {
+    "total_events": 87,
+    "blocked_count": 6,
+    "tool_failure_count": 7,
+    "diagnosis_served_count": 16,
+    "runs_by_route": {"calculate": 28, "research_question": 20, "diagnosis_request": 22, "chitchat": 11},
+    "avg_latency_ms": 2.19
+  }
+}
+```
+
+Or inspect the S3-emulated bucket's own on-disk layout directly (it is a
+real, if local, object store — buckets are directories, objects are
+files, and a `.metadata.json` catalog tracks ETags, exactly the structure
+Milestone 4's own `S3Storage` already documents):
+
+```bash
+find reports/s3-artifact-store -type f
+# reports/s3-artifact-store/capstone-diagnosis-models/objects/logistic_regression.joblib
+# reports/s3-artifact-store/capstone-diagnosis-models/objects/logistic_regression.joblib.sha256
+# reports/s3-artifact-store/capstone-diagnosis-models/.metadata.json
+```
+
+```bash
+cat reports/capstone_cloud_metrics.json
 ```
 
 ### Key design decisions and trade-offs
@@ -697,6 +815,94 @@ about proving any one tool's correctness again.
   `tests/test_service.py::test_health_reports_ok_and_component_versions`
   pins.
 
+### Milestone 54: AWS/GCP integration pass — artifact storage + event-driven metrics
+
+- **"Make sense for the capstone's actual architecture" meant finding a
+  real gap, not bolting a cloud service onto an arbitrary spot.** Milestone
+  54's own `ROADMAP.md` line asks to "tie in whichever free-tier/emulated
+  cloud pieces from Phases 1-3 make sense for the capstone's actual
+  architecture" — not "use more cloud services." The two integrations
+  built here were chosen because they close gaps the capstone's *own*
+  prior milestones had already created and left open: Milestone 52
+  introduced a `diagnosis_model` version record with no way to check it
+  against the real file on disk (the AWS half closes that), and Milestone
+  52's `record_run_node` produces a rich per-turn report that nothing
+  reacts to in an event-driven way, even though this repo already built
+  and tested exactly that machinery for a sibling project (the GCP half
+  closes that). A cloud piece that didn't close a real gap — e.g. an SQS
+  queue in front of an already-synchronous, already-rate-limited `/chat`
+  endpoint with no backlog problem to solve — was deliberately left out.
+- **Both modules reuse their emulator's underlying *engine* directly, not
+  its HTTP/transport layer, and that is two different trade-offs for two
+  different reasons, not one blanket shortcut.** For AWS,
+  `capstone_artifact_storage.py` calls `S3Storage` (the filesystem engine)
+  instead of spinning up `S3Client` + a real `werkzeug` socket, because
+  this is a serving node's own startup check with no request-shaped
+  validation to exercise — the HTTP REST surface itself is already
+  thoroughly tested by Milestone 4's own suite, so re-proving it here would
+  be redundant, not more rigorous. For GCP, `capstone_event_notifier.py`
+  calls the Pub/Sub emulator's `Topic`/`Subscription`/`CloudFunction`
+  classes directly because there *is* no separate transport layer to skip
+  — Milestone 31/42's Pub/Sub emulator is already a pure, in-process
+  Python object graph (unlike the S3 emulator, which wraps a real Flask
+  HTTP server), so "go straight at the engine" is simply the only way to
+  use it, not a choice at all.
+- **Loaded by file path, not a `sys.path` package import.** Both Milestone
+  4's `storage.py` and Milestone 31's `pubsub_emulator.py`/
+  `cloud_function_emulator.py` live under a sibling project's own `src/`
+  package — and this project's own `src/` is flat on `sys.path`
+  (`tests/conftest.py`). Adding a second project's root to `sys.path` risks
+  exactly the `src`-package shadowing collision `capstone_graph.py`'s own
+  module docstring already documents hitting for real at Milestone 48
+  (`registry_rag_tool.py`). All three reused modules are fully
+  self-contained (no sibling-module imports within their own project), so
+  `importlib.util.spec_from_file_location` loads each directly by path,
+  cached in `sys.modules`, with zero `sys.path` pollution and zero
+  collision risk — the same fix Milestone 48 already established, applied
+  pre-emptively here instead of discovered the hard way a second time.
+- **The artifact-backup check runs eagerly, at every `CapstoneGraphDeps`
+  construction, not lazily like `conversational_agent`.** Unlike
+  `conversational_agent` (deliberately lazy because building it requires
+  every `rag_tool` passed in, including bare test doubles, to satisfy a
+  real tool-spec contract it may not have), the artifact-backup check costs
+  only a local SHA-256 hash of a small `.joblib` file and a couple of
+  filesystem writes — cheap enough to run unconditionally, the same
+  "eager because it's cheap" reasoning `component_registry` already uses.
+  It is still escape-hatched (`verify_artifact_backup=False`) for a test
+  that wants to isolate `run_tracker`/`event_notifier` wiring without
+  touching the real default bucket at all.
+- **The event-driven metrics rollup is a deliberately independent write
+  path from `CapstoneRunTracker.log_run`, not derived from it.** Both are
+  fed the exact same `report` dict inside `record_run_node`, but one
+  writes straight to SQLite and the other goes through a real publish ->
+  pull -> invoke -> persist cycle. This was a deliberate choice, not an
+  accident of reuse: if `CapstoneEventNotifier` had instead read its
+  numbers back out of `CapstoneRunTracker`, a bug in the tracker's own
+  write path could never be caught by comparing the two — keeping them
+  independent is what lets `test_cloud_integration_wiring.py` assert they
+  agree and have that agreement mean something.
+- **Pub/Sub's ack-deadline/dead-letter machinery is real but unexercised
+  here, documented honestly rather than silently dropped.** Milestone
+  42's own `PubSubEventTrigger` exists for a standalone, asynchronous
+  poller where a handler might not run for a while and a message might
+  need to be dead-lettered after repeated failures. `CapstoneEventNotifier
+  .notify_turn` instead pulls and invokes in the very same call that
+  publishes — the right shape for a synchronous HTTP turn, where there is
+  no separate poller process for a dashboard metric to lag behind — so a
+  message here never has a chance to expire before being pulled, and the
+  dead-letter path genuinely cannot trigger. What *is* kept, because it's
+  real and does apply, is nack-then-re-raise on a handler failure — the
+  same documented GCP behavior Milestone 42's own trigger uses, not
+  silently swallowed.
+- **A real content hash is stored and checked independently of S3's own
+  ETag, deliberately not reused as a drop-in substitute.** A real S3
+  ETag is MD5-of-the-whole-body only for a non-multipart `PUT` — a
+  genuinely different algorithm, and a convention that doesn't generalize
+  to multipart uploads. `CapstoneArtifactStore` stores its own explicit
+  `<key>.sha256` object and checks that, so this module's own correctness
+  claim doesn't quietly depend on an S3 implementation detail holding
+  forever.
+
 ## Interview prep
 
 **Q: Why build a no-op skeleton session before wiring in any real tool?**
@@ -1067,6 +1273,67 @@ environment's restrictions. What I can't claim is that `docker build`
 itself has run end-to-end here — and I say that explicitly in the README
 rather than implying a containerized test passed when it didn't.
 
+**Q: Why did you connect S3 to the model artifact specifically, instead of,
+say, the RAG corpus or the run log?**
+A: Because it was the one versioned component with an actual
+cross-checking gap. Milestone 52 already gave `diagnosis_model` a
+provenance record — which experiment run, which git commit — resolved
+from Project 01's experiment tracker, but nothing had ever verified that
+record against the real bytes the service loads at startup. The RAG
+corpus isn't a single versioned artifact the same way (it's reindexed from
+source documents each cold start), and the run log is already a durable
+store with its own SQLite/JSONL persistence — it doesn't need a second
+backup mechanism. The model file was the one place "is what's running
+really what we think is running" was an open, unanswered question, so
+that's where I put real cloud storage.
+
+**Q: Walk me through what actually happens, end to end, when a diagnosis
+model gets retrained.**
+A: Project 01's training pipeline writes a new `.joblib` file and logs a
+new best run to its experiment tracker. The next time a `CapstoneGraphDeps`
+is constructed, `capstone_component_versions.py` resolves that new run as
+the active `diagnosis_model` version, and
+`capstone_artifact_storage.resolve_diagnosis_model_local_path()` resolves
+to the new file by name. `CapstoneArtifactStore.ensure_diagnosis_model_
+backed_up` computes its SHA-256, finds it doesn't match whatever hash (if
+any) is already recorded for that key in the S3-emulated bucket, uploads
+both the new file and its hash, and reports `uploaded_this_call: true` —
+visible immediately at `/health`. Nothing has to be told "a retrain
+happened"; the hash comparison is what makes the backup self-updating.
+
+**Q: Your event notifier publishes and immediately pulls in the same
+function call. Isn't that just a slower, more roundabout way to call a
+Python function directly?**
+A: Mechanically, yes — and I say so directly in the README rather than
+overselling it as "real async processing." The value isn't speed, it's
+proving the actual Pub/Sub contract: a real CloudEvent envelope gets
+built, the message body really does get base64-encoded and has to be
+decoded on the other side (a genuine, interview-relevant GCP gotcha
+Milestone 42 already documented), and the function is invoked through the
+same `ack`/`nack` semantics a real asynchronous consumer would use —
+nack-then-re-raise on failure is exactly what a real deployed Cloud
+Function triggers on an unhandled exception. If this project later needed
+a real backlog (e.g. batching several turns before aggregating), swapping
+the synchronous pull for Milestone 42's own `PubSubEventTrigger` poller
+would be a small, contained change, because the underlying message
+contract is already the real one.
+
+**Q: How would you productionize either of these two integrations?**
+A: For the S3 half: swap `S3Storage` for `boto3.client("s3", ...)` against
+real AWS S3 (or LocalStack in a CI environment with network access) —
+`CapstoneArtifactStore`'s own public methods (`ensure_diagnosis_model_
+backed_up`) wouldn't need to change at all, since the SHA-256 verification
+logic is independent of which storage engine sits underneath, the same
+"swap the engine, not the caller" seam Milestone 4's own `S3Client` is
+designed around. For the Pub/Sub half: swap the in-process
+`PubSubBackend`/`Topic`/`Subscription` for `google-cloud-pubsub`'s real
+client and point `CapstoneEventNotifier` at Milestone 42's own
+`PubSubEventTrigger` poller running in a separate process or thread,
+rather than pulling synchronously inside the request path — the
+`CloudFunction`'s handler signature (`cloud_event -> None`) is already
+exactly what a real deployed Cloud Function expects, so the aggregation
+logic itself ports over unchanged.
+
 ## Hands-on assignment for you (beginner-friendly, ~15-20 min)
 
 1. Open `src/routing.py` and read the three "priority rule" comments in
@@ -1149,6 +1416,21 @@ rather than implying a containerized test passed when it didn't.
     that a real limitation of IP-based rate limiting, and if so, is it
     this project's bug to fix?
 
-Report back in chat what you found for #1, #2, #4, #6, #9, and #10 —
-that's what gets logged in `LEARNING_VERIFICATION.md` as actually
+12. Run `python3 -m pytest tests/test_capstone_artifact_storage.py::test_a_changed_file_is_re_backed_up_with_a_new_hash -v`,
+    then open that test and `capstone_artifact_storage.py`'s
+    `ensure_diagnosis_model_backed_up`. In your own words, explain exactly
+    what would have to be true for a *second* call with the *same*
+    unchanged file to skip re-uploading, and find the one line in the
+    method that makes that decision.
+13. Start the HTTP service (`PORT=8010 python3 -m capstone_service.wsgi`),
+    send one `/chat` request, then `curl http://127.0.0.1:8010/health`
+    twice in a row. Compare `cloud_metrics.total_events` between the two
+    calls. In one or two sentences, explain why `artifact_storage`'s
+    fields stay the same across both calls while `cloud_metrics` changes
+    — what's different about *when* each one gets computed (hint: compare
+    `CapstoneGraphDeps.__post_init__` to `record_run_node` in
+    `src/capstone_graph.py`).
+
+Report back in chat what you found for #1, #2, #4, #6, #9, #10, #12, and
+#13 — that's what gets logged in `LEARNING_VERIFICATION.md` as actually
 verified by you.
