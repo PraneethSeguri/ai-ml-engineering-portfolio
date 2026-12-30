@@ -170,6 +170,10 @@ Docker actually available — not a code change.)
 integration pass: tie in whichever free-tier/emulated cloud pieces from
 Phases 1–3 make sense for the capstone's actual architecture."
 
+**Commit hashes:** `0004698` (Milestone 53 itself), `7d9e000` (regenerated
+Project 01/04/05 report artifacts, side effect of the repo-wide
+`ci_check.py` run) — both pushed to `origin/main`.
+
 ---
 
 ## 2026-12-29 (AM) — Milestone 52: Capstone MLOps pass (versioning, structured logging, run metadata)
