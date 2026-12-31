@@ -160,6 +160,8 @@ root-user fix flagged above is a candidate for a quick follow-up change
 alongside that session's main work, time permitting, since it's small and
 already fully scoped.
 
+**Commit:** [`f709b8f`](https://github.com/PraneethSeguri/ai-ml-engineering-portfolio/commit/f709b8f) — pushed and verified on `origin/main`.
+
 ---
 
 ## 2026-12-30 (PM) — Milestone 55: Capstone performance & cost-awareness pass
