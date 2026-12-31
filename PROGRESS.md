@@ -183,6 +183,9 @@ security review pass: a checklist of what was/wasn't hardened, documented
 honestly (this is a learning portfolio, not a claim of production-
 readiness).
 
+**Git commit:** `b4f6e0a` — "Milestone 55: capstone performance &
+cost-awareness pass" — pushed to `origin/main`.
+
 ---
 
 ## 2026-12-30 (AM) — Milestone 54: Capstone AWS/GCP integration pass
