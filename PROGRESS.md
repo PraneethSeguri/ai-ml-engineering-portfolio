@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 55 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 56 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,144 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-31 (AM) — Milestone 56: Capstone security review pass
+
+**State check at session start (per the recovery protocol):** repo was
+already checked out at the working directory (`/home/claude/ai-ml-
+engineering-portfolio`); `git checkout main` initially failed because the
+local clone had only fetched the `connectivity-test` ref (same cosmetic
+symptom Milestone 55's own entry documented and warned a future session
+might see again) — `git fetch origin main` pulled down the real `origin/
+main` ref, then `git reset --hard origin/main` landed cleanly on
+`7cb584b` (Milestone 55's "Record Milestone 55 commit hash" commit).
+`PROGRESS.md`'s most recent entry was 2026-12-30 (PM), Milestone 55
+(capstone performance & cost-awareness pass, 119/119 passing in the
+project, commit recorded in that entry). No AM entry existed for today
+(2026-12-31), so this is the AM session, and the next unstarted milestone
+per `ROADMAP.md` is #56. No failed/incomplete prior session to recover —
+Milestone 55's commit and tests were already real and verified.
+
+**Milestone:** #56 on `ROADMAP.md` — "Capstone security review pass:
+checklist of what was/wasn't hardened, documented honestly (this is a
+learning portfolio, not a claim of production-readiness)."
+
+**What was built:**
+- A 14-row security checklist added to `projects/36-capstone-service/
+  README.md`'s new "Security review (Milestone 56)" section, covering:
+  direct/indirect prompt injection, rate limiting, oversized-body
+  rejection, SQL injection, PII-in-logs, error-handling/information
+  disclosure, command injection, CORS, authentication, TLS, secrets
+  management, container hardening, dependency-vulnerability scanning, and
+  classifier input validation. Each row is marked hardened, hardened-
+  with-a-documented-gap, not-applicable, or not-hardened, with a reason —
+  not a bare checkbox.
+- New `projects/36-capstone-service/tests/test_security_review.py` (11
+  tests) — the thing that actually backs the "hardened" rows rather than
+  taking earlier milestones' claims on faith at the capstone's real HTTP
+  integration surface:
+  - `test_raw_message_never_appears_in_logs` /
+    `test_raw_message_never_appears_in_persisted_run_record` — drive a
+    request containing an unmistakable marker string through the real
+    Flask app and confirm it appears in neither the structured log stream
+    nor the SQLite/JSONL run record (re-verifying Milestone 14's PII-free
+    logging design and Milestone 52's run-tracker design, together, at
+    the one place they're both actually reachable from).
+  - `test_unhandled_exception_does_not_leak_a_traceback_over_http` —
+    forces a genuine `RuntimeError` out of `run_capstone_turn` via
+    `monkeypatch` and confirms the HTTP 500 response contains no
+    traceback, exception class name, exception message, or `.py` file
+    path.
+  - `test_get_runs_limit_rejects_sql_injection_payloads` (3 payloads,
+    including a literal `DROP TABLE`) / `test_get_runs_limit_accepts_a_
+    real_integer` — the one hand-built SQL string-interpolation site in
+    the whole project (`CapstoneRunTracker.get_runs(limit=...)`, which
+    does `query += f" LIMIT {int(limit)}"`) is confirmed safe *because*
+    the `int()` cast raises before an adversarial string ever reaches
+    SQLite — confirmed by actually trying it and checking the table
+    survives, not by reading the code and assuming so.
+  - `test_chat_endpoint_requires_no_credentials_at_all` — confirms the
+    documented absence of authentication by driving a real bare request
+    through, rather than only noting it in prose.
+  - `test_no_cors_headers_are_ever_added` — confirms a cross-origin
+    request gets no `Access-Control-Allow-Origin` header.
+  - `test_spoofed_x_forwarded_for_header_does_not_change_the_rate_limit_bucket`
+    — confirms a client can't bypass the rate limiter by spoofing
+    `X-Forwarded-For` today, while documenting that the limiter also
+    doesn't yet trust a real reverse proxy's forwarded-for header (a
+    multi-instance/behind-a-proxy deployment would need `ProxyFix` wired
+    in, which this project does not have).
+  - `test_oversized_request_body_is_rejected_with_413` — drives a real
+    2000-byte body against a real 1000-byte `MAX_CONTENT_LENGTH` and
+    confirms the real 413, not just the config value.
+- Two real gaps found and left open on purpose, each with a written
+  reason rather than being silently skipped or rushed in at the end of
+  the session: **no authentication** anywhere in the project (adding even
+  a shared API key needs a real secret provisioned and kept out of git —
+  this program's standing approval explicitly treats "needs the user's
+  real credentials" as the user's own call, not something to invent and
+  commit here) and **the Dockerfile has no `USER` directive**, so the
+  container runs as root by default (a real, low-risk, well-understood
+  fix — logged as a concrete scoped follow-up for a future session rather
+  than bundled into this review pass untested).
+- Two new Interview-prep Q&As and two new hands-on-assignment questions
+  (#16, #17) added to the README, matching this milestone's own findings
+  (the SQL-injection-safety mechanism, and how to prioritize the two open
+  gaps).
+
+**Real test output** (`python3 -m pytest tests/test_security_review.py -v`,
+run from `projects/36-capstone-service/`):
+
+```
+collected 11 items
+
+tests/test_security_review.py::test_raw_message_never_appears_in_logs PASSED [  9%]
+tests/test_security_review.py::test_raw_message_never_appears_in_persisted_run_record PASSED [ 18%]
+tests/test_security_review.py::test_unhandled_exception_does_not_leak_a_traceback_over_http PASSED [ 27%]
+tests/test_security_review.py::test_get_runs_limit_rejects_sql_injection_payloads[1; DROP TABLE runs; --] PASSED [ 36%]
+tests/test_security_review.py::test_get_runs_limit_rejects_sql_injection_payloads[1 OR 1=1] PASSED [ 45%]
+tests/test_security_review.py::test_get_runs_limit_rejects_sql_injection_payloads['; DELETE FROM runs WHERE '1'='1] PASSED [ 54%]
+tests/test_security_review.py::test_get_runs_limit_accepts_a_real_integer PASSED [ 63%]
+tests/test_security_review.py::test_chat_endpoint_requires_no_credentials_at_all PASSED [ 72%]
+tests/test_security_review.py::test_no_cors_headers_are_ever_added PASSED [ 81%]
+tests/test_security_review.py::test_spoofed_x_forwarded_for_header_does_not_change_the_rate_limit_bucket PASSED [ 90%]
+tests/test_security_review.py::test_oversized_request_body_is_rejected_with_413 PASSED [100%]
+
+11 passed in 0.24s
+```
+
+Full project suite (`python3 -m pytest tests/ -q`): **130 passed** (119
+existing + 11 new), no regressions. Repo-wide `python3 scripts/
+ci_check.py`: **36 projects, 1,527 tests, all green — lint clean, secret
+scan clean** (up from Milestone 55's 35 projects; the count includes this
+session's new test file).
+
+**Skills covered:** security-review methodology for an agentic/RAG
+service (OWASP-style checklist thinking applied honestly, not performed);
+testing for *absence* (PII never appearing in a log/record, a traceback
+never appearing in a response) rather than only testing for presence;
+recognizing and safely verifying the one hand-built SQL-interpolation
+site in a codebase that otherwise uses parameterized queries throughout;
+distinguishing "hardened," "not applicable," and "a documented, scoped
+gap" rather than treating every unaddressed item as equally bad; writing
+down *why* a gap was left open (needs a real secret; needs its own tested
+change) instead of just flagging that it exists.
+
+**Blockers requiring the human owner's action:** real authentication for
+`/chat`/`/health` is intentionally not implemented — closing it for real
+(even a single shared API key) needs a secret provisioned and kept out of
+git, which is the user's own decision to make, per this program's
+standing rule that anything needing real credentials is escalated rather
+than invented here. No other new blockers.
+
+**Tomorrow (next session, PM):** Milestone 57 — full portfolio
+documentation pass (top-level `README.md` rewritten as a portfolio front
+page linking every project with a one-line pitch each). The Dockerfile
+root-user fix flagged above is a candidate for a quick follow-up change
+alongside that session's main work, time permitting, since it's small and
+already fully scoped.
+
+---
 
 ## 2026-12-30 (PM) — Milestone 55: Capstone performance & cost-awareness pass
 

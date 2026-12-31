@@ -1,4 +1,4 @@
-# Milestones 47-55 — Capstone Service: Skeleton + Real RAG + Agent/Planning + Classifier Wiring + End-to-End Test Suite + MLOps Pass + Deployment Packaging + AWS/GCP Integration + Performance & Cost-Awareness Pass (`projects/36-capstone-service/`)
+# Milestones 47-56 — Capstone Service: Skeleton + Real RAG + Agent/Planning + Classifier Wiring + End-to-End Test Suite + MLOps Pass + Deployment Packaging + AWS/GCP Integration + Performance & Cost-Awareness Pass + Security Review (`projects/36-capstone-service/`)
 
 ## What this is, in plain language
 
@@ -1082,6 +1082,51 @@ and holds no shared mutable state a second instance would conflict with),
 not a bigger single instance — the same "scale out, not just up" shape
 Milestone 44's own agent-API load test documented for a sibling project.
 
+### Security review (Milestone 56)
+
+**What this section is, and isn't.** This is a learning portfolio, not a
+claim of production-readiness. The honest goal of a security review pass
+is the same at a startup or a FAANG company: write down, plainly, what was
+actually hardened, what wasn't, and why — so the gap is a documented,
+prioritized decision instead of a silent assumption. Nothing below is new
+defensive *code*; it's a checklist that re-verifies the claims earlier
+milestones already made, at the one place (`capstone_service.app`'s real
+Flask app) where every component's behavior is actually reachable over
+HTTP, plus a handful of checks nothing before this milestone ever tested
+at all. Every "hardened" row below is backed by a real, passing test in
+`tests/test_security_review.py` (11 new tests; see that file's own module
+docstring for why each one exists), not an assertion in prose — this
+review's standard for "hardened" is **a test fails if the property ever
+regresses**, not "I looked at the code and it seemed fine."
+
+| Area | Status | Evidence / reasoning |
+|---|---|---|
+| Direct prompt injection (user message) | **Hardened** | Milestone 43's `scan_text`/`RiskLevel` runs on every turn via `security_gate_node`, before routing — `test_chat_malicious_message_is_blocked_over_http` (existing) confirms this over real HTTP, not just in-process. |
+| Indirect prompt injection (RAG output) | **Hardened** | Milestone 43's `scan_rag_answer`/`sanitize_rag_answer` runs on every `research_question` reply via `audit_output_node`, after generation. Known, documented limit: signature/heuristic-based, not an ML classifier — will not catch every injection (see `injection_detector.py`'s own "What this module is not"). |
+| Rate limiting (abuse / DoS from one client) | **Hardened, with a documented gap** | `RateLimiter` (reused from Project 01, Milestone 12) enforces a real sliding-window budget — confirmed exactly (60 succeeded / 20 rejected) by Milestone 55's load test and re-confirmed per-request by this milestone's own `test_chat_is_rate_limited_per_client` (existing). **Gap:** keyed on `request.remote_addr` with no reverse-proxy trust configuration (no `ProxyFix`, no `X-Forwarded-For` handling) — `test_spoofed_x_forwarded_for_header_does_not_change_the_rate_limit_bucket` (new) confirms a spoofed header can't bypass the limit *today*, but also means a real deployment behind a reverse proxy/load balancer would need `ProxyFix` wired in, or every caller behind that proxy would share one bucket (the proxy's own address). Also in-memory/per-process: a multi-instance deployment would need a shared store (Redis, etc.) for the limit to hold across instances, which this project does not have. |
+| Oversized request bodies | **Hardened** | Flask/Werkzeug's `MAX_CONTENT_LENGTH` rejects an oversized body at the WSGI layer, before it's read into memory — `test_oversized_request_body_is_rejected_with_413` (new) drives a real 2000-byte body against a real 1000-byte limit and confirms the real 413 response, not just the config value. |
+| SQL injection | **Hardened, one site checked** | Every query in `capstone_run_tracker.py` uses `?` placeholders except `get_runs(limit=...)`, which builds `f" LIMIT {int(limit)}"` — safe *because* `int()` raises before a non-integer string ever reaches SQLite. `test_get_runs_limit_rejects_sql_injection_payloads` (new, 3 payloads including a `DROP TABLE`) confirms the cast actually rejects adversarial input and that the table survives. No other hand-built SQL exists anywhere in this project. |
+| PII / sensitive data in logs or persisted records | **Hardened** | Milestone 14's logging design (reused via `service.logging_config`) never logs the raw request body by design, and `CapstoneRunTracker` records only metadata (route, blocked, latency, risk level) — `test_raw_message_never_appears_in_logs` and `test_raw_message_never_appears_in_persisted_run_record` (new) drive a request containing an unmistakable marker string through the real app and confirm it appears in *neither* the structured log stream nor the SQLite/JSONL run record. |
+| Error handling / information disclosure | **Hardened** | The 500 handler returns a flat `{"error": "internal server error"}` regardless of the real exception — `test_unhandled_exception_does_not_leak_a_traceback_over_http` (new) forces a genuine `RuntimeError` out of `run_capstone_turn` and confirms the HTTP response contains no traceback, exception class name, exception message, or `.py` file path. |
+| Command injection | **Hardened (by construction)** | The only `subprocess.run` call reachable from this project (`capstone_run_tracker.get_git_commit_hash`) uses a fixed argv list (`["git", "rev-parse", "HEAD"]`), never `shell=True`, and no user input reaches it — verified by code inspection (grep for `eval`/`exec`/`subprocess`/`shell=True` across this project and every sibling project it imports from), not a test, since there is no reachable path to add adversarial input to. |
+| CORS | **Not applicable / incidentally safe** | No CORS headers are ever added (Flask emits none by default; `flask-cors` is never installed) — `test_no_cors_headers_are_ever_added` (new) confirms a cross-origin request gets no `Access-Control-Allow-Origin` header, so a browser's same-origin policy still protects this API. This is a byproduct of never needing cross-origin browser access, not a deliberate hardening decision — a future milestone adding a browser-based frontend on a different origin would need to add CORS *carefully* (an explicit allow-list, never a blanket `*`), not remove this protection by accident. |
+| **Authentication / authorization** | **Not hardened — explicit, documented gap** | `/chat` and `/health` accept any caller who can reach the port; there is no API key, token, or user concept anywhere in this project or any service it reuses (Project 01's own `/predict` is the same, by the same original Milestone 3 design choice). `test_chat_endpoint_requires_no_credentials_at_all` (new) confirms this rather than merely noting it in prose. **Why this wasn't closed this session:** adding real auth (even a shared API key) would need a secret to be provisioned and kept out of git, which is exactly the kind of "needs the user's real credentials" decision this program's standing approval excludes (see this repo's scheduled-task instructions) — flagged here as a blocker for the user's own call, not silently left out. |
+| **Transport security (TLS)** | **Not hardened — explicit, documented gap, and out of scope for this layer** | This Flask app serves plain HTTP; it has no TLS certificate and isn't meant to terminate TLS itself. In a real deployment this is normally solved *in front of* the app (a load balancer or reverse proxy terminating TLS with a provider-managed certificate — see Milestone 55's cost table, which already prices this at $0 for both AWS Certificate Manager and Google-managed certs), not by the Flask process itself — a real gap for *this sandbox's* bare `python3 -m capstone_service.wsgi` run, but not one this project's own code should try to close, since a hand-rolled TLS setup in application code would be worse practice than the standard reverse-proxy pattern. |
+| **Secrets management** | **Not applicable today** | No API key, database password, or other secret exists anywhere in this project's configuration — there is nothing to leak, and nothing hardcoded (confirmed by `ci_check.py`'s repo-wide secret scan, which stayed clean before and after this milestone's changes). This will change the moment real auth (above) is added — the honest note here is that the *pattern* for that day (a gitignored local env file, documented setup step, no committed secret value) is already established by this program's standing rules, not yet exercised by any real secret in this project. |
+| **Container hardening (Dockerfile)** | **Not hardened — explicit, documented gap** | `Dockerfile` has no `USER` directive, so the container runs as `root` by default — a real (if common-in-tutorials) gap: a compromised process inside the container would have root inside that container's namespace. Fixing it (a non-root `USER` plus matching file ownership for `/app`) is real, low-risk work that simply wasn't done when Milestone 53 wrote the Dockerfile — logged here as a concrete, scoped follow-up rather than deferred indefinitely. Also unverified against a real Docker daemon at all (documented already in Milestone 53's own Dockerfile comment — no daemon is reachable in this sandbox), so this entire row is a static-analysis finding, not a tested one. |
+| **Dependency vulnerability scanning** | **Not hardened — explicit, documented gap** | No `pip-audit`/`safety`/Dependabot-equivalent scan runs anywhere in this repo's `ci_check.py` or CI story — dependency versions are pinned (see `Dockerfile`, `pyproject.toml`) but never checked against a known-CVE database. This sandbox's network access is allowlisted to PyPI/npm/GitHub only, and a real vulnerability-database query wasn't attempted this session; flagged as a real gap for a future milestone (or the user's own CI) to close, not silently skipped. |
+| Classifier input validation (diagnosis route) | **Hardened** | `extract_feature_payload` (Milestone 50) reports exactly which of the 30 required features are missing from a partial payload rather than crashing or guessing a default — tested in `test_diagnosis_tool_wiring.py` (existing); this milestone added no new coverage here since the existing tests already exercise the real adversarial shape (a partial/malformed payload). |
+
+**Net honest read:** the two most actionable gaps for an interviewer to
+hear about plainly are **no authentication** and **the container running
+as root** — both are standard, well-understood fixes (an API-key
+middleware; a Dockerfile `USER` directive) that were deliberately left for
+a future pass rather than rushed in at the end of this one, consistent
+with this program's standing rule to log an honest gap rather than ship a
+shallower version of a milestone. TLS and secrets management are correctly
+out of scope for this layer specifically (TLS belongs at a reverse proxy;
+there are no secrets yet to manage), not gaps in this project's own code.
+
 ## Interview prep
 
 **Q: Why build a no-op skeleton session before wiring in any real tool?**
@@ -1596,6 +1641,41 @@ on its available cores — exactly the situation horizontal scaling (more
 identical, stateless-enough processes sharing the load) addresses, and
 vertical scaling (a bigger single instance) only delays.
 
+**Q: You ran a "security review" but didn't add authentication or fix the
+container running as root. Isn't that just... not doing the security
+review?**
+A: No — a security review's job is to produce an honest, prioritized list
+of what's hardened and what isn't, not to close every gap in one sitting.
+I did harden/re-verify the things that were genuinely testable
+end-to-end today (injection defense, rate limiting, SQL-injection safety
+on the one hand-built query, PII-free logging, no stack-trace leakage, no
+accidental CORS exposure), and for the two gaps I didn't close — no auth,
+and the Dockerfile running as root — I wrote down exactly why: auth needs
+a real secret, which this program's standing rules treat as the user's
+call, not mine to invent and commit; the root-container fix is low-risk
+and could be done today, but I'd rather land it as its own small, tested
+change than bundle an untested Dockerfile edit into a review pass whose
+job was assessment, not remediation. An interviewer asking this is really
+asking "do you know the difference between finding a gap and fixing it
+irresponsibly fast" — and the answer is I'd rather ship the honest list
+than a rushed, unverified fix.
+
+**Q: Walk me through the one SQL-injection-adjacent code path in this
+project and how you actually verified it's safe.**
+A: `CapstoneRunTracker.get_runs(limit=...)` is the only query in the whole
+project that isn't a parameterized `?` placeholder — it does `query += f"
+LIMIT {int(limit)}"`. The safety comes entirely from `int(limit)` running
+*before* the f-string interpolation: if `limit` is anything that isn't a
+real integer — `"1; DROP TABLE runs; --"`, `"1 OR 1=1"` — Python's `int()`
+raises a `ValueError` immediately, and the malformed string never reaches
+SQLite at all. I didn't just read that and trust it — I wrote three
+parametrized tests that actually pass adversarial strings (including a
+literal `DROP TABLE`) into the real public method and assert both that it
+raises and that the table and its one existing row survive afterward.
+That's the difference between "I'm pretty sure this is fine" and "I
+proved this is fine, and it'll fail loudly if someone ever changes `int(limit)`
+to something more permissive."
+
 ## Hands-on assignment for you (beginner-friendly, ~15-20 min)
 
 1. Open `src/routing.py` and read the three "priority rule" comments in
@@ -1705,7 +1785,20 @@ vertical scaling (a bigger single instance) only delays.
     deployment shape (not just "add more servers") for that compute line
     item to need multiplying by more than one instance — ground your
     answer in a specific number from the load-test report, not a guess.
+16. Open `tests/test_security_review.py` and run just
+    `python3 -m pytest tests/test_security_review.py::test_get_runs_limit_rejects_sql_injection_payloads -v`.
+    Then open `capstone_run_tracker.py`'s `get_runs` method and find the
+    exact line that makes the `"1; DROP TABLE runs; --"` payload safe.
+    In one sentence, explain what would happen instead if that line read
+    `query += f" LIMIT {limit}"` (no `int(...)` cast) and you passed that
+    same payload.
+17. Read the Security review (Milestone 56) table above and pick the one
+    row marked "Not hardened." If you were the user deciding what to fix
+    next week, which of the two open gaps (no authentication, or the
+    container running as root) would you prioritize fixing first, and
+    why — in one or two sentences, grounded in what each one would
+    actually expose if this were deployed publicly today.
 
 Report back in chat what you found for #1, #2, #4, #6, #9, #10, #12,
-#13, #14, and #15 — that's what gets logged in `LEARNING_VERIFICATION.md`
-as actually verified by you.
+#13, #14, #15, #16, and #17 — that's what gets logged in
+`LEARNING_VERIFICATION.md` as actually verified by you.

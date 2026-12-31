@@ -797,8 +797,28 @@ Constraints for every milestone:
     after fixing a real parse error). 3 new tests (119/119 in the project; repo-wide:
     35 projects, all green via `python3 scripts/ci_check.py` — lint clean, secret scan
     clean). *(Done — Day 27 PM)*
-56. [ ] Capstone security review pass: checklist of what was/wasn't hardened, documented
+56. [x] Capstone security review pass: checklist of what was/wasn't hardened, documented
     honestly (this is a learning portfolio, not a claim of production-readiness).
+    Added `projects/36-capstone-service/README.md`'s "Security review (Milestone 56)"
+    section: a 14-row checklist (hardened / hardened-with-a-gap / not-applicable /
+    not-hardened), every "hardened" row backed by a real passing test, not prose. New
+    `tests/test_security_review.py` (11 tests): raw user message never reaches a log
+    line or persisted run record (PII-free logging, re-verified at the HTTP layer);
+    an unhandled exception returns a flat error with no traceback/exception name/file
+    path; `CapstoneRunTracker.get_runs(limit=...)` -- the one hand-built SQL
+    interpolation site in the project -- rejects 3 real SQL-injection payloads
+    (`DROP TABLE`, etc.) via its `int(limit)` cast, with the table confirmed to
+    survive; `/chat` needs no credentials; no CORS headers are ever added; a spoofed
+    `X-Forwarded-For` header does not change the rate-limiter's bucket (confirming the
+    limiter isn't bypassable that way, while documenting that it also doesn't trust a
+    real reverse proxy's forwarded-for header yet); an oversized body is rejected with
+    a real 413. Two gaps found and left open on purpose, with reasons written down
+    rather than silently skipped: no authentication anywhere in the project (needs a
+    real secret -- the user's call per this program's standing rules, not invented and
+    committed here) and the Dockerfile has no `USER` directive (runs as root by
+    default) -- both logged as concrete, scoped follow-ups. 130/130 passing in the
+    project (119 existing + 11 new); repo-wide: 36 projects, 1,527 tests, all green via
+    `python3 scripts/ci_check.py` -- lint clean, secret scan clean. *(Done — Day 28 AM)*
 57. [ ] Full portfolio documentation pass: top-level `README.md` rewritten as a portfolio
     front page linking every project with a one-line pitch each.
 58. [ ] Interview-prep consolidation: pull every project's "Interview prep" sections into
