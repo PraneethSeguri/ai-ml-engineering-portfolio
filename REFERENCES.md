@@ -1169,3 +1169,39 @@ verify-before-writing discipline as every other milestone's references.
   file-path-loading fix Milestone 48 already established for
   `registry_rag_tool.py`, applied here pre-emptively to avoid a second
   `src`-package-name collision.
+
+### Milestone 55 — Capstone performance & cost-awareness pass
+- [AWS EC2 On-Demand Pricing](https://aws.amazon.com/ec2/pricing/on-demand/) —
+  source for the `t3.medium` on-demand compute figure in the README's
+  cost table; explicitly flagged there as approximate/subject to change,
+  to be re-verified against this live page before anyone budgets a real
+  deployment.
+- [Google Compute Engine Pricing](https://cloud.google.com/compute/all-pricing) —
+  the GCP equivalent source, for the `e2-medium` figure.
+- [AWS S3 Pricing](https://aws.amazon.com/s3/pricing/) and
+  [Google Cloud Storage Pricing](https://cloud.google.com/storage/pricing) —
+  confirmed per-GB-month storage pricing is low enough that backing up a
+  few-MB `.joblib` file (Milestone 54's own artifact-storage integration)
+  rounds to under $0.01/month, i.e. genuine noise next to the compute
+  line item.
+- [AWS Lambda Pricing](https://aws.amazon.com/lambda/pricing/) and
+  [Google Cloud Functions Pricing](https://cloud.google.com/functions/pricing) —
+  confirmed both providers' free-tier invocation ceilings (roughly 1M and
+  2M free invocations/month respectively) comfortably cover this
+  project's real measured per-turn event-aggregation volume (Milestone
+  54's GCP half), used to justify treating that line item as "within free
+  tier" rather than guessing a dollar figure for it.
+- [Google Cloud Pub/Sub Pricing](https://cloud.google.com/pubsub/pricing) —
+  confirmed the 10 GiB/month free tier comfortably covers this project's
+  small, sub-KB-per-message turn-event volume.
+- Internal: `projects/36-capstone-service/reports/capstone_load_test_report.json`
+  (this session's own output) — every usage-based cost-table line item in
+  the README is sized against these real measured request numbers, not
+  invented traffic figures; re-read directly before writing the cost
+  analysis rather than estimated from memory of running the benchmark.
+- Internal: `projects/33-agent-api-load-test/src/live_server.py`/
+  `metrics.py`/`load_generator.py` (Milestone 44) — read closely, then
+  reused unchanged (`metrics.py`/`load_generator.py`) or adapted
+  (`live_server.py`'s technique, not its code, since its `create_app`
+  call is hardcoded to a different project's app) for this milestone's
+  own `capstone_live_server.py`.

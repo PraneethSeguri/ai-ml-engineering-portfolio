@@ -1,4 +1,4 @@
-# Milestones 47-54 — Capstone Service: Skeleton + Real RAG + Agent/Planning + Classifier Wiring + End-to-End Test Suite + MLOps Pass + Deployment Packaging + AWS/GCP Integration (`projects/36-capstone-service/`)
+# Milestones 47-55 — Capstone Service: Skeleton + Real RAG + Agent/Planning + Classifier Wiring + End-to-End Test Suite + MLOps Pass + Deployment Packaging + AWS/GCP Integration + Performance & Cost-Awareness Pass (`projects/36-capstone-service/`)
 
 ## What this is, in plain language
 
@@ -153,6 +153,31 @@ write) that the same report was processed correctly, also surfaced at
 full reasoning, including why each module reuses its emulator's *engine*
 directly rather than its HTTP/transport layer.
 
+**Milestone 55 is a performance & cost-awareness pass**: real measured
+latency/throughput numbers for the capstone's own HTTP API, under real
+concurrent load, and a documented (not actually spent) estimate of what a
+real paid AWS/GCP deployment would cost, grounded in those numbers rather
+than guessed. A new `CapstoneLiveServer` (`scripts/capstone_live_server.py`)
+runs the real, unmodified Milestone 53 Flask app behind a real Werkzeug
+dev server on a real localhost socket — the same "real sockets, not
+`test_client()`" harness Milestone 44 built for the Phase 3 agent API,
+adapted here for this project's own stateless `/chat` endpoint, with its
+own isolated `CapstoneGraphDeps` (`tmp_path`-backed run tracker,
+`verify_artifact_backup=False`, `event_notifier=None`) so a load test's
+synthetic traffic never pollutes this project's real `reports/` files.
+`scripts/run_capstone_load_test.py` drives all 5 real routes this graph
+can take — `health`, `calculate`, `chitchat`, `diagnosis` (the real
+trained classifier), and `research_question` (the real RAG pipeline, this
+graph's most expensive real per-request compute) — at concurrency
+1/5/10/20, plus a dedicated rate-limit burst scenario at the API's real
+default limit, writing every real measured number to
+`reports/capstone_load_test_report.json` (zero failed requests across
+every scenario in the run this README's numbers are drawn from). See
+"Performance & cost-awareness pass (Milestone 55)" below for the real
+numbers, and "Milestone 55: performance & cost-awareness pass" under
+"Key design decisions" for the cost analysis itself and its honesty
+boundaries.
+
 ## Architecture
 
 ```mermaid
@@ -260,6 +285,48 @@ path (Pub/Sub publish -> pull -> Cloud Function invoke -> JSON write) from
 `test_a_served_calculate_turn_publishes_a_real_cloud_event`, which asserts
 both paths agree on the same count from two independently-maintained
 stores.
+
+### Performance & cost-awareness pass (Milestone 55)
+
+```mermaid
+flowchart TB
+    SCRIPT["scripts/run_capstone_load_test.py"] -->|builds| LIVE["CapstoneLiveServer\n(real Werkzeug dev server,\nreal localhost TCP socket)"]
+    LIVE -->|wraps, with isolated deps| APP["capstone_service.app.create_app()\n(the real, unmodified Milestone 53 Flask app)"]
+    APP -->|same compiled graph\nevery other test exercises| GRAPH["security_gate -> route -> act -> audit_output"]
+
+    subgraph ISOLATION["Isolated CapstoneGraphDeps (never touches real reports/)"]
+        direction TB
+        TMPTRACKER["CapstoneRunTracker\n(tmp_path-backed SQLite + JSONL)"]
+        NOSTORAGE["verify_artifact_backup=False\n(no S3-emulated round trip)"]
+        NONOTIFIER["event_notifier=None\n(no Pub/Sub publish)"]
+    end
+    APP --> ISOLATION
+
+    subgraph LOAD["5 real workloads x concurrency [1, 5, 10, 20]"]
+        direction LR
+        W1["health"]
+        W2["calculate"]
+        W3["chitchat"]
+        W4["diagnosis\n(real classifier)"]
+        W5["research_question\n(real RAG pipeline)"]
+    end
+    SCRIPT -->|requests.Session\nThreadPoolExecutor| LOAD
+    LOAD -->|real HTTP, real latencies| LIVE
+
+    LOAD -->|aggregate --\npercentile, throughput_rps| METRICS["metrics.py\n(reused unchanged from Milestone 44)"]
+    METRICS --> REPORT[("reports/capstone_load_test_report.json")]
+    REPORT -->|grounds| COST["Cost-awareness analysis\n(README, analysis only --\nno real cloud resources provisioned)"]
+```
+
+Every box above is real: a real Flask app, real sockets, real HTTP
+requests from a real `requests.Session`, real wall-clock-timed outcomes
+aggregated by Milestone 44's own `metrics.py` (reused unchanged — the
+percentile math and `LoadTestResult` shape don't care which API they're
+measuring). The only thing this pass does *not* do is spend real money:
+the cost-awareness analysis at the bottom is a documented estimate, not
+an actual paid deployment — see "Milestone 55: performance &
+cost-awareness pass" under "Key design decisions" for the real numbers
+this run produced and exactly what they do and don't support concluding.
 
 ## Implementation guide
 
@@ -398,6 +465,28 @@ find reports/s3-artifact-store -type f
 
 ```bash
 cat reports/capstone_cloud_metrics.json
+```
+
+### Running the load test (Milestone 55)
+
+```bash
+cd projects/36-capstone-service
+python3 scripts/run_capstone_load_test.py
+```
+
+Builds one real, isolated `CapstoneLiveServer` (the real graph — real RAG
+pipeline, real trained classifier — just with run-tracking/artifact-
+backup/event-publishing swapped for isolated no-ops, see the Architecture
+diagram above), fires real concurrent HTTP traffic at it via
+`requests`/`ThreadPoolExecutor`, and writes
+`reports/capstone_load_test_report.json`. Takes a few seconds end to end
+(the whole sweep — 5 workloads x 4 concurrency levels, plus the
+rate-limit scenario — ran in 5.1s real wall-clock time in this sandbox).
+To re-run just the fast correctness tests for this new infrastructure
+(not the full benchmark sweep):
+
+```bash
+python3 -m pytest tests/test_capstone_live_server.py -v
 ```
 
 ### Key design decisions and trade-offs
@@ -903,6 +992,96 @@ about proving any one tool's correctness again.
   claim doesn't quietly depend on an S3 implementation detail holding
   forever.
 
+### Milestone 55: performance & cost-awareness pass — what the real numbers say, and what they don't
+
+**This whole section is analysis, not an actual paid deployment.** No AWS
+or GCP account was created or billed, no cloud resource was provisioned,
+and no money was spent producing it — every dollar figure below is an
+estimate built from public list pricing (approximate, as of this
+project's own training data, which can go stale — verify current numbers
+at `aws.amazon.com/pricing` and `cloud.google.com/pricing` before
+budgeting a real deployment) multiplied against this project's own real,
+measured request numbers (`reports/capstone_load_test_report.json`), not
+invented traffic figures.
+
+**The real measured numbers** (`scripts/run_capstone_load_test.py`, 5
+workloads x concurrency `[1, 5, 10, 20]`, 3 iterations/worker, zero failed
+requests anywhere in the sweep):
+
+| route | concurrency 1 (p50 / rps) | concurrency 20 (p50 / p99 / rps) |
+|---|---|---|
+| `health` (no graph) | 2.9ms / 141.8 | 33.1ms / 43.0ms / 467.2 |
+| `calculate` | 7.0ms / 140.1 | 66.2ms / 246.8ms / 175.9 |
+| `chitchat` | 5.5ms / 176.6 | 49.3ms / 222.9ms / 235.0 |
+| `diagnosis` (real classifier) | 11.4ms / 66.1 | 97.2ms / 289.3ms / 139.8 |
+| `research_question` (real RAG) | 8.2ms / 121.9 | 127.7ms / 317.5ms / 139.2 |
+
+And the dedicated rate-limit scenario (10 workers x 8 iterations = 80 real
+requests against the API's real default 60-requests/60s limit): **60
+succeeded, 20 got a real HTTP 429** — the rate limiter enforces its
+configured budget exactly, not approximately.
+
+**What this does support concluding:** `diagnosis` and `research_question`
+are this graph's two most CPU-expensive real routes (real
+`sklearn.predict_proba` and real TF-IDF/SVD retrieval + generation,
+respectively, vs. `calculate`/`chitchat`'s near-trivial compute) — p50
+latency for both climbs roughly 10-15x from concurrency 1 to 20 while
+`health`'s own p50 only climbs ~11x on pure HTTP/Flask overhead alone,
+meaning a meaningful (if not dominant) share of that growth is real
+request-handling overhead rather than tool compute, and zero requests
+failed even at this sandbox's highest tested concurrency — this is
+queuing/contention on one process's CPU, not a crash or a resource leak.
+
+**What this does *not* support concluding:** a literal
+"requests-per-second on an AWS `t3.medium`" number. This sandbox's own
+CPU allocation is unknown and almost certainly not identical to any named
+real cloud instance type, so these figures are a *directional* signal —
+relative cost between routes, where the bottleneck sits, how the API
+behaves right at its own rate limit — not a guarantee that a real
+`t3.medium` would show exactly 139.2 rps on `research_question`. Real
+production sizing would need the same benchmark re-run on the actual
+target instance type.
+
+**The cost estimate itself**, sized around "one small always-on compute
+instance running this capstone as a single process" (this project's
+actual deployment shape — see `docker-compose.yml`), *not* a
+high-availability multi-instance architecture, since nothing measured
+above shows a single instance saturating under any realistic early-stage
+traffic volume (even `research_question` handled 10 concurrent users
+with zero errors and p50 under 60ms):
+
+| line item | AWS (approx.) | GCP (approx.) | basis |
+|---|---|---|---|
+| Compute (1 small instance, always-on, 2 vCPU/4GiB class) | `t3.medium` ≈ $30/mo | `e2-medium` ≈ $24/mo | on-demand list price; a reserved/committed-use discount would lower this further |
+| Diagnosis-model backup storage (Milestone 54's AWS half; a few MB `.joblib` file) | S3 Standard ≈ $0.023/GB-mo → under $0.01/mo | GCS Standard ≈ $0.020/GB-mo → under $0.01/mo | object is a few MB; storage cost is noise at this size |
+| Turn-event metrics (Milestone 54's GCP half; one small JSON message per served turn) | SQS equivalent: within AWS's 1M-free-requests/mo tier for any realistic early-stage volume | Pub/Sub: within its 10 GiB/mo free tier for any realistic early-stage volume (messages are sub-KB) | this project's own measured traffic (tens of requests/sec at peak test load, not sustained) is far below either free-tier ceiling |
+| Aggregation function invocations (Lambda-style / Cloud Function) | within AWS Lambda's 1M-free-invocations/mo tier | within GCP Cloud Functions' 2M-free-invocations/mo tier | one invocation per served turn; free tier alone covers roughly 1-2M served turns/month |
+| Data egress (JSON replies, a few KB each) | first 100GB/mo typically free, then ~$0.09/GB | first 1GB/mo free (varies by region), then similar | even 1M requests/month of small JSON replies stays well under 10GB |
+| TLS/domain | AWS Certificate Manager: free for ACM-issued certs on AWS-fronted endpoints | Google-managed certs: free | neither requires a paid certificate |
+| **Estimated total (single-instance, early-stage traffic)** | **≈ $30-35/month** | **≈ $24-30/month** | compute dominates; every other line item rounds to near-zero at this traffic volume |
+
+**Not included, by design, because this capstone doesn't use it today:** a
+managed vector database. Milestone 17's own vector index
+(`projects/07-vector-db-chunks/`) is self-hosted (SQLite-backed), so there
+is no Pinecone/managed-pgvector line item to estimate for the
+architecture as it actually exists — if a future milestone swapped in a
+managed vector DB, that would add its own (often free-tier-eligible at
+this corpus's small scale) line item, documented then, not guessed at
+here.
+
+**Scaling trigger, grounded in the real numbers above, not a guess:** the
+measured p99 for `research_question`/`diagnosis` already roughly triples
+between concurrency 10 and 20 while the error rate stays at zero — the
+honest reading is "this single process is approaching its own CPU
+ceiling, not failing," so the natural next step if real sustained traffic
+needed to exceed roughly 100-140 req/s on those two routes specifically
+would be horizontal scaling (more identical instances behind a load
+balancer, each with its own in-memory RAG pipeline and loaded model —
+this project's own `CapstoneGraphDeps` is already built once per process
+and holds no shared mutable state a second instance would conflict with),
+not a bigger single instance — the same "scale out, not just up" shape
+Milestone 44's own agent-API load test documented for a sibling project.
+
 ## Interview prep
 
 **Q: Why build a no-op skeleton session before wiring in any real tool?**
@@ -1334,6 +1513,89 @@ rather than pulling synchronously inside the request path — the
 exactly what a real deployed Cloud Function expects, so the aggregation
 logic itself ports over unchanged.
 
+**Q: Why build a whole second `LiveServer`-style harness for Milestone 55
+instead of just reusing Milestone 44's `live_server.py` directly?**
+A: Its *shape* is reused completely unchanged — the free-port pick, the
+real Werkzeug dev server in a background thread, the socket-polling
+readiness check are all the identical technique, and `metrics.py`/
+`load_generator.py` themselves are imported unmodified from
+`projects/33-agent-api-load-test/src/`, not copy-pasted. What couldn't be
+reused directly is the one line that's genuinely app-specific:
+Milestone 44's `live_server.py` hardcodes `from agent_api_app import
+create_app`, and that app's `create_app(tools=...)` signature doesn't
+match this project's own `create_app(deps=..., rate_limit_max_requests=
+...)`. Rather than bend one project's harness to fit a different app's
+constructor, `capstone_live_server.py` is this project's own thin
+adapter around the same proven technique — the same "reuse the pattern,
+not a forced one-size-fits-all abstraction" judgment call this repo
+already makes elsewhere (e.g. `capstone_service`'s own package rename
+instead of patching around a collision).
+
+**Q: Your load test's own `CapstoneGraphDeps` skips the artifact-backup
+check and the event notifier. Doesn't that mean you're not really
+benchmarking the production app?**
+A: It means I'm benchmarking the production *graph and HTTP layer*
+without letting a load test's synthetic traffic corrupt the production
+*side-effect files* — a deliberate, documented trade-off, not an
+oversight. `verify_artifact_backup`/`event_notifier` are both one-time-
+or per-turn I/O against this project's real on-disk `reports/` files;
+skipping them removes a roughly constant per-turn cost from every
+measurement (so the real routes' numbers aren't inflated by writes a
+load test has no business making hundreds of times), while leaving every
+CPU-bound thing actually worth measuring — real RAG retrieval, real
+classifier inference, real routing, real security scanning — completely
+untouched. `test_capstone_live_server.py`'s own
+`test_live_server_never_touches_the_real_on_disk_report_files` is the
+test that keeps this honest: it asserts the real `reports/
+capstone_runs.db`/`.jsonl`/`capstone_cloud_metrics.json` files' mtimes
+are bit-for-bit unchanged after firing real traffic through all 5
+workloads.
+
+**Q: Walk me through why `diagnosis` and `research_question` are slower
+than `calculate`/`chitchat` under load, in terms of what's actually
+happening in the process.**
+A: `calculate`/`chitchat` do essentially no real compute after routing —
+`calculate` evaluates a short arithmetic expression, `chitchat` returns a
+fixed string — so their latency under concurrency is almost entirely
+Flask/Werkzeug/rate-limiter overhead (which is exactly what the `health`
+baseline isolates). `diagnosis` runs a real `sklearn` model's
+`predict_proba` over 30 real features; `research_question` runs a real
+TF-IDF/SVD embedding + retrieval + extractive-generation pipeline plus an
+independent output-guardrail scan. Both are genuine CPU work competing
+for the same process's CPU time under Werkzeug's `threaded=True` dev
+server, which is why their p50/p99 both grow faster with concurrency than
+`health`'s or `calculate`'s — the report's own numbers show this directly
+rather than needing to be asserted in prose.
+
+**Q: You estimated AWS/GCP costs without ever provisioning anything. How
+do you know those numbers are trustworthy, and what would you tell an
+interviewer who's skeptical?**
+A: I'd tell them exactly what I told the README: the compute figures are
+public on-demand list prices (which can and do change, and which I'd
+re-verify against the provider's live pricing page before anyone actually
+budgeted this), and every usage-based line item (storage, function
+invocations, Pub/Sub, egress) is sized against this project's own real,
+measured request volumes from `capstone_load_test_report.json` — not a
+number I invented to make the total look good. What I can't claim is that
+I've verified real AWS/GCP billing behavior end to end (free-tier edge
+cases, regional price differences, a provider's own minimum billing
+increments) — I'd say that plainly rather than presenting a spreadsheet
+estimate as a quote.
+
+**Q: Your scaling recommendation is "scale out, not up." What measured
+evidence actually supports that, specifically?**
+A: The error rate: it stayed at exactly zero across every single scenario
+at every concurrency level tested, including the two most expensive
+routes at concurrency 20. If this were a capacity *failure* (connection
+refusals, timeouts, 500s), that would argue for a bigger single instance
+first — fix the failure, then worry about cost. Instead what grows is
+latency alone (p99 roughly tripling from concurrency 10 to 20 on
+`diagnosis`/`research_question`), which is the signature of one process's
+CPU queuing up more concurrent real compute than it can run in parallel
+on its available cores — exactly the situation horizontal scaling (more
+identical, stateless-enough processes sharing the load) addresses, and
+vertical scaling (a bigger single instance) only delays.
+
 ## Hands-on assignment for you (beginner-friendly, ~15-20 min)
 
 1. Open `src/routing.py` and read the three "priority rule" comments in
@@ -1430,7 +1692,20 @@ logic itself ports over unchanged.
     — what's different about *when* each one gets computed (hint: compare
     `CapstoneGraphDeps.__post_init__` to `record_run_node` in
     `src/capstone_graph.py`).
+14. Run `python3 scripts/run_capstone_load_test.py` yourself and open the
+    resulting `reports/capstone_load_test_report.json`. Find the
+    `research_question` entry at `concurrency: 20` and compare its
+    `latency_ms.p50` to its `latency_ms.p99`. In your own words, explain
+    why that gap is much bigger than the same gap for `health` at the
+    same concurrency — what is the server actually spending that extra
+    time doing?
+15. Open the README's cost-estimate table above and find the line that
+    estimates compute cost. Without looking anything up, say in one or
+    two sentences what would have to change about this project's real
+    deployment shape (not just "add more servers") for that compute line
+    item to need multiplying by more than one instance — ground your
+    answer in a specific number from the load-test report, not a guess.
 
-Report back in chat what you found for #1, #2, #4, #6, #9, #10, #12, and
-#13 — that's what gets logged in `LEARNING_VERIFICATION.md` as actually
-verified by you.
+Report back in chat what you found for #1, #2, #4, #6, #9, #10, #12,
+#13, #14, and #15 — that's what gets logged in `LEARNING_VERIFICATION.md`
+as actually verified by you.

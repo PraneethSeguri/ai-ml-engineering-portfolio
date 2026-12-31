@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 54 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 55 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,167 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2026-12-30 (PM) — Milestone 55: Capstone performance & cost-awareness pass
+
+**State check at session start (per the recovery protocol):** cloned
+fresh into `/home/claude/ai-ml-engineering-portfolio` (the clone was
+initially shallow/stale — `git branch -a` showed only
+`connectivity-test` with a single commit; `git fetch origin --prune`
+pulled down the real `origin/main` ref with the full history, then
+`git checkout main && git pull origin main` landed on the real latest
+commit, `5253551` — recorded here in case a future session's first clone
+attempt shows the same symptom and wonders whether history was lost: it
+was not, the ref just hadn't been fetched yet). `PROGRESS.md`'s most
+recent entry was today (2026-12-30, AM), Milestone 54 (capstone AWS/GCP
+integration pass, 116/116 passing, commit `8a73222`). So this is the PM
+session, and the next unstarted milestone per `ROADMAP.md` is #55. No
+failed/incomplete prior session to recover — Milestone 54's commit and
+tests were already real and verified.
+
+**Milestone:** #55 on `ROADMAP.md` — "Capstone performance & cost-awareness
+pass: document (without spending money) what a real paid deployment would
+cost/require, so the user can discuss trade-offs in interviews —
+explicitly labeled as analysis, not an actual paid deployment."
+
+**What was built** (`projects/36-capstone-service/scripts/`):
+- `capstone_live_server.py` — a `CapstoneLiveServer` context manager:
+  the real, unmodified Milestone 53 `capstone_service.app.create_app()`
+  behind a real Werkzeug dev server on a real localhost TCP socket (the
+  same real-socket technique Milestone 44 built for the Phase 3 agent
+  API, adapted to this project's own `create_app(deps=..., rate_limit_
+  max_requests=...)` signature rather than Milestone 44's `create_app
+  (tools=...)`). Built with its own isolated `CapstoneGraphDeps` (a
+  `tmp_path`-backed `CapstoneRunTracker`, `verify_artifact_backup=False`,
+  `event_notifier=None`) so firing hundreds of real benchmark requests
+  never pollutes this project's real on-disk `reports/capstone_runs.db`/
+  `.jsonl`/`capstone_cloud_metrics.json` files — a new, dedicated test
+  (`test_live_server_never_touches_the_real_on_disk_report_files`)
+  asserts those three files' mtimes are bit-for-bit unchanged after a
+  real multi-route benchmark run through the live server.
+- `capstone_load_scenarios.py` — 5 real workloads, one per route this
+  graph can take (`health`, `calculate`, `chitchat`, `diagnosis`,
+  `research_question`), built on Milestone 44's own `timed_request`/
+  `RequestOutcome` (imported unchanged from
+  `projects/33-agent-api-load-test/src/`). Every message is reused from
+  this project's own existing tests, not invented for the benchmark:
+  the exact calculate/chitchat strings `test_capstone_graph.py` already
+  asserts route correctly, the exact two research questions
+  `test_research_question_rag_wiring.py` already proves produce real,
+  differing cited answers, and the exact benign ground-truth Breast
+  Cancer Wisconsin feature row `test_diagnosis_tool_wiring.py` uses.
+- `run_capstone_load_test.py` — runs all 5 workloads at concurrency
+  `[1, 5, 10, 20]` (3 iterations/worker), plus a dedicated rate-limit
+  burst scenario at the API's real default 60-requests/60s limit, and
+  writes `reports/capstone_load_test_report.json`. Concurrency levels
+  are capped lower than Milestone 44's own `[1, 5, 10, 25, 50]`
+  deliberately: `diagnosis`/`research_question` do real, synchronous,
+  CPU-bound compute (a real `sklearn.predict_proba`, real TF-IDF/SVD
+  retrieval+generation) rather than Milestone 44's mostly I/O-bound tool
+  calls, so this sandbox's CPU saturates at a lower concurrency — the
+  report's own numbers show this directly rather than needing a higher
+  ceiling to prove a point.
+
+**Real measured numbers** (zero failed requests across every scenario):
+at concurrency 20, `health` sustained 467.2 rps (p50 33.1ms), `calculate`
+175.9 rps (p50 66.2ms), `chitchat` 235.0 rps (p50 49.3ms), `diagnosis`
+(real classifier) 139.8 rps (p50 97.2ms, p99 289.3ms), `research_question`
+(real RAG pipeline) 139.2 rps (p50 127.7ms, p99 317.5ms). The dedicated
+rate-limit scenario (80 real requests against a real 60/60s limit): 60
+succeeded, 20 got a real HTTP 429 — the limiter enforces its configured
+budget exactly.
+
+**The cost-awareness analysis** (`projects/36-capstone-service/README.md`'s
+new "Milestone 55" section under "Key design decisions") is explicitly
+labeled, repeatedly, as analysis only — no AWS/GCP account was created,
+no cloud resource was provisioned, no money was spent. It sizes one
+small always-on compute instance (this project's actual single-process
+deployment shape) against public on-demand list pricing (`t3.medium` ≈
+$30/mo AWS, `e2-medium` ≈ $24/mo GCP), with every usage-based line item
+(S3/GCS storage, Lambda/Cloud Function invocations, Pub/Sub, egress)
+sized against this session's own real measured request volumes rather
+than invented traffic figures — most of those line items round to near-
+zero because the measured traffic (tens of requests/sec at peak test
+load) is well inside each provider's free tier. The README is explicit
+about what the measured numbers do and don't support concluding: they're
+a directional signal (which routes are expensive, where the bottleneck
+sits, exact rate-limit behavior), not a literal prediction for a named
+real instance type, since this sandbox's own CPU allocation isn't known
+to match any specific cloud instance. The scaling recommendation ("scale
+out, not up") is grounded in the measured data too: the error rate stayed
+at exactly zero through concurrency 20 while p99 latency alone grew —
+the signature of CPU queuing on one process, which horizontal scaling
+addresses and a bigger single instance only delays.
+
+**Real test output** (`python3 -m pytest tests/ -v`, run from
+`projects/36-capstone-service/`, 119 tests total — the original 116 plus
+3 new in `test_capstone_live_server.py`):
+```
+119 passed in 3.75s
+```
+Key new assertions: the live server really starts and serves real `GET
+/health` over real HTTP (and the response's `artifact_storage`/
+`cloud_metrics` fields really are `null`, proving the isolation flags
+took effect); firing all 5 real workloads through the live server leaves
+the three real on-disk `reports/` files' mtimes completely unchanged;
+each of the 5 scenario workloads produces a real, route-specific
+successful outcome (not just an `ok` status code) — the calculate route's
+real `"12 * 4 + 7 = 55"` reply, two real differing research-question
+outcomes, a real diagnosis outcome.
+
+**Repo-wide verification** (`python3 scripts/ci_check.py` from the repo
+root): 35 projects, every one green — lint clean, secret scan clean,
+project 36 now at 119/119 passing (up from 116/116). Also manually
+verified: all 4 Mermaid diagrams in `projects/36-capstone-service/
+README.md` (the 3 pre-existing ones plus this milestone's new
+"Performance & cost-awareness pass" diagram) render cleanly via `mmdc`.
+
+**A real mermaid-syntax bug hit and fixed, not just anticipated:** the
+first draft of the new architecture diagram used an edge label
+containing parentheses (`aggregate\n(percentile, throughput_rps)`),
+which `mmdc` rejected with a real parse error (`Expecting ... got 'PS'`)
+— mermaid's flowchart edge-label grammar doesn't accept raw parentheses
+the way node-label text does. Fixed by rewording the label to avoid
+parentheses entirely, then re-rendered to confirm — the same "verify the
+diagram actually renders, don't just eyeball the syntax" discipline
+Milestone 46's own design-doc diagram check already established for this
+repo.
+
+**Skills covered:** adapting a proven load-test harness (real sockets,
+real `ThreadPoolExecutor`-driven concurrent HTTP, percentile/throughput
+math) to a second, differently-shaped app rather than forcing a single
+hardcoded abstraction to fit both; isolating a benchmark's side effects
+from a project's real on-disk state and proving that isolation with a
+dedicated test rather than just asserting it in a docstring; reading
+latency/error-rate curves under concurrency to tell "CPU queuing, not
+failing" apart from a genuine capacity ceiling; building a cost estimate
+from real measured traffic and public list pricing while being explicit,
+in writing, about exactly what that estimate can and can't support
+concluding; the "scale out vs. scale up" decision and what evidence
+actually justifies each; debugging and fixing a real Mermaid parse error.
+
+**Blockers requiring the human owner's action:** none new today. Same
+standing constraint as every prior cost-adjacent milestone: this sandbox
+has no outbound network access to real AWS/GCP billing APIs or pricing
+endpoints, so the dollar figures above are sourced from this project's
+own training-data knowledge of public list pricing (explicitly flagged in
+the README as approximate and in need of re-verification against the
+providers' live pricing pages before anyone budgets a real deployment) —
+not fetched live.
+
+**Combined daily summary (AM + PM, 2026-12-30):** AM session completed
+Milestone 54 (AWS/GCP integration pass — artifact storage + event-driven
+metrics, 116/116 tests, commit `8a73222`). PM session (this entry)
+completed Milestone 55 (performance & cost-awareness pass, 119/119
+tests). Two real milestones completed today, as the accelerated schedule
+targets; 55/60 total milestones now complete.
+
+**Tomorrow (next session, AM 2026-12-31):** Milestone 56 — capstone
+security review pass: a checklist of what was/wasn't hardened, documented
+honestly (this is a learning portfolio, not a claim of production-
+readiness).
+
+---
 
 ## 2026-12-30 (AM) — Milestone 54: Capstone AWS/GCP integration pass
 

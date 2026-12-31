@@ -778,9 +778,25 @@ Constraints for every milestone:
     `cloud_metrics` fields). 24 new tests (116/116 in the project; repo-wide:
     35 projects, all green via `python3 scripts/ci_check.py` -- lint clean,
     secret scan clean). *(Done — Day 27 AM)*
-55. [ ] Capstone performance & cost-awareness pass: document (without spending money)
+55. [x] Capstone performance & cost-awareness pass: document (without spending money)
     what a real paid deployment would cost/require, so the user can discuss trade-offs
     in interviews — explicitly labeled as analysis, not an actual paid deployment.
+    Built `CapstoneLiveServer` (real Werkzeug dev server, real localhost socket,
+    adapted from Milestone 44's `live_server.py` to this project's own `create_app`
+    signature) with an isolated `CapstoneGraphDeps` (tmp-backed run tracker,
+    `verify_artifact_backup=False`, `event_notifier=None`) so benchmark traffic never
+    pollutes real on-disk reports. Ran all 5 real routes (health/calculate/chitchat/
+    diagnosis/research_question) at concurrency 1/5/10/20 plus a dedicated rate-limit
+    burst scenario — zero failed requests anywhere, real default rate limit (60/60s)
+    enforced exactly (60 succeeded, 20 got real HTTP 429). Cost estimate (one small
+    always-on instance: `t3.medium` ≈ $30/mo AWS, `e2-medium` ≈ $24/mo GCP, every
+    usage-based line item sized against this session's own real measured traffic)
+    explicitly labeled analysis-only throughout — no cloud account created, no
+    resource provisioned, no money spent. See `projects/36-capstone-service/README.md`'s
+    "Milestone 55" sections (3 new, real Mermaid diagram verified to render via `mmdc`
+    after fixing a real parse error). 3 new tests (119/119 in the project; repo-wide:
+    35 projects, all green via `python3 scripts/ci_check.py` — lint clean, secret scan
+    clean). *(Done — Day 27 PM)*
 56. [ ] Capstone security review pass: checklist of what was/wasn't hardened, documented
     honestly (this is a learning portfolio, not a claim of production-readiness).
 57. [ ] Full portfolio documentation pass: top-level `README.md` rewritten as a portfolio
