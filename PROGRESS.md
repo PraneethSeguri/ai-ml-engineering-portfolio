@@ -98,6 +98,9 @@ handled correctly by checking `git branch -a`/`ls` before trusting an existing d
 pull every project's existing "Interview prep" section into one `INTERVIEW_PREP.md` the
 user can study from end to end, in the same phase order as the new `README.md`.
 
+**Commit:** `2412257` — "Milestone 57: full portfolio documentation pass (README
+rewrite)", pushed to `origin/main` and confirmed via `git log`.
+
 ---
 
 ## 2026-12-31 (AM) — Milestone 56: Capstone security review pass
