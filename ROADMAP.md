@@ -819,8 +819,15 @@ Constraints for every milestone:
     default) -- both logged as concrete, scoped follow-ups. 130/130 passing in the
     project (119 existing + 11 new); repo-wide: 36 projects, 1,527 tests, all green via
     `python3 scripts/ci_check.py` -- lint clean, secret scan clean. *(Done — Day 28 AM)*
-57. [ ] Full portfolio documentation pass: top-level `README.md` rewritten as a portfolio
-    front page linking every project with a one-line pitch each.
+57. [x] Full portfolio documentation pass: top-level `README.md` rewritten as a portfolio
+    front page linking every project with a one-line pitch each. New `README.md`:
+    a "Where to start" section for a first-time reader, a `projects/` link list
+    organized by phase (Phase 1-4, 36 projects total, each a one-line pitch plus a
+    relative link to its own README), a "What's left (Milestones 57-60)" section, and
+    an updated "Automation" section reflecting the twice-daily schedule. Repo-wide
+    `python3 scripts/ci_check.py` re-run before writing this entry to confirm the real
+    count cited in the new README (36 projects, 1,527 tests, all passing, lint clean,
+    secret scan clean) rather than copying a number from memory. *(Done — Day 28 PM)*
 58. [ ] Interview-prep consolidation: pull every project's "Interview prep" sections into
     one `INTERVIEW_PREP.md` the user can actually study from end to end.
 59. [ ] Final test sweep: re-run every project's test suite from a clean clone to confirm
