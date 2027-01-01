@@ -114,6 +114,10 @@ Report back in chat what you found for #2 and #3 — that's what gets logged in
 
 **Blockers requiring the human owner's action:** none new today.
 
+**Git commits this session:** `3f2927d` (report-artifact regeneration side effect) and
+`9d99fdf` (Milestone 58 itself: `INTERVIEW_PREP.md` + `scripts/build_interview_prep.py`
++ doc updates), both pushed to `origin/main`.
+
 **Tomorrow:** Milestone 59 — final test sweep: re-run every project's test suite from a
 clean clone to confirm nothing has silently broken, fixing anything that has before
 Milestone 60's retrospective.
