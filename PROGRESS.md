@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 57 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 58 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,102 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2027-01-01 (AM) — Milestone 58: Interview-prep consolidation
+
+**State check at session start (per the recovery protocol):** fresh `git clone` of
+`PraneethSeguri/ai-ml-engineering-portfolio` into `/home/claude/ai-ml-engineering-
+portfolio`, `git checkout main && git pull origin main` landed cleanly on `947db97`
+("Log Milestone 57 hands-on assignment in LEARNING_VERIFICATION.md"), confirming
+yesterday's PM entry (Milestone 57, full portfolio documentation pass) was already real,
+complete, and pushed. `git status` was clean, no uncommitted work. No failed/incomplete
+prior session to recover. `PROGRESS.md` showed no AM entry yet for today (this firing
+is at ~7:13 AM Central, i.e. 13:13 UTC on 2027-01-01), so this is the AM session, and
+the next unstarted milestone per `ROADMAP.md` is #58.
+
+**Milestone:** #58 on `ROADMAP.md` — "Interview-prep consolidation: pull every project's
+'Interview prep' sections into one `INTERVIEW_PREP.md` the user can actually study from
+end to end."
+
+**What was built:**
+- Re-ran `python3 scripts/ci_check.py` repo-wide *before* touching anything, to confirm
+  the starting state was exactly as clean as the last session left it, not assumed: 35
+  projects, 1,527 tests, all passing, lint clean, secret scan clean — identical to the
+  Milestone 57 numbers, since no project code changed between sessions.
+- Wrote `scripts/build_interview_prep.py`: parses every project README's own heading
+  structure (tracking Markdown heading levels, skipping anything inside fenced code
+  blocks so a `#` in a code sample isn't mistaken for a heading), finds every heading
+  whose text matches "interview prep" case-insensitively, and extracts that heading's
+  content up to the next heading of the same or a shallower level. This is a parse of
+  the real files, not a hand-curated copy-paste, so it would pick up a future project's
+  interview-prep section automatically on a re-run.
+- Discovered along the way that two projects — `01-classical-ml-pipeline` (8 sections,
+  one per milestone folded into that project across M3–M15) and `09-rag-pipeline`
+  (2 sections, one per milestone, M19 and M20) — have more than one "Interview prep"
+  section in a single README, because later milestones extended those project folders
+  rather than creating new ones. The script handles this by keeping every section found,
+  labeled with its enclosing milestone heading where that differs from the project's own
+  title, rather than silently keeping only the first or last.
+- Generated `INTERVIEW_PREP.md`: a table of contents grouped by the same three phases
+  `README.md` and `ROADMAP.md` use, with GitHub-style anchor links to each project's
+  section, followed by every project's Interview-prep content in project order (01
+  through 36). Every Q&A pair is copied verbatim from its source README — nothing here
+  is newly written or paraphrased for this pass, so the "in the user's own future voice"
+  bar every project's README already met is inherited unchanged, not re-done.
+- Verified coverage directly: all 36 project READMEs have at least one "Interview prep"
+  heading (none missing — a genuine risk, since earlier milestones' READMEs weren't all
+  written from one shared template), 44 sections total, ~190 real `**Q:` lines counted
+  programmatically from the generated file (not eyeballed).
+- Updated `README.md` (Milestones-completed counter to 58/60, the "Where to start" and
+  "How this repo is organized" sections to point at `INTERVIEW_PREP.md`, and "What's
+  left" split into a new "Done: Milestones 57–58" section) and `ROADMAP.md` (`#58`
+  checked off with this summary).
+
+**Real test/verification output:**
+- `python3 scripts/ci_check.py` (run twice — once before this milestone's changes to
+  confirm the clean starting state, once after to confirm nothing broke): both runs
+  report **35 projects, 1,527 tests, all passing, lint clean, secret scan clean**
+  (unchanged, as expected — this milestone only added Markdown and one standalone
+  script, no project code touched).
+- `flake8 --max-line-length=100 scripts/build_interview_prep.py`: clean, no warnings.
+- `python3 scripts/secret_scan.py` over the new files: clean — no credential-shaped
+  strings found.
+- Script's own summary output on the real run that produced the committed
+  `INTERVIEW_PREP.md`: `Projects: 36, interview-prep sections: 44, approx Q&A pairs: 190`
+  — no `WARNING: no Interview prep section found for: ...` line, confirming full
+  coverage.
+
+**Skills covered:** Markdown/heading-structure parsing as a practical text-processing
+task (not a toy regex), building a small reusable repo-tooling script rather than a
+one-off manual edit, portfolio/documentation consolidation as its own deliverable
+(distinct from the underlying technical work), keeping generated documentation
+regenerable rather than letting a hand-copied summary drift out of sync with its
+sources.
+
+**Hands-on assignment for you (beginner-friendly, ~15-20 min):**
+1. Open `INTERVIEW_PREP.md` at the repo root and click through two or three entries in
+   the table of contents — confirm the anchor links actually jump to the right project
+   section on GitHub (anchor generation is a common source of silent breakage; this is
+   the real way to check it, not just reading the script).
+2. Pick one project whose Interview prep section you haven't looked at recently (e.g.
+   `17-vector-db-deep-dive` or `28-model-prompt-registry`) and read its Q&A there. Write
+   one sentence on whether you could answer that project's top question yourself,
+   in your own words, without looking at the model answer first.
+3. Run `python3 scripts/build_interview_prep.py` yourself from the repo root and confirm
+   you get the same summary line (`Projects: 36, interview-prep sections: 44, approx
+   Q&A pairs: 190`) and that `git diff INTERVIEW_PREP.md` shows no changes — that's your
+   own proof the file really is reproducible from the project READMEs, not hand-edited.
+
+Report back in chat what you found for #2 and #3 — that's what gets logged in
+`LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today.
+
+**Tomorrow:** Milestone 59 — final test sweep: re-run every project's test suite from a
+clean clone to confirm nothing has silently broken, fixing anything that has before
+Milestone 60's retrospective.
+
+---
 
 ## 2026-12-31 (PM) — Milestone 57: Full portfolio documentation pass
 

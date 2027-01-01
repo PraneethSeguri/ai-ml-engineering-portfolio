@@ -1205,3 +1205,16 @@ verify-before-writing discipline as every other milestone's references.
   (`live_server.py`'s technique, not its code, since its `create_app`
   call is hardcoded to a different project's app) for this milestone's
   own `capstone_live_server.py`.
+
+## 2027-01-01 (AM) — Milestone 58 (Interview-prep consolidation)
+
+- [GitHub: Markdown heading anchors (github-slugger behavior)](https://github.com/Flet/github-slugger) —
+  reference for how GitHub derives a heading's `#anchor` link (lowercase,
+  strip punctuation except hyphens/underscores, spaces to hyphens, dedupe
+  repeats with a `-1`/`-2` suffix). Used to write `scripts/build_interview_prep.py`'s
+  `slugify`/`unique_anchor` helpers so `INTERVIEW_PREP.md`'s table-of-contents
+  links actually resolve on GitHub instead of guessing at the format.
+- Internal: every `projects/*/README.md`'s own "Interview prep" section — the
+  entire source material for this milestone; re-read fresh via a real parse
+  of each file's Markdown heading structure (not from memory or an earlier
+  session's notes) to build the consolidated file.

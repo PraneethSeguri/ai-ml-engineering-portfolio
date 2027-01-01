@@ -828,8 +828,21 @@ Constraints for every milestone:
     `python3 scripts/ci_check.py` re-run before writing this entry to confirm the real
     count cited in the new README (36 projects, 1,527 tests, all passing, lint clean,
     secret scan clean) rather than copying a number from memory. *(Done — Day 28 PM)*
-58. [ ] Interview-prep consolidation: pull every project's "Interview prep" sections into
-    one `INTERVIEW_PREP.md` the user can actually study from end to end.
+58. [x] Interview-prep consolidation: pull every project's "Interview prep" sections into
+    one `INTERVIEW_PREP.md` the user can actually study from end to end. Wrote
+    `scripts/build_interview_prep.py`, which parses every project README's heading
+    structure directly (not a hand-copied list), finds every heading matching
+    "Interview prep" (case-insensitive -- some projects, e.g. `01-classical-ml-pipeline`
+    and `09-rag-pipeline`, have one per milestone covered in that project, not just one),
+    and copies each section's content verbatim into `INTERVIEW_PREP.md` in project order,
+    with a table of contents and GitHub-style anchor links. Found 44 "Interview prep"
+    sections across all 36 projects (none missing), totaling ~190 real Q&A pairs copied
+    with zero content invented for this pass. Re-ran `python3 scripts/ci_check.py`
+    repo-wide before and after this change to confirm nothing broke (35 projects, 1,527
+    tests, all green, lint clean, secret scan clean -- this milestone only added
+    Markdown/one script, so the count is unchanged from Milestone 57). The script is
+    committed (not a one-off), so `INTERVIEW_PREP.md` can be regenerated any time a
+    project's interview-prep content changes. *(Done — Day 29 AM)*
 59. [ ] Final test sweep: re-run every project's test suite from a clean clone to confirm
     nothing has silently broken; fix anything that has.
 60. [ ] Program retrospective: honest `RETROSPECTIVE.md` — what was built, what's
