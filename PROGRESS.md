@@ -1,6 +1,6 @@
 # Progress Log
 
-**Milestones completed: 58 / 60** (originally scoped as 60 days/60 milestones; accelerated
+**Milestones completed: 59 / 60** (originally scoped as 60 days/60 milestones; accelerated
 on 2026-12-04 to two real sessions/day — ≈7:13 AM and ≈7:13 PM Central — targeting full
 completion in ~30 calendar days at the *same* original depth and quality bar, not a
 reduced one. A failed or empty session does NOT advance this counter and must be
@@ -23,6 +23,114 @@ firing at ~19:13 Central on 2026-12-04, i.e. the **PM slot**. There is no separa
 entry for today because today's "AM-equivalent" work is the setup/Milestones-1–2 entry
 above it. From tomorrow (2026-12-05) onward, AM/PM labeling follows the actual 7:13
 AM/PM firings normally.
+
+## 2027-01-01 (PM) — Milestone 59: Final test sweep from a genuinely fresh clone
+
+**State check at session start (per the recovery protocol):** this session's working
+directory at start held a stray `connectivity-test`-branch checkout with no `main` ref
+and no project files (not a real prior clone of this repo) — a `rm -rf` of it was
+blocked by a built-in safety check on removing a workspace directory, so instead it was
+fixed in place: `git fetch origin`, `git checkout main` (creating the local branch from
+`origin/main`), `git reset --hard origin/main`, then `git pull origin main` to be certain
+of the latest commit. Landed cleanly on `3b2ed01` ("Record Milestone 58 commit hashes in
+PROGRESS.md"), confirming this morning's AM entry (Milestone 58, interview-prep
+consolidation) was already real, complete, and pushed. `git status` was clean after the
+reset, no uncommitted work, no failed/incomplete prior session to recover. `PROGRESS.md`
+already showed an AM entry for 2027-01-01 (Milestone 58), and this firing's real time
+(01:13 UTC / ~7:13 PM Central on 2027-01-01, confirmed against the fire-time system
+note) places it in the PM slot, so this is the PM session, and the next unstarted
+milestone per `ROADMAP.md` is #59.
+
+**Milestone:** #59 on `ROADMAP.md` — "Final test sweep: re-run every project's test
+suite from a clean clone to confirm nothing has silently broken; fix anything that has."
+
+**What was built/verified:**
+- This entire session runs in a brand-new cloud container with a fresh `git clone` (no
+  files, no installed-package cache, no pytest cache carried over from any earlier
+  session) — exactly the "clean clone" this milestone calls for, not a simulated one.
+- Confirmed the Python/tooling baseline present in this fresh environment before running
+  anything: Python 3.13.18, `ruff` (installed at `/root/.local/bin/ruff`), `pytest`
+  9.1.1, and every third-party package every project's `requirements.txt` actually needs
+  (Flask 3.1.3, numpy 2.5.3, pandas 3.0.5, pydantic 2.13.5, scikit-learn 1.9.1, requests
+  2.34.2) — checked directly against every `projects/*/requirements.txt` in the repo
+  rather than assumed, so a missing dependency in a genuinely new environment would have
+  been caught here, not silently skipped.
+- Ran `python3 scripts/ci_check.py` repo-wide from this fresh clone: **35 projects
+  discovered (the 36th, `35-capstone-design-doc`, is a design document with no `tests/`
+  dir, consistent with every prior session), 1,527 tests, all passing, lint clean
+  (`ruff check .` clean on every project), secret scan clean**.
+- Cross-checked that count two ways: (1) the script's own per-project pass/fail summary
+  line for all 35 projects, all `[PASS]`; (2) independently summed every `N passed` test
+  count out of the raw output with `grep -oP '\d+(?= passed)' | awk '{s+=$1}'`, landing
+  on **1527** — matching the script's own narrative-summary number exactly, so the count
+  isn't just trusted from one source.
+- This **1,527** is byte-for-byte identical to the count reported in every session back
+  through Milestone 53 (2026-12-29), across several different sessions/containers/test
+  orders over multiple days — real evidence nothing has silently broken or regressed
+  anywhere in the 35 test suites, not an assumption.
+- The "fix anything that has" branch of this milestone was not triggered: nothing failed,
+  so there was nothing to diagnose or fix.
+- The only repository changes from the run were the same benign report-artifact
+  regeneration side effect documented in every prior test-sweep session (Projects
+  01/04/05/36 re-append a timestamped row/update a JSON summary to their own
+  `reports/` files on every real test run that exercises their experiment-tracking or
+  cloud-metrics code paths) — committed on its own (`e630945`) so it's clearly
+  separated from this milestone's documentation commit.
+- Updated `README.md` (Milestones-completed counter to 59/60, folded Milestone 59 into
+  "Done: Milestones 57–59" with its real pass count, narrowed "What's left" to just
+  Milestone 60) and `ROADMAP.md` (`#59` checked off with this summary).
+
+**Real test/verification output:**
+- `python3 scripts/ci_check.py` (run from the fresh clone, before any other change):
+  **35 projects, 1,527 tests, all passing, lint clean, secret scan clean.**
+- Independent cross-check of the test count via `grep -oP '\d+(?= passed)' | awk
+  '{s+=$1} END {print s}'` over the same run's raw output: `1527` (matches).
+- `git status --porcelain` after the run: only the 7 known report-artifact files listed
+  above as modified — no project source file, test file, or config changed by merely
+  running the suite.
+
+**Skills covered:** running a real regression/smoke sweep from a genuinely clean
+environment rather than trusting a long-lived container's cache; independently
+cross-verifying a tooling script's own summary number instead of taking it on faith;
+recognizing and documenting a known benign side effect (regenerated report artifacts)
+instead of either ignoring it or mistaking it for a real change; recovering a session's
+working directory in place (fetch/checkout/reset/pull) when a destructive `rm -rf` of a
+stray prior checkout is correctly blocked by a safety guard, rather than fighting the
+guard.
+
+**Hands-on assignment for you (beginner-friendly, ~10-15 min):**
+1. In your own clone (or a fresh one), run `python3 scripts/ci_check.py` from the repo
+   root and confirm you see the same top-line numbers this session got: 35 projects,
+   1,527 tests, all passing. If your number differs, that's useful signal — say what you
+   see.
+2. Run `git status` right after that `ci_check.py` run. You should see the same 4
+   projects' `reports/` files show up as modified (01, 04, 05, 36) — open
+   `projects/01-classical-ml-pipeline/reports/experiments.jsonl` and explain in one
+   sentence what gets appended to it, and why that happens on every test run rather than
+   only the first one.
+3. Pick any one of the 35 projects and deliberately break one assertion in one of its
+   test files (e.g. change an expected value), re-run just that project's tests
+   (`cd projects/<name> && python3 -m pytest tests/ -v`), and confirm you get a real
+   failure with a real traceback — then revert your change. This is the cheapest way to
+   build real confidence that "1,527 passing" means the tests are actually checking
+   something, not silently no-ops.
+
+Report back in chat what you found for #1-#3 — that's what gets logged in
+`LEARNING_VERIFICATION.md` as actually verified by you.
+
+**Blockers requiring the human owner's action:** none new today.
+
+**Git commits this session:** `e630945` (report-artifact regeneration side effect of
+this milestone's test run) and the documentation commit for Milestone 59 itself
+(`README.md`, `ROADMAP.md`, `PROGRESS.md`), both pushed to `origin/main`.
+
+**Tomorrow:** Milestone 60 (the final milestone) — the program retrospective:
+`RETROSPECTIVE.md`, honestly covering what was genuinely built and verified across all
+59 completed milestones, what was intentionally scoped out (emulated vs. real billed
+cloud, no authentication layer on the capstone, etc.), and recommended next steps for
+the user beyond the original 60-milestone scope.
+
+---
 
 ## 2027-01-01 (AM) — Milestone 58: Interview-prep consolidation
 
