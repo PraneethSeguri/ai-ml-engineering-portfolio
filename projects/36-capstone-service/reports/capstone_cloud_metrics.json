@@ -1,13 +1,13 @@
 {
-  "total_events": 1643,
-  "blocked_count": 109,
-  "tool_failure_count": 128,
-  "diagnosis_served_count": 289,
+  "total_events": 1922,
+  "blocked_count": 127,
+  "tool_failure_count": 149,
+  "diagnosis_served_count": 337,
   "runs_by_route": {
-    "calculate": 570,
-    "research_question": 364,
-    "diagnosis_request": 399,
-    "chitchat": 201
+    "calculate": 672,
+    "research_question": 424,
+    "diagnosis_request": 465,
+    "chitchat": 234
   },
-  "avg_latency_ms": 2.319861532200855
+  "avg_latency_ms": 2.226384199620781
 }
